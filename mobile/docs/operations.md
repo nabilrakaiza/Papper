@@ -210,7 +210,10 @@ applies to benefits applied from then on; nothing already granted moves.
 - **Renewal:** the same "Member Baru" item on a member's order. Renewing before
   expiry adds the year onto the end of the current one.
 - **Benefits** are buttons on each eligible line in the member panel. Applying
-  one takes effect at once; **Hapus** on the line gives it back. Cancelling an
+  one takes effect at once; **Hapus** on the line gives it back.
+- **The tumbler discount** is only for a drink actually filled into the
+  member's tumbler. Bringing the tumbler but taking the drink in our cup gets
+  no discount. The till asks the cashier to confirm before applying it. Cancelling an
   order returns any stamps its reward used.
 - **The monthly promo** is text only (Penjualan → Member → Promo member).
   The panel shows it to the cashier, who applies it by hand.

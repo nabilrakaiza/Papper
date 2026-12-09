@@ -456,7 +456,7 @@ kind:
 | `welcome` | the drink included with membership; one per membership order | `min(price, reward_cap)` |
 | `reward` | member active, balance ≥ `stamps_per_reward`; uses that many stamps | `min(price, reward_cap)` |
 | `birthday` | member active, today within ±`birthday_window_days` of the birthday (year wrap handled, 29 Feb → 28 Feb), none yet this membership period | `min(price, reward_cap)` |
-| `tumbler` | member active, drink category, one per order | `min(price, tumbler_discount)` |
+| `tumbler` | member active, drink category, one per order; only for a drink served in the member's own tumbler, not in the café's cup (the cashier confirms this, the database can't see it) | `min(price, tumbler_discount)` |
 
 Drink categories (`welcome`, `tumbler`) default to Coffee, Drinks, Milkshake,
 Juice; reward categories (`reward`, `birthday`) add Dessert. Every amount is

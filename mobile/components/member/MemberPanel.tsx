@@ -12,6 +12,7 @@ import {
 } from "../../lib/members";
 import { BENEFIT_LABEL } from "../../lib/memberBenefits";
 import { paymentFor } from "../../lib/splitBill";
+import ConfirmDialog from "../ConfirmDialog";
 import { MemberLookup } from "./MemberLookup";
 
 function rupiah(n: number): string {
@@ -63,6 +64,8 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // The line waiting on "is it going into their tumbler?" before the discount.
+  const [tumblerItem, setTumblerItem] = useState<OrderItem | null>(null);
 
   // Reload the card whenever what it depends on changes: the member, and the
   // benefits on this order (a reward applied here spends the stamps it shows).
@@ -284,7 +287,11 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
                       {optionsFor(i).map((kind) => (
                         <TouchableOpacity
                           key={kind}
-                          onPress={() => run(() => applyMemberBenefit(i.id!, kind))}
+                          onPress={() =>
+                            kind === "tumbler"
+                              ? setTumblerItem(i)
+                              : run(() => applyMemberBenefit(i.id!, kind))
+                          }
                           disabled={frozen}
                           className={`rounded-xl px-3 py-1.5 border-2 ${
                             frozen ? "border-gray-200 bg-gray-100" : "border-violet-300 bg-white"
@@ -306,6 +313,24 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
 
       {busy && <ActivityIndicator size="small" color="#7c3aed" style={{ marginTop: 8 }} />}
       {!!error && <Text className="text-xs font-bold text-red-500 mt-2">{error}</Text>}
+
+      {/* The till can't see the cup, so the cashier confirms it. The discount
+          is for the drink served in the member's own tumbler, not in ours. */}
+      <ConfirmDialog
+        visible={tumblerItem !== null}
+        title="Diisi ke tumbler member?"
+        message={`Diskon tumbler hanya untuk minuman yang diisi ke tumbler milik member, bukan ke gelas atau cup dari kami.${
+          tumblerItem ? `\n\n${tumblerItem.name}: −${rupiah(Math.min(tumblerItem.price, settings.tumbler_discount))}` : ""
+        }`}
+        confirmLabel="Ya, di tumbler"
+        cancelLabel="Bukan"
+        onConfirm={() => {
+          const item = tumblerItem;
+          setTumblerItem(null);
+          if (item) run(() => applyMemberBenefit(item.id!, "tumbler"));
+        }}
+        onCancel={() => setTumblerItem(null)}
+      />
     </View>
   );
 }
