@@ -85,6 +85,11 @@ export function toOrder(o: any): Order {
       // columns, which reads as "no timer" rather than failing the select.
       sentAt: i.sent_at ? new Date(i.sent_at) : null,
       servedAt: i.served_at ? new Date(i.served_at) : null,
+      // 0 / null on every line without a member benefit, which includes
+      // every line written before the columns existed.
+      discountAmount: i.discount_amount ?? 0,
+      discountKind: i.discount_kind ?? null,
     })),
+    memberId: o.member_id ?? null,
   };
 }

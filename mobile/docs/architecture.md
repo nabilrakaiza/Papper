@@ -59,7 +59,7 @@ app/
     history/[id].tsx       one order of any day, read-only; reprint, Koreksi (PIN), or edit/pay if open
     order/[id].tsx         edit an open order; cancellation entry point
     split/[id].tsx         divide an open order's lines between payers
-    payment/[id].tsx       take payment, close the order
+    payment/[id].tsx       take payment, close the order; the member panel (link a member, apply benefits)
                            (the QR table-order queue is a modal on (tabs)/index.tsx,
                            components/TableRequestQueue.tsx)
   (admin)/(tabs)/
@@ -67,6 +67,7 @@ app/
     sales.tsx              revenue over time, top-selling menu; superadmin: any date range, via owner_sales_report
     non-stock.tsx          bahan non-stok (seasoning, sauces, oil), reached from Stok; record purchases; superadmin: create/edit/remove
     non-stock-check.tsx    superadmin: monthly spend vs estimated use per bahan non-stok, apply a better estimate
+    members.tsx            hidden tab reached from Penjualan: member list and history, promo of the month, consenting-member export; superadmin: member settings, erase
     purchase.tsx           expense history
     cogs/index.tsx         menu list with cost of goods; superadmin: create/remove menus
     cogs/[id].tsx          per-item recipe editor; id === 'new' is the create-menu form; name, price, category and cost mode are superadmin-only
@@ -80,6 +81,7 @@ app/
     pembayaran.tsx         payment-method mix
     pesanan.tsx            every order in the range, with its lines and payments
     pembelian.tsx          purchase spending per stock item and bahan non-stok, unit price changes
+    member.tsx             member counts, joins and renewals, stamps, what benefits cost; no names or numbers
 ```
 
 The owner pages read from the `owner_*` report functions (see
@@ -205,9 +207,18 @@ that spend with what HPP assumed. See
 totals, the sales screens and receipts:
 
 ```
-subtotal = Σ (price × quantity)
+line net = price × quantity − discount_amount
+subtotal = Σ line net
 total    = subtotal × (1 − discount/100) × (1 + tax/100)
 ```
+
+`discount_amount` is a member benefit in rupiah, off the whole row, and is 0 on
+every line that has none. Compute a subtotal only with `itemsSubtotal()` (or
+`rowsSubtotal()` for raw database rows), never by summing `price * quantity`:
+that ignores line discounts. Receipts, split shares, the payment screen and
+every report go through it, and the SQL reports compute the same thing, so the
+figures agree to the rupiah. See
+[database.md](database.md#line-discounts).
 
 `orders.discount` and `orders.tax` are both whole-number percentages
 constrained to 0–100 and set by the cashier on the payment screen. The tax
@@ -267,6 +278,36 @@ it is fully settled, so revenue still comes from its line items. What did change
 is the payment-method breakdown, which reads `order_payments` when present and
 falls back to `orders.method_of_payment` otherwise, and the outstanding figures,
 which subtract what a part-settled order has already taken.
+
+## Members
+
+The rules live in the database ([database.md](database.md#members)); the app
+displays them and calls the RPCs in `lib/members.ts`.
+
+```
+  new-order ── optional member lookup ──▶ orders.member_id
+       │                                        │
+       ▼                                        ▼
+  payment/[id] ── MemberPanel ── apply_member_benefit(item, kind)
+       │            (status, stamps,     → order_items.discount_amount
+       │             birthday, promo)    → member_redemptions
+       ▼
+  order paid ── trigger ──▶ member_periods (membership line)
+                            member_stamps  (total > Rp 100.000)
+```
+
+- A member is linked by phone number, from new-order or the payment screen.
+  `RegisterMemberSheet` signs up a new one, with an explicit, unticked consent
+  box for promotional messages.
+- Selling membership is ringing up the "Member Baru" menu chosen in Member
+  settings. The payment screen refuses to take payment for an order holding
+  that line until a member is linked, since the database would otherwise have
+  nobody to give the year to.
+- Benefits are buttons on each eligible line in `MemberPanel`. The panel
+  re-reads the member card after every change and asks `OrderContext` to
+  refetch, so the totals on screen are the database's.
+- Admins manage members from Penjualan → Member; the owner sees only
+  aggregates on the web.
 
 ## Printing
 

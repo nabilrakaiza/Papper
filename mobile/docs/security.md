@@ -47,8 +47,9 @@ looks at the numbers. Its read-only status is enforced by
 `reject_owner_writes`, a statement-level trigger on `orders`, `order_items`,
 `order_payments`, `menus`, `menu_ingredients`, `stock`, `expenses`,
 `order_override_log` and `admin_correction_log`
-(`20260926100000_owner_role.sql`), and on `non_stock_items` and
-`menu_non_stock_items` (`20261209141737_non_stock_items.sql`). A trigger rather than RLS because several
+(`20260926100000_owner_role.sql`), on `non_stock_items` and
+`menu_non_stock_items` (`20261209141737_non_stock_items.sql`), and on the six
+member tables (`20261209180100_members.sql`). A trigger rather than RLS because several
 `SECURITY DEFINER` RPCs (`deduct_stock_for_order`, `toggle_menu_availability`)
 bypass RLS and check nothing about the caller's role; the trigger fires on every
 write path, and `auth.uid()` still names the API caller inside a definer
@@ -248,6 +249,10 @@ RLS is enabled on every table in `public`.
 | `admin_correction_log` | `superadmin` read only; writes come from `correct_stock` / `delete_expense_entry` |
 | `tables` | authenticated read of `id, label, is_active, created_at` only (column grant — the `token` is not readable by a select); writes only through the superadmin RPCs |
 | `qr_settings`, `table_requests`, `table_request_items` | authenticated read; no write grant — every write is a definer RPC that checks the caller's role |
+| `member_settings` | anyone authenticated reads; only `superadmin` updates, and only the setting columns |
+| `members` | `cashier`, `admin`, `superadmin` read (not `owner`); writes only through `register_member` / `update_member` / `erase_member` |
+| `member_periods`, `member_stamps`, `member_redemptions` | no client access; written by triggers and `apply_member_benefit`, read through the member RPCs |
+| `member_promos` | staff and `owner` read; `admin` and `superadmin` write |
 
 `toggle_menu_availability(p_menu_id)` is a `SECURITY DEFINER` RPC any
 authenticated staff account can call — it exists because `cashier` needs to
@@ -354,6 +359,47 @@ it is a deliberate accepted risk.
 `orders` also carries duplicated policy pairs (two SELECT, two UPDATE) from
 earlier iterations. Permissive policies OR together, so the `using (true)` pair
 is what applies and the `auth.role()` pair is dead weight. Worth collapsing.
+
+## Members
+
+The member scheme gives things away, so it is held to the same standard as the
+money: the till proposes, the database decides.
+
+- **Line discounts need a flag only the benefit RPCs set.**
+  `order_items.discount_amount` is a plain column on a table every cashier can
+  write, so the `guard_line_discount` trigger refuses any non-zero insert, and
+  any change to the discount columns, unless the transaction-local setting
+  `app.member_benefit` is on. Only `apply_member_benefit` and
+  `remove_member_benefit` set it, after checking the rules, exactly as
+  `app.pin_verified` works for cancellation. The trigger also refuses changing
+  `menu_id` or `price` on a discounted row, so a free coffee can't be edited
+  into something else. The columns lock with the rest of the row at payment.
+- **Stamps and memberships are never written by the client.** The tables have
+  no client grants; a trigger on `orders` grants them at payment and takes them
+  back when the order leaves `paid`, so reopening an order to shrink it below
+  Rp 100.000 costs the stamp.
+- **A reward is reserved when applied**, so two open tabs can't spend the same
+  six stamps. `apply_member_benefit` locks the member row while it checks.
+- **The birthday can't be moved to farm treats.** Once set, only a
+  superadmin can change it (`update_member` returns `birthday_locked`).
+- **`orders.member_id` is frozen** once the order is paid, and while it carries
+  a benefit, by the `guard_order_member` trigger.
+
+### Personal data (UU PDP)
+
+`members` holds names, phone numbers and birthdays.
+
+- Only staff read it. The `owner` account sees counts and money from
+  `owner_member_report`, never a name or number.
+- Promotional consent is a separate, unticked checkbox at registration with
+  the purpose stated, stored with `consent_at`. Withdrawing it is a toggle on
+  the member's page.
+- `member_promo_export` (admin and superadmin) returns only members who
+  consented. The CSV leaves the app through the share sheet, so whoever
+  exports it is responsible for where it goes.
+- A deletion request is `erase_member` (superadmin): it blanks the name, phone
+  and birthday, withdraws consent and marks the row erased. The stamps and
+  periods stay, anonymous, so past sales figures don't change.
 
 ## Hardening applied
 

@@ -180,6 +180,76 @@ past orders and recipes still resolve, it just stops appearing in ordering,
 availability, restock and recipe pickers. Restoring is the same toggle in
 reverse, from the same screens.
 
+## Members
+
+### One-time setup
+
+The migrations create the rules but not the product. Before the first
+membership can be sold:
+
+1. **Stok** (superadmin): create a stock item "Tumbler", unit `pcs`, and
+   restock it with the tumblers on hand.
+2. **HPP** (superadmin): create a menu "Member Baru" at Rp 50.000, category
+   "Lain Lain", with the recipe 1 × Tumbler. Selling it then takes a tumbler
+   out of stock like any ingredient.
+3. **Penjualan → Member → Pengaturan member** (superadmin): pick "Member Baru" as the
+   membership menu. Until this is set, the Member page shows a warning and no
+   order can start a membership.
+
+The same page holds the other settings: reward cap (Rp 40.000), stamps per
+reward (6), the stamp threshold (Rp 100.000), the tumbler discount (Rp 3.000),
+the birthday window (±7 days) and the membership length (365 days). A change
+applies to benefits applied from then on; nothing already granted moves.
+
+### Selling and using a membership
+
+- **New member:** ring up "Member Baru" plus the drink they choose. On the
+  payment screen, link or register the member, then press **Paket member** on
+  the drink to make it free (up to the reward cap). Payment is refused until a
+  member is linked. The year starts when the order is paid.
+- **Renewal:** the same "Member Baru" item on a member's order. Renewing before
+  expiry adds the year onto the end of the current one.
+- **Benefits** are buttons on each eligible line in the member panel. Applying
+  one takes effect at once; **Hapus** on the line gives it back.
+- **The tumbler discount** is only for a drink actually filled into the
+  member's tumbler. Bringing the tumbler but taking the drink in our cup gets
+  no discount. The till asks the cashier to confirm before applying it. Cancelling an
+  order returns any stamps its reward used.
+- **The monthly promo** is text only (Penjualan → Member → Promo member).
+  The panel shows it to the cashier, who applies it by hand.
+
+### Promotional messages
+
+**Phase 1, built:** Penjualan → Member → **Pesan promo** exports the members who
+ticked the consent box, as CSV through the share sheet; each member's page also
+has a WhatsApp link. Two ways to use the export:
+
+- **WhatsApp Business app broadcast lists.** Free. A list holds up to 256
+  contacts, and a broadcast only reaches people who have saved the café's
+  number in their own contacts; the rest silently get nothing. Fine for a small
+  list, unreliable beyond it.
+- **Manual messages** from the WhatsApp links, for a handful of people.
+
+**Phase 2, not built:** the WhatsApp Business Platform (Cloud API) sends from
+the café's number without those limits. What it takes:
+
+- Meta Business verification and a dedicated phone number that is not also used
+  in the WhatsApp app.
+- Each promotional message is a **template** approved by Meta in advance;
+  free-form text is only allowed within 24 hours of the customer writing first.
+- Recipients must have opted in, which the consent box already records.
+- Meta bills **per delivered marketing message** at its Indonesia rate. That has
+  been in the region of a few hundred rupiah per message, so a 500-member blast
+  is on the order of a few hundred thousand rupiah. Check Meta's current rate
+  card before deciding; prices change.
+- It would run as a Supabase Edge Function holding the access token, reading
+  `member_promo_export` and calling the API, with a log table so a member is not
+  messaged twice.
+
+Withdrawing consent is a toggle on the member's page. A request to delete a
+member's data is **Hapus data pribadi member** on their page (superadmin),
+which anonymises them.
+
 ## Printers
 
 Configured in-app per device via `PrinterContext`, which stores one Bluetooth

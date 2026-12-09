@@ -22,7 +22,7 @@ import {
 } from "../../../lib/receiptLayout";
 import { useUser } from "@/hooks/useUser";
 import { unfinishedPrint, previousTrailText, whenTrailReady } from "../../../lib/printerTrail";
-import { orderTotal as orderTotalOf } from "../../../lib/constants";
+import { itemsSubtotal, orderTotal as orderTotalOf } from "../../../lib/constants";
 import { amountCollected, isCorrected, isSplit, unpaidPayers } from "../../../lib/splitBill";
 import BatchWarningDialog from "../../../components/BatchWarningDialog";
 import { useOrderActions } from "../../../hooks/useOrderActions";
@@ -39,8 +39,7 @@ function formatRupiah(amount: number): string {
 }
 
 function orderTotal(order: Order): number {
-  const subtotal = order.items.reduce((sum, i) => sum + i.price * i.quantity, 0);
-  return orderTotalOf(subtotal, order.discount, order.tax);
+  return orderTotalOf(itemsSubtotal(order.items), order.discount, order.tax);
 }
 
 type OrderCardProps = {

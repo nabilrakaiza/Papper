@@ -103,7 +103,34 @@ secret to plaintext. Secrets still work at build time; either leave them, or
 | `npm run build:web` | `expo export -p web`, then writes `dist/pesan/config.js` for the QR ordering page |
 | `npm run build:sounds` | regenerates the alarm WAVs in `assets/sounds/` |
 
-There is no test suite.
+There is no app test suite. The member rules have SQL tests; see below.
+
+## Testing migrations locally
+
+The migrations replay onto plain Postgres (17 is what has been used) once the
+Supabase pieces they expect exist. `supabase/tests/stubs.sql` creates them: the
+`anon`/`authenticated`/`service_role` roles, an `extensions` schema with
+`pgcrypto` and `uuid-ossp`, and a stub `auth` schema whose `auth.uid()` reads
+the `request.jwt.claim.sub` setting.
+
+```sh
+initdb -D /tmp/papper-pg -U postgres -A trust --locale=C -E UTF8
+pg_ctl -D /tmp/papper-pg -o "-p 55432 -c listen_addresses=127.0.0.1" start
+export PGHOST=127.0.0.1 PGPORT=55432 PGUSER=postgres
+psql -v ON_ERROR_STOP=1 -f supabase/tests/stubs.sql
+for f in supabase/migrations/*.sql; do
+  psql -q -v ON_ERROR_STOP=1 --single-transaction -f "$f" || break
+done
+psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures.sql
+psql -v ON_ERROR_STOP=1 -f supabase/tests/members_test.sql
+```
+
+The last command must end with the notice `all member tests passed`; every
+check raises on failure. The test leaves its menus and members behind, so run it
+on a fresh database each time, and **never against the hosted project**.
+
+On macOS, if `postgres` refuses to start with a message about being
+multithreaded, export `LC_ALL=en_US.UTF-8` first.
 
 ## Dependency hygiene
 

@@ -14,7 +14,7 @@ import { VictoryBar, VictoryChart, VictoryAxis, VictoryTheme } from "victory-nat
 import { supabase } from "../../../lib/supabase";
 import { SalesPeriod } from "../../../types/sales";
 import { SalesReport } from "../../../types/owner";
-import { orderTotal } from "../../../lib/constants";
+import { orderTotal, rowsSubtotal } from "../../../lib/constants";
 import { useAuth } from "../../../context/AuthContext";
 import { PickerModal } from "../../../components/owner/DateRangePicker";
 import {
@@ -375,12 +375,12 @@ export default function AdminSalesScreen() {
     const orderIds = orders.map((o) => o.id);
     const { data: items } = await supabase
       .from("order_items")
-      .select("order_id, price, quantity")
+      .select("order_id, price, quantity, discount_amount")
       .in("order_id", orderIds);
 
     const ordersWithTotal = orders.map((order) => {
       const orderItems = (items ?? []).filter((i) => i.order_id === order.id);
-      const subtotal = orderItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
+      const subtotal = rowsSubtotal(orderItems);
       return {
         id: order.id,
         paid_at: order.paid_at,
@@ -484,7 +484,7 @@ export default function AdminSalesScreen() {
 
     const { data: items } = await supabase
       .from("order_items")
-      .select("order_id, price, quantity")
+      .select("order_id, price, quantity, discount_amount")
       .in("order_id", orderIds);
 
     // A split bill stays 'unpaid' until the last payer settles, so part of what
@@ -501,9 +501,7 @@ export default function AdminSalesScreen() {
     }
 
     const total = orders.reduce((sum, order) => {
-      const subtotal = (items ?? [])
-        .filter((i) => i.order_id === order.id)
-        .reduce((s, i) => s + i.price * i.quantity, 0);
+      const subtotal = rowsSubtotal((items ?? []).filter((i) => i.order_id === order.id));
       const owed =
         orderTotal(subtotal, order.discount, order.tax) - (collectedByOrder.get(order.id) ?? 0);
       return sum + Math.max(0, owed);
@@ -861,6 +859,22 @@ export default function AdminSalesScreen() {
               </Text>
               <Text className="text-xs font-bold text-gray-400 mt-0.5">
                 Pembatalan dan koreksi pesanan, beserta yang menyetujui
+              </Text>
+            </View>
+            <ChevronRight size={20} color="#9ca3af" />
+          </TouchableOpacity>
+
+          {/* Members: who is active or about to lapse, their stamps and
+              benefits, the monthly promo and the opt-in export. */}
+          <TouchableOpacity
+            onPress={() => router.push("/(admin)/(tabs)/members")}
+            activeOpacity={0.8}
+            className="bg-white rounded-3xl px-5 py-4 mb-4 flex-row items-center justify-between"
+          >
+            <View>
+              <Text className="text-sm font-extrabold text-gray-900">Member</Text>
+              <Text className="text-xs font-bold text-gray-400 mt-0.5">
+                Daftar member, yang segera berakhir, stempel, promo bulanan
               </Text>
             </View>
             <ChevronRight size={20} color="#9ca3af" />

@@ -9,7 +9,7 @@
 // from the whole order's total. That is the right direction: each figure is
 // what was actually charged to, and printed for, that person.
 import { Order, OrderItem, OrderPayment } from "../types/order";
-import { orderTotal } from "./constants";
+import { itemsSubtotal, orderTotal } from "./constants";
 
 /** Lines belonging to one payer. */
 export function itemsForPayer(order: Order, customerNum: number): OrderItem[] {
@@ -49,11 +49,9 @@ export function isSplit(order: Order): boolean {
   return payerNumbers(order).length > 1;
 }
 
+/** This payer's lines, net of any member line discount on them. */
 export function payerSubtotal(order: Order, customerNum: number): number {
-  return itemsForPayer(order, customerNum).reduce(
-    (sum, i) => sum + i.price * i.quantity,
-    0
-  );
+  return itemsSubtotal(itemsForPayer(order, customerNum));
 }
 
 /** What this payer owes: their lines, less their share of the discount, plus tax. */

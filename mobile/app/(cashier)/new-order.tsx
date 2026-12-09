@@ -15,7 +15,10 @@ import { router } from "expo-router";
 import { ChevronLeft, ChevronRight, Plus, Minus } from "lucide-react-native";
 import { useOrders } from "../../context/OrderContext";
 import { CATEGORIES } from "../../data/menu";
-import { DEFAULT_TAX_PCT } from "../../lib/constants";
+import { DEFAULT_TAX_PCT, itemsSubtotal } from "../../lib/constants";
+import { useMemberSettings } from "../../lib/members";
+import { MemberLookup } from "@/components/member/MemberLookup";
+import { RegisterMemberSheet } from "@/components/member/RegisterMemberSheet";
 import { CustomItemDraft, MenuCategory, OrderItem } from "../../types/order";
 import { CustomItemSheet, CustomItemList } from "../../components/CustomItemSheet";
 
@@ -45,6 +48,11 @@ export default function NewOrderScreen() {
   // menu id, and a custom item has none.
   const [customItems, setCustomItems] = useState<CustomItemDraft[]>([]);
   const [customSheetOpen, setCustomSheetOpen] = useState(false);
+  // Optional: a member linked now is carried onto the order, so the payment
+  // screen opens with their stamps and benefits already showing.
+  const [member, setMember] = useState<{ id: number; name: string } | null>(null);
+  const [registering, setRegistering] = useState(false);
+  const { settings: memberSettings } = useMemberSettings();
 
   const currentCategory: MenuCategory = CATEGORIES[categoryIndex];
   const categoryItems = menu.filter(
@@ -78,7 +86,10 @@ export default function NewOrderScreen() {
   ];
 
   const totalItems = selectedItems.reduce((sum, i) => sum + i.quantity, 0);
-  const subtotal = selectedItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  const subtotal = itemsSubtotal(selectedItems);
+  const sellsMembership =
+    memberSettings?.membership_menu_id != null &&
+    selectedItems.some((i) => i.menuId === memberSettings.membership_menu_id);
 
   const increment = useCallback((id: number) => {
     setQuantities((prev) => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
@@ -124,6 +135,7 @@ export default function NewOrderScreen() {
           // the column — it is the database default — but the type carries it
           // because every order that has been read back has one.
           reopenSeq: 0,
+          memberId: member?.id ?? null,
         },
         force
       );
@@ -228,6 +240,29 @@ export default function NewOrderScreen() {
                   </Text>
                 </TouchableOpacity>
               </View>
+
+              {memberSettings && (
+                <View className="mt-3 mb-2">
+                  <Text className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest mb-1">
+                    Member (opsional)
+                  </Text>
+                  {member ? (
+                    <View className="flex-row items-center justify-between bg-violet-50 border-2 border-violet-100 rounded-xl px-3 py-2.5">
+                      <Text className="text-sm font-extrabold text-violet-800">{member.name}</Text>
+                      <TouchableOpacity onPress={() => setMember(null)}>
+                        <Text className="text-xs font-bold text-gray-400">Lepas</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : (
+                    <MemberLookup
+                      onSelect={(m) => {
+                        setMember(m);
+                        if (!customerName.trim()) setCustomerName(m.name);
+                      }}
+                    />
+                  )}
+                </View>
+              )}
 
               {!!error && (
                 <Text className="text-xs font-bold text-red-500 mb-2">{error}</Text>
@@ -407,6 +442,16 @@ export default function NewOrderScreen() {
               </View>
             )}
 
+            {sellsMembership && !member && (
+              <View className="mx-4 mb-2 bg-violet-50 border-2 border-violet-200 rounded-2xl px-4 py-3 flex-row items-center justify-between gap-3">
+                <Text className="flex-1 text-xs font-bold text-violet-800">
+                  Member Baru dipesan — daftarkan pelanggannya sekarang, atau nanti di layar pembayaran.
+                </Text>
+                <TouchableOpacity onPress={() => setRegistering(true)} className="bg-violet-600 rounded-xl px-3 py-2">
+                  <Text className="text-xs font-extrabold text-white">Daftar</Text>
+                </TouchableOpacity>
+              </View>
+            )}
             <View className="mx-4 mb-2 bg-green-400 rounded-3xl px-5 py-4 shadow-sm">
               {summaryOpen && (
                 <View className="mb-3" style={{ maxHeight: summaryMaxHeight }}>
@@ -475,6 +520,15 @@ export default function NewOrderScreen() {
           visible={customSheetOpen}
           onAdd={(item) => setCustomItems((prev) => [...prev, item])}
           onClose={() => setCustomSheetOpen(false)}
+        />
+
+        <RegisterMemberSheet
+          visible={registering}
+          onClose={() => setRegistering(false)}
+          onRegistered={(m) => {
+            setRegistering(false);
+            setMember(m);
+          }}
         />
 
         {/* Stock Warning Modal */}

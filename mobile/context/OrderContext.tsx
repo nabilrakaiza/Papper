@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useEffect, ReactNode } from "react
 import { Order, MenuItem, OrderItem, OrderPayment } from "../types/order";
 import { supabase } from "../lib/supabase";
 import { isConnectionError, NO_CONNECTION } from "../lib/errors";
-import { orderTotal } from "../lib/constants";
+import { itemsSubtotal, orderTotal } from "../lib/constants";
 import { jakartaDayBounds, todayJakarta } from "../lib/jakartaDate";
 import { ORDER_SELECT, toOrder } from "../lib/orderRow";
 
@@ -222,6 +222,9 @@ export function OrderProvider({ children }: { children: ReactNode }) {
         discount: order.discount,
         status: order.status,
         is_dine_in: order.isDineIn,
+        // Only sent when set, so a build pointed at a database without the
+        // member migration still creates orders.
+        ...(order.memberId ? { member_id: order.memberId } : {}),
       })
       .select()
       .single();
@@ -761,7 +764,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
         return { error: "Pesanan tidak ditemukan. Muat ulang daftar pesanan." };
       }
 
-      const subtotal = order.items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+      const subtotal = itemsSubtotal(order.items);
       const bill = orderTotal(subtotal, discount, tax);
 
       // On a corrected order the bill has already been part-settled, so what

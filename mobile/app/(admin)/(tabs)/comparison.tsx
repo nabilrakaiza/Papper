@@ -11,7 +11,7 @@ import { router } from "expo-router";
 import { ChevronLeft, ChevronRight, ArrowUpRight, ArrowDownRight } from "lucide-react-native";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "../../../context/AuthContext";
-import { orderTotal } from "../../../lib/constants";
+import { orderTotal, rowsSubtotal } from "../../../lib/constants";
 
 type MonthTotals = {
   purchases: number;
@@ -133,15 +133,13 @@ export default function ComparisonScreen() {
     if (orders && orders.length > 0) {
       const { data: items, error: itemError } = await supabase
         .from("order_items")
-        .select("order_id, price, quantity")
+        .select("order_id, price, quantity, discount_amount")
         .in("order_id", orders.map((o) => o.id));
 
       if (itemError) throw itemError;
 
       revenue = orders.reduce((sum, order) => {
-        const subtotal = (items ?? [])
-          .filter((i) => i.order_id === order.id)
-          .reduce((s, i) => s + i.price * i.quantity, 0);
+        const subtotal = rowsSubtotal((items ?? []).filter((i) => i.order_id === order.id));
         return sum + orderTotal(subtotal, order.discount, order.tax);
       }, 0);
     }

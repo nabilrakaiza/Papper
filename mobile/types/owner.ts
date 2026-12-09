@@ -6,8 +6,15 @@ export type SalesSummary = {
   transactions: number;
   /** Σ price × qty, before discount and tax. */
   gross: number;
-  /** Gross less discounts, rounded per order. */
+  /**
+   * Rupiah given away by member benefits (free reward drinks, tumbler
+   * discounts…), taken off lines before the order's discount %.
+   * 20261209180000_line_discounts.sql; absent from a database without it.
+   */
+  line_discount?: number;
+  /** Gross less both discounts, rounded per order. */
   net: number;
+  /** The order-% discount only: gross − line_discount − discount = net. */
   discount: number;
   /** Collected less net. Shown on its own, never counted as revenue. */
   tax: number;
@@ -42,6 +49,10 @@ export type ItemSales = {
   category: string;
   qty: number;
   gross: number;
+  /** Rupiah of member line discounts on this item. */
+  line_discount?: number;
+  /** Rows carrying a free reward, birthday or welcome benefit. */
+  free_qty?: number;
   net: number;
   /** Null when the menu has no HPP set. */
   cogs: number | null;
@@ -95,6 +106,8 @@ export type OwnerOrderRow = {
   /** Times the order was reopened to correct it after payment. 0 = never. */
   reopen_seq: number;
   item_count: number;
+  /** Member line discounts on the order. */
+  line_discount?: number;
   /** orderTotal(): charged if paid, current if open, forgone if cancelled. */
   total: number;
   methods: string[];
@@ -124,4 +137,26 @@ export type PurchaseReport = {
   summary: { spend: number; purchases: number; items: number };
   items: PurchaseItem[];
   daily: { date: string; spend: number; purchases: number }[];
+};
+
+/** owner_member_report (20261209180100_members.sql): counts and money, no personal data. */
+export type MemberReport = {
+  members: {
+    total: number;
+    active: number;
+    /** Active, with the membership running out within 30 days. */
+    expiring: number;
+    expired: number;
+    /** Registered, membership not paid yet. */
+    pending: number;
+    /** Agreed to promotional messages. */
+    consent: number;
+  };
+  /** Membership years bought in the range: first ones and renewals. */
+  sales: { joins: number; renewals: number };
+  stamps_earned: number;
+  /** Per benefit kind, on orders paid in the range. */
+  benefits: Partial<Record<"tumbler" | "reward" | "birthday" | "welcome", { count: number; amount: number }>>;
+  /** Paid orders linked to a member in the range, and what they came to. */
+  member_orders: { orders: number; members: number; collected: number };
 };
