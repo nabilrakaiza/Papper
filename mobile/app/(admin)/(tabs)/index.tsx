@@ -10,7 +10,7 @@ import {
 import BottomSheet from "@gorhom/bottom-sheet";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { RefreshCw, Search, X, BarChart2 } from "lucide-react-native";
+import { RefreshCw, Search, X, BarChart2, FlaskConical } from "lucide-react-native";
 import { supabase } from "../../../lib/supabase";
 import { isConnectionError, NO_CONNECTION } from "../../../lib/errors";
 import StockCard from "@/components/stock/StockCard";
@@ -269,15 +269,27 @@ export default function StockScreen() {
           <Text className="text-2xl font-black text-gray-900">Stok</Text>
         </View>
 
-        {isSuperadmin && (
+        <View className="flex-row items-center gap-2">
+          {/* Seasoning, sauces, oil: costed per portion in HPP, never counted
+              here. Admins record their purchases there too. */}
           <TouchableOpacity
-            onPress={() => router.push("/(admin)/(tabs)/stock-usage")}
+            onPress={() => router.push("/(admin)/(tabs)/non-stock")}
             className="flex-row items-center gap-1.5 border-2 border-blue-200 bg-blue-50 rounded-xl px-3 py-1.5"
           >
-            <BarChart2 size={14} color="#3a7bd5" />
-            <Text className="text-xs font-extrabold text-blue-600">Pemakaian</Text>
+            <FlaskConical size={14} color="#3a7bd5" />
+            <Text className="text-xs font-extrabold text-blue-600">Non-stok</Text>
           </TouchableOpacity>
-        )}
+
+          {isSuperadmin && (
+            <TouchableOpacity
+              onPress={() => router.push("/(admin)/(tabs)/stock-usage")}
+              className="flex-row items-center gap-1.5 border-2 border-blue-200 bg-blue-50 rounded-xl px-3 py-1.5"
+            >
+              <BarChart2 size={14} color="#3a7bd5" />
+              <Text className="text-xs font-extrabold text-blue-600">Pemakaian</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       {/* Search */}

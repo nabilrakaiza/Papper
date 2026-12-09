@@ -23,7 +23,12 @@ type ExpenseItem = {
    * entries like rent or wages.
    */
   stock_id: number | null;
-  /** The stock item's name *at purchase time*; it does not follow a rename. */
+  /**
+   * The bahan non-stok bought, via record_non_stock_purchase. Never set
+   * together with stock_id.
+   */
+  non_stock_item_id?: number | null;
+  /** The item's name *at purchase time*; it does not follow a rename. */
   name: string;
   quantity: number;
   price_per_unit: number;
@@ -177,6 +182,11 @@ function ExpenseCard({ item, onDelete }: { item: ExpenseItem; onDelete?: () => v
             {backdated && (
               <View className="bg-orange-100 px-1.5 py-0.5 rounded-md ml-1">
                 <Text className="text-[9px] font-extrabold text-orange-500">SUSULAN</Text>
+              </View>
+            )}
+            {item.non_stock_item_id != null && (
+              <View className="bg-blue-100 px-1.5 py-0.5 rounded-md ml-1">
+                <Text className="text-[9px] font-extrabold text-blue-500">NON-STOK</Text>
               </View>
             )}
           </View>

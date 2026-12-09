@@ -14,12 +14,21 @@ import { supabase } from "@/lib/supabase";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { useAuth } from "../../../../context/AuthContext";
 import { ADDITIONAL_COGS_PERCENT } from "@/lib/constants";
+import { nonStockLineCost } from "@/lib/nonStock";
 
 type Ingredient = {
   stockId: number;
   stockName: string;
   quantity: number;
   pricePerUnit: number;
+};
+
+// A bahan non-stok on the menu: costed per portion, never counted out of stock.
+type NonStockLine = {
+  itemId: number;
+  name: string;
+  portions: number;
+  cost: number; // portions × price ÷ portions per unit, unrounded
 };
 
 type CogsMode = "ingredients" | "manual";
@@ -29,6 +38,7 @@ type MenuWithCogs = {
   name: string;
   sellingPrice: number;
   ingredients: Ingredient[];
+  nonStock: NonStockLine[];
   cogsMode: CogsMode;
   manualCogs: number | null;
   rawCogs: number | null; // the "before markup" cogs, resolved based on cogsMode. null = not set (manual mode, no value yet)
@@ -183,7 +193,7 @@ const MenuCard = memo(function MenuCard({
           <Text className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest mb-2">
             Bahan
           </Text>
-          {item.ingredients.length === 0 ? (
+          {item.ingredients.length === 0 && item.nonStock.length === 0 ? (
             <Text className="text-xs font-bold text-gray-400 py-2">
               Belum ada bahan yang ditambahkan.
             </Text>
@@ -200,6 +210,18 @@ const MenuCard = memo(function MenuCard({
                   <Text className="text-xs font-bold text-gray-500">
                     {formatRupiah(ing.quantity * ing.pricePerUnit)}
                   </Text>
+                </View>
+              ))}
+              {item.nonStock.map((line) => (
+                <View
+                  key={`n-${line.itemId}`}
+                  className="flex-row justify-between items-center py-1.5 border-b border-yellow-200"
+                >
+                  <Text className="text-xs font-bold text-gray-600">
+                    {line.name} x {line.portions} porsi{" "}
+                    <Text className="text-[10px] font-extrabold text-gray-400">non-stok</Text>
+                  </Text>
+                  <Text className="text-xs font-bold text-gray-500">{formatRupiah(line.cost)}</Text>
                 </View>
               ))}
               <View className="flex-row justify-between items-center py-1.5 border-b border-yellow-200">
@@ -258,6 +280,10 @@ export default function CogsScreen() {
         .from("menu_ingredients")
         .select("menu_id, quantity, stock:stock_id(id, name, price_per_unit)");
 
+      const { data: nonStockData } = await supabase
+        .from("menu_non_stock_items")
+        .select("menu_id, portions, item:non_stock_item_id(id, name, price_per_unit, portions_per_unit)");
+
       // A failed load used to render as an empty list, which on this screen
       // reads as "no menus have HPP set" rather than "nothing loaded".
       if (menuError || !menuData) {
@@ -277,13 +303,30 @@ export default function CogsScreen() {
             pricePerUnit: (i.stock as any).price_per_unit,
           }));
 
+        const nonStock: NonStockLine[] = (nonStockData ?? [])
+          .filter((n) => n.menu_id === menu.id)
+          .map((n) => {
+            const item = n.item as any;
+            const portions = Number(n.portions);
+            return {
+              itemId: item.id,
+              name: item.name,
+              portions,
+              cost: nonStockLineCost(portions, item.price_per_unit, Number(item.portions_per_unit)),
+            };
+          });
+
         const cogsMode = (menu.cogs_mode ?? "ingredients") as CogsMode;
 
-        // Resolve rawCogs strictly based on mode - never mixed
+        // Resolve rawCogs strictly based on mode - never mixed. In ingredients
+        // mode it is the stock recipe plus the non-stock items, and null only
+        // when the menu has neither -- the rule sales_report_data applies, so
+        // this card and the owner's HPP agree.
         const rawCogs =
           cogsMode === "ingredients"
-            ? ingredients.length > 0
-              ? ingredients.reduce((sum, i) => sum + i.quantity * i.pricePerUnit, 0)
+            ? ingredients.length > 0 || nonStock.length > 0
+              ? ingredients.reduce((sum, i) => sum + i.quantity * i.pricePerUnit, 0) +
+                nonStock.reduce((sum, n) => sum + n.cost, 0)
               : null
             : menu.manual_cogs;
 
@@ -292,6 +335,7 @@ export default function CogsScreen() {
           name: menu.name,
           sellingPrice: menu.price,
           ingredients,
+          nonStock,
           cogsMode,
           manualCogs: menu.manual_cogs,
           rawCogs,
@@ -444,7 +488,8 @@ export default function CogsScreen() {
         ListHeaderComponent={
           <View className="bg-blue-50 border border-blue-100 rounded-2xl px-4 py-3 mb-4">
             <Text className="text-xs font-bold text-blue-400 leading-5">
-              HPP dihitung dari bahan yang terhubung ke item stok, atau dimasukkan secara manual.
+              HPP dihitung dari bahan yang terhubung ke item stok dan bahan non-stok (bumbu,
+              saus, minyak), atau dimasukkan secara manual.
               Ketuk ikon pensil pada kartu menu untuk mengedit.
             </Text>
           </View>

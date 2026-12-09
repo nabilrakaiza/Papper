@@ -72,6 +72,86 @@ checked — a quantity correction still works on a row that already has a twin.
 Recipe join table. `menu_id` → `menus`, `stock_id` → `stock`, both
 ON DELETE CASCADE. `quantity` is stock units consumed per one menu item.
 
+### Bahan non-stok
+
+Seasoning, marinade, sauces, frying oil: ingredients that cost money but are
+not counted out per portion. They live in their own tables, apart from `stock`,
+because nothing about stock fits them. They have no quantity, no deduction and
+no shortage warning. `check_stock_for_order`, `deduct_stock_for_order` and
+`stock_usage_report` never read these tables. What they do have is an
+**estimated cost per portion**, which counts in HPP. Added in
+`20261209141737_non_stock_items.sql`.
+
+```
+cost per portion = price_per_unit / portions_per_unit
+a menu's share   = portions × price_per_unit / portions_per_unit
+```
+
+Kecap at Rp 25.000 a botol, about 50 portions a botol, comes to Rp 500 a
+portion. `price_per_unit` is the newest purchase's price, so HPP follows the
+market the way stock's does. `portions_per_unit` is a judgement, which the
+[monthly check](#monthly-check-non_stock_usage_check) helps tune.
+
+#### `non_stock_items`
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | bigint PK | identity |
+| `name` | text | unique, compared case-insensitively and trimmed (`non_stock_items_name_key`) |
+| `unit` | text | the unit it is bought in (botol, kg, jerigen, batch). A change is a relabel, not a conversion, as for stock |
+| `price_per_unit` | integer | Rupiah, `>= 0`. Set by the superadmin at creation, then by each newer purchase |
+| `portions_per_unit` | numeric | `> 0`; roughly how many portions one unit covers |
+| `last_purchase_date` | timestamptz | the newest purchase's `expense_date` |
+| `is_active` | boolean | `false` = removed from the list and the recipe picker |
+| `created_at`, `updated_at` | timestamptz | |
+
+#### `menu_non_stock_items`
+`menu_id` → `menus`, `non_stock_item_id` → `non_stock_items`, both ON DELETE
+CASCADE, unique together. `portions` (numeric, `> 0`, default 1) is how many of
+the item's portions one menu item takes: 2 for a dish that gets double sauce.
+
+#### How it enters HPP
+Only in `'ingredients'` mode, where the raw cost is the stock recipe **plus**
+these links. A menu is uncosted (NULL) only when it has neither kind of row, so
+a drink costed by syrup alone is costed. A `'manual'` menu ignores its links.
+The HPP screens (`lib/nonStock.ts`) and `sales_report_data` compute it the same
+way, in the same order.
+
+**Removing an item does not take it out of HPP.** Like a removed stock item, a
+removed bahan non-stok still counts on every recipe that links it; removal only
+hides it from the list and the picker. The remove dialog names the menus still
+linked.
+
+**`ADDITIONAL_COGS_PERCENT` is applied on top**, to the whole raw cost
+including these items. If that 10% was ever meant to cover exactly these
+ingredients, they are now counted twice for every menu that links them. See
+[Owner reports](#owner-reports) for where the figure lives.
+
+#### Purchases
+`record_non_stock_purchase` writes an ordinary `expenses` row with
+`non_stock_item_id` set, so the spend shows on Pembelian (tagged NON-STOK) and
+on the owner's Pembelian page next to restocks. It moves the item's price only
+when the purchase is the newest one: a receipt from three weeks ago, typed in
+today, must not replace yesterday's price. `delete_expense_entry` removes a
+mistaken one like any other expense. Doing so does not restore the previous
+price, the same as for stock.
+
+#### Monthly check (`non_stock_usage_check`)
+Per item over an inclusive range of Jakarta dates:
+
+| Field | Meaning |
+| --- | --- |
+| `spend`, `quantity_bought`, `purchases` | its `expenses` rows in the range, by `expense_date` |
+| `portions_sold` | Σ `order_items.quantity × portions` over **paid** orders dated by `paid_at`, on `'ingredients'` menus. These are the same portions `sales_report_data` charged to HPP |
+| `estimated_cost` | `portions_sold × cost per portion` at today's price, **before** the 10% |
+| `suggested_portions_per_unit` | `portions_sold / quantity_bought`: the figure that would have made the estimate match the spend. NULL unless something was bought and sold |
+
+It is a guide, not a reconciliation. A bottle bought on the 30th is used next
+month, so a single month reads high and the next low; the screen offers a
+3-month view for that reason. A superadmin can apply the suggestion from the
+screen, which rewrites `portions_per_unit`. Since recipes and prices are read
+as they are now, that also changes HPP in past periods' reports, as every
+recipe change does.
+
 ### `orders`
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -364,8 +444,10 @@ as everywhere else in this table. The payment screen says so out loud, because
 otherwise.
 
 ### `expenses`
-Written by the `log_stock_expense` trigger; deleted only by `delete_expense_entry`
-(superadmin-only, for removing an entry a mistaken restock created).
+Written by the `log_stock_expense` trigger for restocks and by
+`record_non_stock_purchase` for [bahan non-stok](#bahan-non-stok); deleted only
+by `delete_expense_entry` (superadmin-only, for removing an entry a mistaken
+restock created).
 
 The trigger fires on `INSERT` as well as on a quantity increase. The insert
 branch used to be unconditional, so creating a stock item type at quantity 0
@@ -383,7 +465,8 @@ delete an expense they were not allowed to read.
 | --- | --- | --- |
 | `id` | bigint PK | identity, BY DEFAULT |
 | `stock_id` | bigint | → `stock(id)` ON DELETE RESTRICT, nullable — see below |
-| `name` | text | the stock item's name **at purchase time**; does not follow a rename |
+| `non_stock_item_id` | bigint | → `non_stock_items(id)` ON DELETE RESTRICT, nullable; set by `record_non_stock_purchase`. `expenses_single_source_check` forbids setting it together with `stock_id`. See [Bahan non-stok](#bahan-non-stok) |
+| `name` | text | the item's name **at purchase time**; does not follow a rename |
 | `quantity`, `price_per_unit` | | as purchased |
 | `total_cost` | numeric | generated: `quantity * price_per_unit` |
 | `expense_date` | timestamptz | the purchase date, which may be backdated |
@@ -475,7 +558,9 @@ Failed attempts are recorded deliberately — the lockout counts them.
 | `stock_usage_report(timestamptz, timestamptz)` | jsonb | ingredient consumption over a period, reconstructed from `order_items` × `menu_ingredients`; superadmin-only. Returns `{ items, unmapped }` — see below |
 | `owner_sales_report(date, date)` | jsonb | the owner dashboard's sales figures; `owner` and `superadmin`. See [Owner reports](#owner-reports) |
 | `owner_orders(date, date, text, text, int, int)` | jsonb | one page of order headers in a period, filterable by status and name/number; `owner` and `superadmin` |
-| `owner_purchase_report(date, date)` | jsonb | `expenses` per stock item over a period with first/last unit price; `owner` and `superadmin` |
+| `owner_purchase_report(date, date)` | jsonb | `expenses` per stock item or bahan non-stok over a period with first/last unit price; `owner` and `superadmin`. Each item carries `stock_id` or `non_stock_item_id` |
+| `record_non_stock_purchase(bigint, numeric, integer, timestamptz)` | bigint | records a purchase of a bahan non-stok as an `expenses` row and returns its id; moves the item's price only if it is the newest purchase; `admin` and `superadmin`, active items only. See [Bahan non-stok](#bahan-non-stok) |
+| `non_stock_usage_check(date, date)` | jsonb | spend against estimated use per bahan non-stok; superadmin-only. See [Monthly check](#monthly-check-non_stock_usage_check) |
 | `daily_sales_report(date)` | jsonb | `owner_sales_report` for one Jakarta day without `costing`, `cogs`, `daily` or `weekday`; any staff account. Feeds the cashier's Penjualan Harian screen |
 | `sales_report_data(date, date)` | jsonb | the body both sales reports share. No role check, so execute is revoked from every API role; only the two wrappers call it |
 | `reject_owner_writes()` | trigger | refuses any write by an `owner` account; see [security.md](security.md#role-model) |
@@ -538,7 +623,7 @@ defines its figures as:
 | `net` | gross less the order's discount %, rounded per order |
 | `tax` | `collected − net`; shown separately, never counted as revenue |
 | `collected` | `orderTotal()` per order — equals the Penjualan screen's total exactly |
-| `cogs` | the HPP screen's figure (recipe at **current** stock prices, or manual) + `ADDITIONAL_COGS_PERCENT` |
+| `cogs` | the HPP screen's figure (stock recipe at **current** stock prices plus [bahan non-stok](#bahan-non-stok) at their current cost per portion, or manual) + `ADDITIONAL_COGS_PERCENT` |
 
 `collected` repeats `orderTotal()`'s IEEE double arithmetic in `float8` with
 `floor(x + 0.5)` for `Math.round`, so it cannot drift from the app by a rupiah.
@@ -559,8 +644,12 @@ operation order as `orderTotal()`. At 10 the factor is the same double as the
 old hard-coded `1 + 0.1`, so no total recorded before the rate became editable
 moved when it did.
 
-`ADDITIONAL_COGS_PERCENT` is hard-coded in the SQL. Change it in
-`lib/constants.ts` and the migration together.
+`ADDITIONAL_COGS_PERCENT` is hard-coded in the SQL, as the `* 1.10 as
+unit_cogs` line in `sales_report_data`, whose current body is in
+`20261209141737_non_stock_items.sql`. Changing it means `lib/constants.ts` and
+a new migration that re-creates `sales_report_data` from that body, together.
+Any migration that re-creates `sales_report_data` must start from the latest
+body; otherwise it silently drops whatever the one before it added.
 
 `owner_sales_report` and `daily_sales_report` are both thin wrappers over
 `sales_report_data`, so the cashier's figures for a day always match the
@@ -578,7 +667,7 @@ owner's for the same day. The cashier's version drops every cost figure.
 | `derive_stock_deducted_flag` | `order_items` | `derive_stock_deducted_flag` |
 | `stamp_correction_approver` | `order_payments` | `stamp_correction_approver` |
 | `orders_assign_daily_number` | `orders` | `assign_order_daily_number` |
-| `reject_owner_writes` | `orders`, `order_items`, `order_payments`, `menus`, `menu_ingredients`, `stock`, `expenses`, `order_override_log`, `admin_correction_log` | `reject_owner_writes` (statement-level) |
+| `reject_owner_writes` | `orders`, `order_items`, `order_payments`, `menus`, `menu_ingredients`, `stock`, `expenses`, `order_override_log`, `admin_correction_log`, `non_stock_items`, `menu_non_stock_items` | `reject_owner_writes` (statement-level) |
 
 ## Migrations
 
