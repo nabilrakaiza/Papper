@@ -36,8 +36,8 @@ write-blocking trigger.
 | Role | Can do |
 | --- | --- |
 | `cashier` | Add/edit/pay orders; cancel or correct with manager PIN (same as everyone); toggle menu availability (via `toggle_menu_availability`, not a direct table write) |
-| `admin` | Everything `cashier` can do, plus: restock existing items (`stock` update), edit menu recipes (`menu_ingredients`), read sales/expense reports |
-| `superadmin` | Everything `admin` can do, plus: create new stock item types, create/soft-delete/restore menu items, edit a menu's name, price, category (one of the fixed list in `data/menu.ts`) and cost mode (`cogs_mode` / `manual_cogs`), correct a stock item's quantity/price directly and rename it or relabel its unit (`correct_stock`), delete a bad `expenses` row (`delete_expense_entry`) |
+| `admin` | Everything `cashier` can do, plus: restock existing items (`stock` update), record a purchase of a bahan non-stok (`record_non_stock_purchase`), edit menu recipes (`menu_ingredients`, `menu_non_stock_items`), read sales/expense reports |
+| `superadmin` | Everything `admin` can do, plus: create new stock item types, create/soft-delete/restore menu items, edit a menu's name, price, category (one of the fixed list in `data/menu.ts`) and cost mode (`cogs_mode` / `manual_cogs`), correct a stock item's quantity/price directly and rename it or relabel its unit (`correct_stock`), create/edit/remove a bahan non-stok (`non_stock_items`) and read its monthly check (`non_stock_usage_check`), delete a bad `expenses` row (`delete_expense_entry`) |
 
 | `owner` | Reads the money: the `owner_*` report functions, plus the order tables every signed-in account can read. **Writes nothing.** Web only. Holds no PIN and approves no override |
 
@@ -46,7 +46,8 @@ looks at the numbers. Its read-only status is enforced by
 `reject_owner_writes`, a statement-level trigger on `orders`, `order_items`,
 `order_payments`, `menus`, `menu_ingredients`, `stock`, `expenses`,
 `order_override_log` and `admin_correction_log`
-(`20260926100000_owner_role.sql`). A trigger rather than RLS because several
+(`20260926100000_owner_role.sql`), and on `non_stock_items` and
+`menu_non_stock_items` (`20261209141737_non_stock_items.sql`). A trigger rather than RLS because several
 `SECURITY DEFINER` RPCs (`deduct_stock_for_order`, `toggle_menu_availability`)
 bypass RLS and check nothing about the caller's role; the trigger fires on every
 write path, and `auth.uid()` still names the API caller inside a definer
@@ -221,10 +222,12 @@ RLS is enabled on every table in `public`.
 | `profiles` | read own row only; no INSERT/UPDATE/DELETE policy, so clients cannot write |
 | `menus` | anyone authenticated reads; only `superadmin` writes (insert or update); **no DELETE policy** — removal is `is_active = false` |
 | `menu_ingredients` | anyone authenticated reads; `admin` and `superadmin` manage |
+| `menu_non_stock_items` | `admin` and `superadmin` read and manage; cashiers see nothing |
+| `non_stock_items` | `admin` and `superadmin` read; only `superadmin` inserts and updates; **no DELETE policy** — removal is `is_active = false`. Purchases go through `record_non_stock_purchase`, never a direct write |
 | `stock` | `admin` and `superadmin` read and update (restock); only `superadmin` inserts; **no DELETE policy** — removal is `is_active = false` |
 | `orders` | authenticated read/insert/update; **no DELETE policy** |
 | `order_items` | authenticated full access, narrowed by the trigger above |
-| `expenses` | admins read only; writes come from the trigger; deletes come only from `delete_expense_entry` |
+| `expenses` | admins read only; writes come from the trigger and `record_non_stock_purchase`; deletes come only from `delete_expense_entry` |
 | `order_override_log` | admins read only; writes come from the definer functions. Read through `override_log_report` for names, since `profiles` is own-row-only |
 | `admin_correction_log` | `superadmin` read only; writes come from `correct_stock` / `delete_expense_entry` |
 

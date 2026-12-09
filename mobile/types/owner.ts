@@ -104,6 +104,8 @@ export type OwnerOrdersPage = { total_count: number; rows: OwnerOrderRow[] };
 
 export type PurchaseItem = {
   stock_id: number | null;
+  /** Set when the item is a bahan non-stok; stock_id is then null. */
+  non_stock_item_id?: number | null;
   name: string;
   unit: string | null;
   purchases: number;

@@ -27,6 +27,13 @@ function PriceChange({ item }: { item: PurchaseItem }) {
   );
 }
 
+// A stock id and a bahan non-stok id can be the same number.
+function itemKey(i: PurchaseItem): string {
+  if (i.stock_id != null) return `s${i.stock_id}`;
+  if (i.non_stock_item_id != null) return `n${i.non_stock_item_id}`;
+  return `name-${i.name}`;
+}
+
 export default function Pembelian() {
   const { range, refreshKey, sales } = useOwnerReport();
   const [report, setReport] = useState<PurchaseReport | null>(null);
@@ -73,7 +80,7 @@ export default function Pembelian() {
       {error && <ErrorBanner message={error} onRetry={() => setRetry((r) => r + 1)} />}
 
       <View className="flex-row flex-wrap gap-4">
-        <StatTile label="Total pembelian" value={rupiah(report.summary.spend)} hint="Dari setiap penambahan stok" />
+        <StatTile label="Total pembelian" value={rupiah(report.summary.spend)} hint="Dari penambahan stok dan bahan non-stok" />
         <StatTile label="Jumlah pembelian" value={count(report.summary.purchases)} hint={`${count(report.summary.items)} jenis barang`} />
         <StatTile
           label="Pembelian ÷ penjualan bersih"
@@ -100,8 +107,8 @@ export default function Pembelian() {
       <Card title="Paling banyak dibelanjakan" subtitle="10 barang dengan total pembelian terbesar">
         <BarList
           rows={report.items.slice(0, 10).map((i) => ({
-            key: `${i.stock_id ?? "name"}-${i.name}`,
-            label: i.name,
+            key: itemKey(i),
+            label: i.non_stock_item_id ? `${i.name} (non-stok)` : i.name,
             value: i.spend,
             valueLabel: rupiah(i.spend),
             detail: `${count(i.purchases)}× dibeli`,
@@ -126,8 +133,15 @@ export default function Pembelian() {
                 <Text className="text-xs font-extrabold text-gray-500 text-right" style={{ width: 160 }}>Terakhir dibeli</Text>
               </View>
               {report.items.map((i) => (
-                <View key={`${i.stock_id ?? "name"}-${i.name}`} className="flex-row items-center py-2.5 px-3 border-b border-gray-100">
-                  <Text className="flex-1 text-sm font-bold text-gray-900" style={{ minWidth: 200 }} numberOfLines={1}>{i.name}</Text>
+                <View key={itemKey(i)} className="flex-row items-center py-2.5 px-3 border-b border-gray-100">
+                  <View className="flex-1 flex-row items-center gap-2" style={{ minWidth: 200 }}>
+                    <Text className="text-sm font-bold text-gray-900 flex-shrink" numberOfLines={1}>{i.name}</Text>
+                    {!!i.non_stock_item_id && (
+                      <View className="bg-blue-50 px-1.5 py-0.5 rounded-md">
+                        <Text className="text-[10px] font-extrabold text-blue-600">non-stok</Text>
+                      </View>
+                    )}
+                  </View>
                   <Text className="text-sm font-bold text-gray-700 text-right" style={[{ width: 80 }, num]}>{count(i.purchases)}×</Text>
                   <Text className="text-sm font-bold text-gray-700 text-right" style={[{ width: 130 }, num]}>
                     {count(i.quantity)} {i.unit ?? ""}

@@ -22,6 +22,7 @@ import { useAuth } from "../../../../context/AuthContext";
 import { CATEGORIES } from "../../../../data/menu";
 import { MenuCategory } from "../../../../types/order";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { nonStockCostPerPortion, nonStockLineCost } from "@/lib/nonStock";
 
 type CogsMode = "ingredients" | "manual";
 
@@ -43,12 +44,30 @@ type IngredientRow = {
   pricePerUnit: number;
 };
 
+// A bahan non-stok on this menu: costed per portion, never counted out of
+// stock. See docs/database.md#bahan-non-stok.
+type NonStockRow = {
+  rowId: number; // positive = menu_non_stock_items.id; negative = new, not yet saved
+  itemId: number;
+  name: string;
+  unit: string;
+  portions: number;
+  portionsText: string; // as typed, for the same reason as quantityText
+  pricePerUnit: number;
+  portionsPerUnit: number;
+};
+
 type StockOption = {
   id: number;
   name: string;
   unit: string;
   pricePerUnit: number;
+  /** Set on a bahan non-stok option only. */
+  portionsPerUnit?: number;
 };
+
+// Which list the picker sheet is showing.
+type PickerKind = "stock" | "nonstock";
 
 function formatRupiah(amount: number): string {
   return "Rp " + Math.round(amount).toLocaleString("id-ID");
@@ -126,7 +145,9 @@ const StockRow = memo(function StockRow({
           {item.name}
         </Text>
         <Text className="text-[10px] font-bold text-gray-400">
-          {item.unit} · {formatRupiah(item.pricePerUnit)}/{item.unit}
+          {item.portionsPerUnit === undefined
+            ? `${item.unit} · ${formatRupiah(item.pricePerUnit)}/${item.unit}`
+            : `${formatRupiah(nonStockCostPerPortion(item.pricePerUnit, item.portionsPerUnit))}/porsi · ${formatRupiah(item.pricePerUnit)}/${item.unit}`}
         </Text>
       </View>
       {isAdded && (
@@ -167,13 +188,17 @@ export default function CogsEditScreen() {
   const [ingredients, setIngredients] = useState<IngredientRow[]>([]);
   const [manualCogsInput, setManualCogsInput] = useState("");
   const [deletedRowIds, setDeletedRowIds] = useState<number[]>([]);
+  const [nonStockRows, setNonStockRows] = useState<NonStockRow[]>([]);
+  const [deletedNonStockRowIds, setDeletedNonStockRowIds] = useState<number[]>([]);
 
   const [isDirty, setIsDirty] = useState(false);
   const [error, setError] = useState("");
 
   // Stock picker bottom sheet
   const pickerRef = useRef<BottomSheetModal>(null);
+  const [pickerKind, setPickerKind] = useState<PickerKind>("stock");
   const [stockOptions, setStockOptions] = useState<StockOption[]>([]);
+  const [nonStockOptions, setNonStockOptions] = useState<StockOption[]>([]);
   const [stockSearch, setStockSearch] = useState("");
   const [selectedStock, setSelectedStock] = useState<StockOption | null>(null);
   const [newQuantity, setNewQuantity] = useState("");
@@ -199,6 +224,11 @@ export default function CogsEditScreen() {
       const { data: ingredientData } = await supabase
         .from("menu_ingredients")
         .select("id, quantity, stock:stock_id(id, name, unit, price_per_unit)")
+        .eq("menu_id", menuId);
+
+      const { data: nonStockData } = await supabase
+        .from("menu_non_stock_items")
+        .select("id, portions, item:non_stock_item_id(id, name, unit, price_per_unit, portions_per_unit)")
         .eq("menu_id", menuId);
 
       // A failed load used to leave the form blank while still looking ready to
@@ -230,7 +260,24 @@ export default function CogsEditScreen() {
         }))
       );
 
+      setNonStockRows(
+        (nonStockData ?? []).map((n) => {
+          const item = n.item as any;
+          return {
+            rowId: n.id,
+            itemId: item.id,
+            name: item.name,
+            unit: item.unit,
+            portions: Number(n.portions),
+            portionsText: String(n.portions),
+            pricePerUnit: item.price_per_unit,
+            portionsPerUnit: Number(item.portions_per_unit),
+          };
+        })
+      );
+
       setDeletedRowIds([]);
+      setDeletedNonStockRowIds([]);
       setIsDirty(false);
       setError("");
     } catch (e) {
@@ -307,12 +354,40 @@ export default function CogsEditScreen() {
     );
   }, []);
 
-  const openPicker = () => {
+  // Active items only: a removed bahan non-stok should not be added to a
+  // recipe, though one already on it keeps counting.
+  const fetchNonStockOptions = useCallback(async () => {
+    const { data, error: fetchError } = await supabase
+      .from("non_stock_items")
+      .select("id, name, unit, price_per_unit, portions_per_unit")
+      .eq("is_active", true)
+      .order("name", { ascending: true });
+
+    if (fetchError) {
+      console.error("Failed to load non-stock options:", fetchError.message);
+      setError("Gagal memuat daftar bahan non-stok. Periksa koneksi Anda.");
+      return;
+    }
+
+    setNonStockOptions(
+      (data ?? []).map((n) => ({
+        id: n.id,
+        name: n.name,
+        unit: n.unit,
+        pricePerUnit: n.price_per_unit,
+        portionsPerUnit: Number(n.portions_per_unit),
+      }))
+    );
+  }, []);
+
+  const openPicker = (kind: PickerKind) => {
+    setPickerKind(kind);
     setStockSearch("");
     setSelectedStock(null);
     setNewQuantity("");
     setError("");
-    fetchStockOptions();
+    if (kind === "stock") fetchStockOptions();
+    else fetchNonStockOptions();
     pickerRef.current?.present();
   };
 
@@ -322,23 +397,39 @@ export default function CogsEditScreen() {
 
   const handleSelectStock = useCallback((item: StockOption) => {
     setSelectedStock(item);
-    setNewQuantity("");
+    // A bahan non-stok is added by portions, and almost always one.
+    setNewQuantity(item.portionsPerUnit === undefined ? "" : "1");
     setError("");
   }, []);
 
   const alreadyAddedIds = useMemo(
-    () => new Set(ingredients.map((i) => i.stockId)),
-    [ingredients]
+    () =>
+      new Set(
+        pickerKind === "stock"
+          ? ingredients.map((i) => i.stockId)
+          : nonStockRows.map((n) => n.itemId)
+      ),
+    [pickerKind, ingredients, nonStockRows]
   );
 
   const filteredStockOptions = useMemo(
-    () => stockOptions.filter((s) => s.name.toLowerCase().includes(stockSearch.toLowerCase())),
-    [stockOptions, stockSearch]
+    () =>
+      (pickerKind === "stock" ? stockOptions : nonStockOptions).filter((s) =>
+        s.name.toLowerCase().includes(stockSearch.toLowerCase())
+      ),
+    [pickerKind, stockOptions, nonStockOptions, stockSearch]
   );
 
+  // Stock recipe plus bahan non-stok, before the ADDITIONAL_COGS_PERCENT the
+  // HPP list adds -- the same raw figure sales_report_data starts from.
   const totalCogs = useMemo(
-    () => ingredients.reduce((sum, i) => sum + i.quantity * i.pricePerUnit, 0),
-    [ingredients]
+    () =>
+      ingredients.reduce((sum, i) => sum + i.quantity * i.pricePerUnit, 0) +
+      nonStockRows.reduce(
+        (sum, n) => sum + nonStockLineCost(n.portions, n.pricePerUnit, n.portionsPerUnit),
+        0
+      ),
+    [ingredients, nonStockRows]
   );
 
   // --- All handlers below are LOCAL ONLY — nothing hits Supabase until Save ---
@@ -372,12 +463,58 @@ export default function CogsEditScreen() {
     setIsDirty(true);
   };
 
+  const handlePortionsChange = (rowId: number, text: string) => {
+    const cleaned = sanitizeQuantity(text);
+    const parsed = parseFloat(cleaned);
+
+    setNonStockRows((prev) =>
+      prev.map((n) =>
+        n.rowId === rowId
+          ? { ...n, portionsText: cleaned, portions: isNaN(parsed) ? 0 : parsed }
+          : n
+      )
+    );
+    setIsDirty(true);
+  };
+
+  const handleRemoveNonStock = (row: NonStockRow) => {
+    if (row.rowId > 0) {
+      setDeletedNonStockRowIds((prev) => [...prev, row.rowId]);
+    }
+    setNonStockRows((prev) => prev.filter((n) => n.rowId !== row.rowId));
+    setIsDirty(true);
+  };
+
   const handleAddIngredient = () => {
     if (!selectedStock) return;
 
     const parsed = parseFloat(newQuantity);
     if (!parsed || parsed <= 0) {
-      setError("Jumlah harus lebih besar dari 0.");
+      setError(
+        selectedStock.portionsPerUnit === undefined
+          ? "Jumlah harus lebih besar dari 0."
+          : "Porsi harus lebih besar dari 0."
+      );
+      return;
+    }
+
+    if (selectedStock.portionsPerUnit !== undefined) {
+      const option = selectedStock;
+      setNonStockRows((prev) => [
+        ...prev,
+        {
+          rowId: -Date.now(),
+          itemId: option.id,
+          name: option.name,
+          unit: option.unit,
+          portions: parsed,
+          portionsText: parsed.toString(),
+          pricePerUnit: option.pricePerUnit,
+          portionsPerUnit: option.portionsPerUnit as number,
+        },
+      ]);
+      setIsDirty(true);
+      closePicker();
       return;
     }
 
@@ -486,6 +623,11 @@ export default function CogsEditScreen() {
         setSaving(false);
         return;
       }
+      if (nonStockRows.some((n) => !n.portions || n.portions <= 0)) {
+        setError("Semua porsi bahan non-stok harus lebih besar dari 0.");
+        setSaving(false);
+        return;
+      }
     } else {
       const value = manualCogsInput === "" ? null : parseFloat(manualCogsInput);
       if (value !== null && value < 0) {
@@ -534,6 +676,47 @@ export default function CogsEditScreen() {
         .eq("id", row.rowId);
       if (updateError) {
         setError("Gagal memperbarui beberapa jumlah bahan.");
+        setSaving(false);
+        return;
+      }
+    }
+
+    // 2b. The same for bahan non-stok links
+    if (deletedNonStockRowIds.length > 0) {
+      const { error: delError } = await supabase
+        .from("menu_non_stock_items")
+        .delete()
+        .in("id", deletedNonStockRowIds);
+      if (delError) {
+        setError("Gagal menghapus beberapa bahan non-stok.");
+        setSaving(false);
+        return;
+      }
+    }
+
+    const newNonStock = nonStockRows.filter((n) => n.rowId < 0);
+    if (newNonStock.length > 0) {
+      const { error: insertError } = await supabase.from("menu_non_stock_items").insert(
+        newNonStock.map((n) => ({
+          menu_id: menuId,
+          non_stock_item_id: n.itemId,
+          portions: n.portions,
+        }))
+      );
+      if (insertError) {
+        setError("Gagal menambahkan beberapa bahan non-stok.");
+        setSaving(false);
+        return;
+      }
+    }
+
+    for (const row of nonStockRows.filter((n) => n.rowId > 0)) {
+      const { error: updateError } = await supabase
+        .from("menu_non_stock_items")
+        .update({ portions: row.portions })
+        .eq("id", row.rowId);
+      if (updateError) {
+        setError("Gagal memperbarui beberapa porsi bahan non-stok.");
         setSaving(false);
         return;
       }
@@ -860,11 +1043,65 @@ export default function CogsEditScreen() {
             )}
 
             <TouchableOpacity
-              onPress={openPicker}
+              onPress={() => openPicker("stock")}
               className="flex-row items-center justify-center gap-2 bg-white/80 rounded-xl py-3 mt-2"
             >
               <Plus size={16} color="#78716c" />
               <Text className="text-xs font-extrabold text-gray-600">Tambah Bahan</Text>
+            </TouchableOpacity>
+
+            <View className="h-px bg-yellow-200 my-4" />
+
+            <Text className="text-[10px] font-extrabold text-gray-500 uppercase tracking-widest mb-1">
+              Bahan Non-stok
+            </Text>
+            <Text className="text-[10px] font-bold text-gray-400 mb-3">
+              Bumbu, saus, minyak: dihitung per porsi, stoknya tidak dikurangi.
+            </Text>
+
+            {nonStockRows.length === 0 ? (
+              <Text className="text-xs font-bold text-gray-400 py-2 text-center">
+                Belum ada bahan non-stok.
+              </Text>
+            ) : (
+              nonStockRows.map((row) => (
+                <View
+                  key={row.rowId}
+                  className="flex-row items-center justify-between bg-white/70 rounded-xl px-3 py-2.5 mb-2"
+                >
+                  <View className="flex-1 mr-2">
+                    <Text className="text-sm font-bold text-gray-800">{row.name}</Text>
+                    <Text className="text-[10px] font-bold text-gray-400">
+                      {formatRupiah(nonStockCostPerPortion(row.pricePerUnit, row.portionsPerUnit))} / porsi
+                    </Text>
+                  </View>
+
+                  <TextInput
+                    className="bg-white border-2 border-gray-100 rounded-lg px-2 py-1.5 font-bold text-sm text-gray-900 w-16 text-center mr-2"
+                    keyboardType="numeric"
+                    value={row.portionsText}
+                    onChangeText={(t) => handlePortionsChange(row.rowId, t)}
+                  />
+
+                  <Text className="text-xs font-bold text-gray-500 w-10">porsi</Text>
+
+                  <TouchableOpacity
+                    onPress={() => handleRemoveNonStock(row)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    className="ml-2"
+                  >
+                    <Trash2 size={16} color="#ef4444" />
+                  </TouchableOpacity>
+                </View>
+              ))
+            )}
+
+            <TouchableOpacity
+              onPress={() => openPicker("nonstock")}
+              className="flex-row items-center justify-center gap-2 bg-white/80 rounded-xl py-3 mt-2"
+            >
+              <Plus size={16} color="#78716c" />
+              <Text className="text-xs font-extrabold text-gray-600">Tambah Bahan Non-stok</Text>
             </TouchableOpacity>
 
             <View className="h-px bg-yellow-200 my-4" />
@@ -932,7 +1169,9 @@ export default function CogsEditScreen() {
         )}
       >
         <View className="flex-row items-center justify-between px-5 pb-3">
-          <Text className="text-lg font-black text-gray-900">Tambah Bahan</Text>
+          <Text className="text-lg font-black text-gray-900">
+            {pickerKind === "stock" ? "Tambah Bahan" : "Tambah Bahan Non-stok"}
+          </Text>
           <TouchableOpacity onPress={closePicker}>
             <X size={22} color="#333" />
           </TouchableOpacity>
@@ -943,7 +1182,7 @@ export default function CogsEditScreen() {
             <Search size={16} color="#aaa" />
             <SheetTextInput
               className="flex-1 py-2.5 font-bold text-sm text-gray-900"
-              placeholder="Cari stok..."
+              placeholder={pickerKind === "stock" ? "Cari stok..." : "Cari bahan non-stok..."}
               value={stockSearch}
               onChangeText={setStockSearch}
               placeholderTextColor="#ccc"
@@ -957,7 +1196,9 @@ export default function CogsEditScreen() {
         {selectedStock && (
           <View className="px-4 pb-3 mb-2 border-b border-gray-100">
             <Text className="text-xs font-bold text-gray-500 mb-2">
-              Jumlah ({selectedStock.unit}) untuk {selectedStock.name}
+              {selectedStock.portionsPerUnit === undefined
+                ? `Jumlah (${selectedStock.unit}) untuk ${selectedStock.name}`
+                : `Porsi ${selectedStock.name} per menu (biasanya 1)`}
             </Text>
             <View className="flex-row items-center gap-3">
               {/* Keyed by the ingredient so that picking another one remounts
@@ -966,7 +1207,9 @@ export default function CogsEditScreen() {
                 key={selectedStock.id}
                 autoFocus
                 className="flex-1 bg-gray-50 border-2 border-gray-100 rounded-xl px-3 py-2.5 font-bold text-sm text-gray-900"
-                placeholder={`cth. 2 ${selectedStock.unit}`}
+                placeholder={
+                  selectedStock.portionsPerUnit === undefined ? `cth. 2 ${selectedStock.unit}` : "cth. 1"
+                }
                 placeholderTextColor="#ccc"
                 keyboardType="numeric"
                 returnKeyType="done"
@@ -1001,7 +1244,7 @@ export default function CogsEditScreen() {
           )}
           ListEmptyComponent={
             <Text className="text-xs font-bold text-gray-400 text-center mt-8">
-              Tidak ada item stok ditemukan.
+              {pickerKind === "stock" ? "Tidak ada item stok ditemukan." : "Tidak ada bahan non-stok ditemukan."}
             </Text>
           }
         />

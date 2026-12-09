@@ -61,6 +61,8 @@ app/
   (admin)/(tabs)/
     index.tsx              stock: list, restock; superadmin: create/remove item types
     sales.tsx              revenue over time, top-selling menu; superadmin: any date range, via owner_sales_report
+    non-stock.tsx          bahan non-stok (seasoning, sauces, oil), reached from Stok; record purchases; superadmin: create/edit/remove
+    non-stock-check.tsx    superadmin: monthly spend vs estimated use per bahan non-stok, apply a better estimate
     purchase.tsx           expense history
     cogs/index.tsx         menu list with cost of goods; superadmin: create/remove menus
     cogs/[id].tsx          per-item recipe editor; id === 'new' is the create-menu form; name, price, category and cost mode are superadmin-only
@@ -71,7 +73,7 @@ app/
     menu.tsx               per-item sales, HPP and margin; categories; top items per category
     pembayaran.tsx         payment-method mix
     pesanan.tsx            every order in the range, with its lines and payments
-    pembelian.tsx          restock spending per stock item, unit price changes
+    pembelian.tsx          purchase spending per stock item and bahan non-stok, unit price changes
 ```
 
 The owner pages read from the `owner_*` report functions (see
@@ -171,8 +173,16 @@ separate data entry.
 
 Menu cost of goods works two ways, chosen per item by `menus.cogs_mode`:
 
-- `'ingredients'` — summed from `menu_ingredients` × `stock.price_per_unit`
+- `'ingredients'` — summed from `menu_ingredients` × `stock.price_per_unit`,
+  plus each linked bahan non-stok's estimated cost per portion
 - `'manual'` — a flat figure in `menus.manual_cogs`
+
+**Bahan non-stok** are the ingredients that cannot be counted per portion:
+seasoning, marinade, sauces, oil. They are never deducted and never block a
+sale. Their purchases are recorded from the Non-stok screen through
+`record_non_stock_purchase`, as `expenses` rows, and a monthly check compares
+that spend with what HPP assumed. See
+[database.md](database.md#bahan-non-stok).
 
 ## Money
 

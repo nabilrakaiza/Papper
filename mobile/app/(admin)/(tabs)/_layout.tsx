@@ -68,6 +68,11 @@ export default function AdminTabLayout() {
           limit of what fits — and reached from a button on the screen each one
           belongs to: Stok for usage, Pembelian for the comparison. */}
       <Tabs.Screen name="stock-usage" options={{ href: null }} />
+
+      {/* Bahan non-stok, reached from Stok, and its monthly check, reached
+          from there. */}
+      <Tabs.Screen name="non-stock" options={{ href: null }} />
+      <Tabs.Screen name="non-stock-check" options={{ href: null }} />
       <Tabs.Screen name="comparison" options={{ href: null }} />
 
       {/* Per-order drill-down, reached from Penjualan. Admin and superadmin. */}
