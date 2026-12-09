@@ -13,7 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { ChevronLeft, MessageCircle, Share2, Star } from "lucide-react-native";
 import { useAuth } from "../../../context/AuthContext";
-import { useOrders } from "../../../context/OrderContext";
+import { supabase } from "../../../lib/supabase";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { parseBirthday } from "@/components/member/RegisterMemberSheet";
 import { BENEFIT_LABEL } from "../../../lib/memberBenefits";
@@ -318,7 +318,25 @@ function PromoEditor() {
 
 function SettingsEditor({ settings, onSaved }: { settings: MemberSettings; onSaved: () => void }) {
   const { session } = useAuth();
-  const { menu } = useOrders();
+  // Read here rather than from OrderContext: that provider only wraps the
+  // cashier screens, so on an admin screen its menu is undefined.
+  const [menu, setMenu] = useState<{ id: number; name: string; category: string; price: number }[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    supabase
+      .from("menus")
+      .select("id, name, category, price")
+      .eq("is_active", true)
+      .order("name")
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) console.error("Failed to load menus:", error.message);
+        else setMenu(data ?? []);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [draft, setDraft] = useState({
     reward_cap: String(settings.reward_cap),
     stamps_per_reward: String(settings.stamps_per_reward),

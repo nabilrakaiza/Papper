@@ -71,9 +71,6 @@ export default function Member() {
           hint="Dibayar dalam periode ini"
         />
         <StatTile label="Stempel diberikan" value={count(report.stamps_earned)} hint="Pesanan lunas di atas batas" />
-      </View>
-
-      <View className="flex-row flex-wrap gap-4">
         <StatTile
           label="Belanja member"
           value={rupiah(member_orders.collected)}
