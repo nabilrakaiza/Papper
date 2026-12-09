@@ -1,0 +1,235 @@
+// The kitchen/bar monitor: every order the kitchen still owes food to, longest
+// wait first, line by line. Tap a line when it goes out to the table; tap again
+// to undo. Printing is unchanged — the waiter still prints the ticket and hands
+// it over, and that print is what puts a line on this screen as "cooking".
+//
+// A printed line unserved for 20 minutes turns red and rings here and on the
+// cashier tablet, every 3 minutes until it is served or muted on that device.
+import { useEffect, useState } from "react";
+import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, useWindowDimensions } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { ChefHat, LogOut, RefreshCw, ShoppingBag, UtensilsCrossed } from "lucide-react-native";
+import { useOrders } from "../../context/OrderContext";
+import { useAuth } from "../../context/AuthContext";
+import { Order } from "../../types/order";
+import {
+  KitchenLine,
+  alarmApplies,
+  kitchenOwes,
+  orderKitchenSummary,
+  roundStateLabel,
+} from "../../lib/kitchenStatus";
+import { useSlowLineAlarm } from "../../hooks/useSlowLineAlarm";
+import KitchenLineRow from "../../components/KitchenLineRow";
+
+const UNDO_MS = 8000;
+
+function clock(d: Date | null) {
+  if (!d) return "";
+  return d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
+}
+
+/** Unpaid orders, plus paid takeaways the kitchen still owes. */
+function onMonitor(o: Order) {
+  if (o.status === "unpaid") return o.reopenSeq === 0;
+  return alarmApplies(o) && kitchenOwes(o);
+}
+
+export default function KitchenMonitorScreen() {
+  const { orders, loading, error, refetch, markItemsServed } = useOrders();
+  const { profile, signOut } = useAuth();
+  const { muted, muteLines } = useSlowLineAlarm(orders);
+  const { width } = useWindowDimensions();
+
+  // Re-render every 30 s so the waits move.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setTick((n) => n + 1), 30_000);
+    return () => clearInterval(t);
+  }, []);
+
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [lastServed, setLastServed] = useState<{ order: Order; line: KitchenLine } | null>(null);
+  const [showServed, setShowServed] = useState(false);
+
+  useEffect(() => {
+    if (!lastServed) return;
+    const t = setTimeout(() => setLastServed(null), UNDO_MS);
+    return () => clearTimeout(t);
+  }, [lastServed]);
+
+  const now = Date.now();
+  const cards = orders
+    .filter(onMonitor)
+    .map((o) => ({ order: o, kitchen: orderKitchenSummary(o, now) }))
+    .filter((c) => c.kitchen.totalQty > 0);
+
+  // Food in the kitchen first, longest wait at the top; then tickets the
+  // cashier has not printed yet; served orders only on request.
+  const cooking = cards
+    .filter((c) => c.kitchen.cookingQty > 0)
+    .sort((a, b) => (b.kitchen.waitingMinutes ?? 0) - (a.kitchen.waitingMinutes ?? 0));
+  const unprinted = cards.filter((c) => c.kitchen.cookingQty === 0 && c.kitchen.unprintedQty > 0);
+  const served = cards.filter((c) => c.kitchen.cookingQty === 0 && c.kitchen.unprintedQty === 0);
+
+  const waitingQty = cooking.reduce((s, c) => s + c.kitchen.cookingQty, 0);
+  const columns = width >= 1100 ? 3 : width >= 700 ? 2 : 1;
+
+  const toggle = async (order: Order, line: KitchenLine) => {
+    const serving = line.state !== "served";
+    setBusyKey(line.key);
+    setActionError(null);
+    const { error } = await markItemsServed(order.id, line.itemIds, serving);
+    setBusyKey(null);
+    if (error) {
+      setActionError(error);
+      return;
+    }
+    setLastServed(serving ? { order, line } : null);
+  };
+
+  const undo = async () => {
+    if (!lastServed) return;
+    const { order, line } = lastServed;
+    setLastServed(null);
+    const { error } = await markItemsServed(order.id, line.itemIds, false);
+    if (error) setActionError(error);
+  };
+
+  const renderCard = ({ order, kitchen }: (typeof cards)[number]) => (
+    <View
+      key={order.id}
+      style={{ width: `${100 / columns}%`, padding: 6 }}
+    >
+      <View
+        className={`bg-white rounded-2xl px-4 py-3 ${
+          kitchen.overdue ? "border-4 border-red-500" : "border border-gray-100"
+        }`}
+      >
+        <View className="flex-row items-center justify-between mb-2">
+          <View className="flex-row items-center gap-2 flex-1">
+            <Text className="text-xl font-black text-gray-900">#{order.dailyNumber ?? order.id}</Text>
+            {order.isDineIn ? (
+              <UtensilsCrossed size={16} color="#3a7bd5" />
+            ) : (
+              <ShoppingBag size={16} color="#f97316" />
+            )}
+            <Text numberOfLines={1} className="text-base font-extrabold text-gray-700 flex-1">
+              {order.seat || order.customerName}
+              {order.seat && order.customerName && order.customerName !== order.seat
+                ? ` · ${order.customerName}`
+                : ""}
+            </Text>
+          </View>
+          <Text className="text-sm font-extrabold text-gray-500">{kitchen.label}</Text>
+        </View>
+
+        {kitchen.rounds.map((r) => (
+          <View key={r.printBatch} className="mb-1">
+            <Text className="text-xs font-extrabold text-gray-400 mb-1">
+              {r.label} · {roundStateLabel(r)}
+              {r.lines[0]?.sentAt ? ` · dicetak ${clock(r.lines[0].sentAt)}` : ""}
+            </Text>
+            {r.lines.map((l) => (
+              <KitchenLineRow
+                key={l.key}
+                line={l}
+                large
+                muted={muted.has(l.key)}
+                busy={busyKey === l.key}
+                onToggle={(line) => toggle(order, line)}
+                onMute={(line) => muteLines([line.key])}
+              />
+            ))}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+
+  return (
+    <SafeAreaView className="flex-1 bg-gray-100">
+      <View className="flex-row items-center justify-between px-5 pt-4 pb-3">
+        <View className="flex-row items-center gap-2">
+          <ChefHat size={26} color="#f97316" />
+          <View>
+            <Text className="text-2xl font-black text-gray-900">Dapur & Bar</Text>
+            <Text className="text-xs font-bold text-gray-400">
+              {waitingQty > 0 ? `${waitingQty} menu sedang dibuat` : "Semua menu sudah diantar"}
+              {profile?.name ? ` · ${profile.name}` : ""}
+            </Text>
+          </View>
+        </View>
+        <View className="flex-row items-center gap-2">
+          <TouchableOpacity
+            onPress={() => setShowServed((v) => !v)}
+            className={`px-3 py-2 rounded-xl ${showServed ? "bg-green-100" : "bg-white"}`}
+          >
+            <Text className={`text-xs font-extrabold ${showServed ? "text-green-700" : "text-gray-500"}`}>
+              Tersaji ({served.length})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={refetch} className="w-10 h-10 bg-white rounded-xl items-center justify-center">
+            <RefreshCw size={16} color="#374151" />
+          </TouchableOpacity>
+          <TouchableOpacity onPress={signOut} className="w-10 h-10 bg-white rounded-xl items-center justify-center">
+            <LogOut size={16} color="#ef4444" />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {(error || actionError) && (
+        <View className="mx-4 mb-2 bg-red-50 border border-red-100 rounded-2xl px-4 py-3">
+          <Text className="text-sm font-bold text-red-500">{error || actionError}</Text>
+        </View>
+      )}
+
+      {lastServed && (
+        <View className="mx-4 mb-2 bg-green-50 border border-green-100 rounded-2xl px-4 py-3 flex-row items-center justify-between gap-3">
+          <Text className="text-sm font-bold text-green-700 flex-1">
+            {lastServed.line.quantity}x {lastServed.line.name} · #
+            {lastServed.order.dailyNumber ?? lastServed.order.id} ditandai sudah diantar.
+          </Text>
+          <TouchableOpacity onPress={undo}>
+            <Text className="text-sm font-extrabold text-green-700">Batalkan</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {loading ? (
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" color="#f97316" />
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 10, paddingBottom: 40 }}>
+          {cooking.length === 0 && unprinted.length === 0 && !showServed && (
+            <View className="items-center mt-24">
+              <Text className="text-gray-300 font-bold text-base">Tidak ada pesanan yang sedang dibuat.</Text>
+            </View>
+          )}
+
+          <View className="flex-row flex-wrap">{cooking.map(renderCard)}</View>
+
+          {unprinted.length > 0 && (
+            <>
+              <Text className="text-xs font-extrabold text-gray-400 mx-2 mt-4 mb-1">
+                Belum dicetak kasir
+              </Text>
+              <View className="flex-row flex-wrap opacity-60">{unprinted.map(renderCard)}</View>
+            </>
+          )}
+
+          {showServed && served.length > 0 && (
+            <>
+              <Text className="text-xs font-extrabold text-gray-400 mx-2 mt-4 mb-1">
+                Sudah tersaji · menunggu bayar
+              </Text>
+              <View className="flex-row flex-wrap">{served.map(renderCard)}</View>
+            </>
+          )}
+        </ScrollView>
+      )}
+    </SafeAreaView>
+  );
+}

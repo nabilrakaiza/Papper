@@ -367,3 +367,48 @@ export async function printReceipt(
     }
   });
 }
+
+/**
+ * Table QR stickers on the thermal printer: one per table, the label above the
+ * code and a cut-line gap below. Same queue, connect timeout and deadline as a
+ * receipt, so it cannot overlap one.
+ *
+ * printQRCode's third argument is ZXing's error-correction bits, not an
+ * alignment despite what the typings say: 0 = M, which survives a smudge or a
+ * coffee ring without making the code too dense for a phone at arm's length.
+ */
+const QR_DOTS = 320;
+const QR_CORRECTION_M = 0;
+
+export async function printTableQrCodes(
+  printer: { address: string },
+  tables: { label: string; url: string }[],
+): Promise<{ error: string | null }> {
+  return withPrinter(async () => {
+    const run = async (): Promise<{ error: string | null }> => {
+      const denied = await permissionError(false);
+      if (denied) return { error: denied };
+
+      await connectWithTimeout(printer.address);
+      for (const t of tables) {
+        await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.CENTER);
+        await BluetoothEscposPrinter.printText(`${t.label}\n`, { widthtimes: 1, heigthtimes: 1 });
+        await BluetoothEscposPrinter.printText('Pindai untuk memesan\n', {});
+        await BluetoothEscposPrinter.printQRCode(t.url, QR_DOTS, QR_CORRECTION_M);
+        await BluetoothEscposPrinter.printText('\n\n\n', {});
+      }
+      return { error: null };
+    };
+
+    try {
+      return await withDeadline(
+        PRINT_DEADLINE_MS,
+        'Pencetakan tidak selesai. Periksa printer, lalu coba lagi.',
+        run
+      );
+    } catch (e) {
+      if (e instanceof PrinterTimeout) await delay(COOLDOWN_MS);
+      return { error: errorMessage(e, 'Gagal mencetak QR.') };
+    }
+  });
+}

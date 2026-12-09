@@ -34,6 +34,7 @@ export function toOrder(o: any): Order {
     // column's default — so a row written before the column existed, or
     // by anything that does not know about it, reads as "never".
     reopenSeq: o.reopen_seq ?? 0,
+    tableId: o.table_id ?? null,
     // The whole payment record: one row for an ordinary order, one per
     // payer for a split bill, one more per payer for each correction, and
     // none at all while it is still open. Sorted so the payer cards on the
@@ -80,6 +81,10 @@ export function toOrder(o: any): Order {
       stockDeductedQty:
         i.stock_deducted_qty ?? (i.is_stock_deducted ? i.quantity : 0),
       customerNum: i.customer_num ?? 1,
+      // Kitchen timing (20261209160100). Absent on a database without the
+      // columns, which reads as "no timer" rather than failing the select.
+      sentAt: i.sent_at ? new Date(i.sent_at) : null,
+      servedAt: i.served_at ? new Date(i.served_at) : null,
     })),
   };
 }

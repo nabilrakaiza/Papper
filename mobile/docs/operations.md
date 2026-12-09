@@ -190,6 +190,88 @@ re-pairing.
 Android needs `BLUETOOTH_CONNECT` and `BLUETOOTH_SCAN`, declared in `app.json`
 and requested at runtime.
 
+## Table QR ordering
+
+### Going live (once)
+
+Order matters: the new app build calls `mark_items_served` and `merge_orders`
+and expects the line timing columns, so the database goes first.
+
+1. Apply `20261209160000_table_qr_ordering.sql` and
+   `20261209160100_kitchen_status.sql`.
+2. **Vercel:** set the build command to `npm run build:web` (it runs the usual
+   `expo export -p web` and then writes `dist/pesan/config.js`), and make sure
+   `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` are set there.
+   Open `https://<domain>/pesan/` — "QR tidak lengkap" means the page is up.
+3. **EAS:** add `EXPO_PUBLIC_QR_BASE_URL=https://<domain>` to the `preview`
+   environment, then build a new APK. `expo-audio` and `expo-keep-awake` are
+   native, so an update of the JS alone is not enough.
+4. **Tablets** (cashier and kitchen/bar): media volume up (the alarms play on
+   the media stream), and battery optimisation off for Papper.
+5. As superadmin: Profil → **Meja & QR pesanan** → add the tables, check the
+   hours, print the stickers.
+6. **The kitchen/bar monitor account:** create a user in Supabase → Auth, then
+   in the SQL Editor:
+
+   ```sql
+   update public.profiles set role = 'kitchen', name = 'Dapur & Bar'
+   where id = '<user-uuid>';
+   ```
+
+   Sign in with it on the kitchen tablet (app only; the web turns it away). It
+   can mark menu lines served and nothing else.
+
+### Day to day
+
+- **Pause** ordering from the cashier's queue (Pesanan Meja → switch) when the
+  kitchen is overwhelmed. The customer page then says to order at the till.
+- **A sticker has been copied or photographed by someone outside:** Meja & QR
+  → **Ganti QR** on that table, then print and stick the new one. The old one
+  stops working at once and its pending requests are rejected.
+- **Retire a table:** switch it to Nonaktif. Its QR stops working; history
+  keeps its label.
+- **Serving:** the kitchen/bar monitor taps each menu as it goes out. If it
+  was missed, the cashier taps **Diantar…** on the order card. A mistaken tap
+  is undone by tapping the line again.
+- **One group, two tables:** on one table's card tap the merge icon → pick the
+  other table's order → **Gabungkan**. Everything moves to that order and the
+  first one disappears; the bill is then paid once. It is refused once a split
+  bill has started being paid, or when the two orders have different discount
+  or tax.
+- **An alarm keeps ringing:** a line has waited 20+ minutes. Serve it (monitor
+  or Diantar…), or tap the bell on that device to mute it there.
+
+### Looking at the queue
+
+```sql
+-- Today's requests, newest first, with who handled them.
+select r.id, t.label, r.status, r.customer_name, r.created_at, r.handled_at,
+       p.name as handled_by, r.order_id, r.reject_reason
+from public.table_requests r
+join public.tables t on t.id = r.table_id
+left join public.profiles p on p.id = r.handled_by
+where r.created_at >= date_trunc('day', now() at time zone 'Asia/Jakarta') at time zone 'Asia/Jakarta'
+order by r.created_at desc;
+
+-- How long each dish took today.
+select o.daily_number, o.seat, i.print_batch, i.name, i.quantity, i.sent_at, i.served_at,
+       round(extract(epoch from (i.served_at - i.sent_at)) / 60) as minutes
+from public.order_items i
+join public.orders o on o.id = i.order_id
+where i.sent_at >= now() - interval '1 day'
+  and not i.is_cancelled
+order by i.sent_at;
+
+-- Average minutes per dish over the last 30 days (raw material for the
+-- future wait-time prediction).
+select i.name, count(*) as lines,
+       round(avg(extract(epoch from (i.served_at - i.sent_at)) / 60)::numeric, 1) as avg_minutes
+from public.order_items i
+where i.served_at is not null and i.sent_at >= now() - interval '30 days'
+group by i.name
+order by avg_minutes desc;
+```
+
 ## Recovering the database
 
 The schema is in [`../supabase/migrations/`](../supabase/migrations). To rebuild

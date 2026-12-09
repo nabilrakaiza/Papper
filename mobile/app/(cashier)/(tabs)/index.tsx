@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { Printer, Check, RefreshCw, ChefHat, Receipt, Utensils, Pencil, UtensilsCrossed, ShoppingBag, Undo2 } from "lucide-react-native";
+import { Printer, Check, RefreshCw, ChefHat, Receipt, Utensils, Pencil, UtensilsCrossed, ShoppingBag, Undo2, QrCode, Bell, BellOff, Combine } from "lucide-react-native";
 import { useOrders } from "../../../context/OrderContext";
 import { usePrinter, PrinterRole } from "../../../context/PrinterContext";
 import { Order } from "../../../types/order";
@@ -27,6 +27,12 @@ import { amountCollected, isCorrected, isSplit, unpaidPayers } from "../../../li
 import BatchWarningDialog from "../../../components/BatchWarningDialog";
 import { useOrderActions } from "../../../hooks/useOrderActions";
 import { formatDayMonth, jakartaDateOf, todayJakarta } from "../../../lib/jakartaDate";
+import { useTableRequests } from "../../../context/TableRequestContext";
+import TableRequestQueue from "../../../components/TableRequestQueue";
+import ServeSheet from "../../../components/ServeSheet";
+import MergeOrderDialog from "../../../components/MergeOrderDialog";
+import { alarmApplies, orderKitchenSummary, roundStateLabel } from "../../../lib/kitchenStatus";
+import { SLOW_LINE_MINUTES, WARN_LINE_MINUTES } from "../../../types/tables";
 
 function formatRupiah(amount: number): string {
   return "Rp " + Math.round(amount).toLocaleString("id-ID");
@@ -43,6 +49,10 @@ type OrderCardProps = {
   onPrintBillPress: (order: Order) => void;
   onEditPress: (order: Order) => void;
   onCorrectPress: (order: Order) => void;
+  onServePress: (order: Order) => void;
+  onMergePress: (order: Order) => void;
+  onMuteLines: (keys: string[]) => void;
+  mutedLines: Set<string>;
 };
 
 function useOrderTimer(createdAt: Date) {
@@ -60,9 +70,14 @@ function useOrderTimer(createdAt: Date) {
   return elapsedMinutes;
 }
 
-function TimerDot({ createdAt }: { createdAt: Date }) {
-  const elapsed = useOrderTimer(createdAt);
-  const color = elapsed < 30 ? "#22c55e" : elapsed < 60 ? "#eab308" : "#ef4444";
+/**
+ * Minutes since `since`, coloured by two thresholds. Measures the kitchen wait
+ * (oldest printed, unserved line, 10/20) where line timing exists, and the
+ * order's age (30/60) on an order with none.
+ */
+function TimerDot({ since, warnAt, alarmAt }: { since: Date; warnAt: number; alarmAt: number }) {
+  const elapsed = useOrderTimer(since);
+  const color = elapsed < warnAt ? "#22c55e" : elapsed < alarmAt ? "#eab308" : "#ef4444";
   const label = elapsed >= 60 ? `${Math.floor(elapsed / 60)}j ${elapsed % 60}m` : `${elapsed}m`;
 
   return (
@@ -127,8 +142,24 @@ function OrderCard({
   onPrintBillPress,
   onEditPress,
   onCorrectPress,
+  onServePress,
+  onMergePress,
+  onMuteLines,
+  mutedLines,
 }: OrderCardProps) {
   const isPaid = order.status === "paid";
+
+  // Kitchen status, counted from the lines (lib/kitchenStatus.ts). The timer
+  // hook re-renders the card every minute so the waits move.
+  useOrderTimer(order.createdAt);
+  const kitchen = orderKitchenSummary(order);
+  const rings = alarmApplies(order);
+  const overdue = rings && kitchen.overdue;
+  const oldestWaiting = order.items
+    .filter((i) => i.isSent && !i.isCancelled && i.quantity > 0 && !i.servedAt && i.sentAt)
+    .map((i) => i.sentAt as Date)
+    .sort((a, b) => a.getTime() - b.getTime())[0];
+  const hasTiming = order.items.some((i) => i.sentAt);
 
   // A split bill stays 'unpaid' until the last payer settles, so an order that
   // is two-thirds paid looks identical to one nobody has touched. The card is
@@ -156,16 +187,24 @@ function OrderCard({
         isPaid
           ? "bg-green-500 shadow shadow-green-600/30"
           : "bg-yellow-100 shadow shadow-yellow-300/20"
-      }`}
+      } ${overdue ? "border-4 border-red-500" : ""}`}
     >
       <View className="flex-row items-center justify-between">
         <View className={`flex-row items-center rounded-xl px-3 py-1.5 ${isPaid ? "bg-white/20" : "bg-white/80"}`}>
           <Text className={`text-sm font-bold ${isPaid ? "text-white" : "text-gray-800"}`}>
             Pesanan : {order.customerName}
           </Text>
-          {/* How long the table has been waiting. Not on a correction: the
-              order may be from last week, and the customer is not waiting. */}
-          {!isPaid && !correcting && <TimerDot createdAt={order.createdAt} />}
+          {/* How long the table has been waiting for food: since the oldest
+              printed line nobody has marked served. An order with no line
+              timing at all (printed before it existed, or nothing printed yet)
+              falls back to its age. Not on a correction: the order may be from
+              last week, and the customer is not waiting. */}
+          {!correcting && rings && oldestWaiting && (
+            <TimerDot since={oldestWaiting} warnAt={WARN_LINE_MINUTES} alarmAt={SLOW_LINE_MINUTES} />
+          )}
+          {!isPaid && !correcting && !hasTiming && (
+            <TimerDot since={order.createdAt} warnAt={30} alarmAt={60} />
+          )}
         </View>
 
         {correcting && (
@@ -194,6 +233,12 @@ function OrderCard({
           {isPaid && (
             <TouchableOpacity onPress={() => onCorrectPress(order)}>
               <Undo2 size={19} color="#ffffff" />
+            </TouchableOpacity>
+          )}
+
+          {!isPaid && !correcting && !split && (
+            <TouchableOpacity onPress={() => onMergePress(order)}>
+              <Combine size={19} color="#8b5cf6" />
             </TouchableOpacity>
           )}
 
@@ -245,6 +290,13 @@ function OrderCard({
             </Text>
           </View>
 
+          {/* Came from, or was joined by, a QR order at the table. */}
+          {order.tableId != null && (
+            <View className={`rounded-lg px-1.5 py-0.5 ${isPaid ? "bg-white/20" : "bg-white/80"}`}>
+              <QrCode size={11} color={isPaid ? "#ffffff" : "#f97316"} />
+            </View>
+          )}
+
           <Text
             numberOfLines={1}
             className={`text-xs font-bold flex-1 ${isPaid ? "text-white/70" : "text-gray-400"}`}
@@ -259,12 +311,99 @@ function OrderCard({
           {formatRupiah(orderTotal(order))}
         </Text>
       </View>
+
+      {/* Kitchen status: the order's chip, then one row per round that is not
+          yet all served. The kitchen/bar monitor marks lines served; "Diantar"
+          is the cashier's backup when nobody was at it. */}
+      {!correcting && kitchen.totalQty > 0 && (!isPaid || kitchen.cookingQty > 0) && (
+        <View className="mt-2">
+          <View className="flex-row items-center justify-between gap-2">
+            <View
+              className={`rounded-lg px-2 py-0.5 ${
+                kitchen.tone === "served"
+                  ? "bg-green-100"
+                  : kitchen.tone === "unprinted"
+                  ? "bg-gray-200"
+                  : kitchen.tone === "paid"
+                  ? "bg-white/20"
+                  : "bg-blue-100"
+              }`}
+            >
+              <Text
+                className={`text-[11px] font-extrabold ${
+                  kitchen.tone === "served"
+                    ? "text-green-700"
+                    : kitchen.tone === "unprinted"
+                    ? "text-gray-600"
+                    : kitchen.tone === "paid"
+                    ? "text-white"
+                    : "text-blue-700"
+                }`}
+              >
+                {kitchen.label}
+              </Text>
+            </View>
+
+            {kitchen.cookingQty + kitchen.servedQty > 0 && (
+              <TouchableOpacity
+                onPress={() => onServePress(order)}
+                className="bg-green-500 rounded-lg px-3 py-1.5"
+              >
+                <Text className="text-xs font-extrabold text-white">Diantar…</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {kitchen.rounds
+            .filter((r) => r.state !== "served")
+            .map((r) => {
+              const overdueKeys = r.lines.filter((l) => l.overdue).map((l) => l.key);
+              const roundOverdue = rings && r.overdue;
+              const allMuted = overdueKeys.every((k) => mutedLines.has(k));
+              return (
+                <View
+                  key={r.printBatch}
+                  className={`flex-row items-center justify-between mt-1.5 rounded-xl px-3 py-2 ${
+                    roundOverdue ? "bg-red-50" : "bg-white/70"
+                  }`}
+                >
+                  <Text
+                    className={`text-xs font-extrabold flex-1 ${roundOverdue ? "text-red-600" : "text-gray-600"}`}
+                  >
+                    {r.label} · {roundStateLabel(r)}
+                    {r.waitingMinutes != null ? ` · ${r.waitingMinutes} mnt` : ""}
+                  </Text>
+                  {roundOverdue && (
+                    <TouchableOpacity
+                      onPress={() => onMuteLines(overdueKeys)}
+                      disabled={allMuted}
+                      className="px-2 py-1"
+                    >
+                      {allMuted ? <BellOff size={16} color="#9ca3af" /> : <Bell size={16} color="#ef4444" />}
+                    </TouchableOpacity>
+                  )}
+                </View>
+              );
+            })}
+        </View>
+      )}
     </View>
   );
 }
 
 export default function CashierHomeScreen() {
-  const { orders, loading, error, refetch, markItemsSent } = useOrders();
+  const { orders, loading, error, refetch, markItemsSent, markItemsServed, mergeOrders } = useOrders();
+  const { requests, queueOpen, setQueueOpen, mutedLines, muteLines, settings } = useTableRequests();
+
+  // The order a just-accepted table request went into, waiting for the order
+  // list to catch up so its kitchen ticket can print. A closure over `orders`
+  // would still hold the list from before the accept.
+  const [printAfterAccept, setPrintAfterAccept] = useState<number | null>(null);
+
+  // The order whose "Diantar…" sheet is open, by id so the sheet follows the
+  // live order as the monitor marks lines on another tablet.
+  const [serveOrderId, setServeOrderId] = useState<number | null>(null);
+  const [mergeSource, setMergeSource] = useState<Order | null>(null);
   const { cashierPrinter, kitchenPrinter, setPrinter } = usePrinter();
 
   const [printerSelectorVisible, setPrinterSelectorVisible] = useState(false);
@@ -432,6 +571,29 @@ export default function CashierHomeScreen() {
     }
   };
 
+  // Print the accepted request's kitchen ticket once its lines are in the list.
+  // Goes through handlePrint, so the stranded-batch warning and the printer
+  // picker apply exactly as for a tap on the card.
+  useEffect(() => {
+    if (printAfterAccept == null) return;
+    const order = orders.find((o) => o.id === printAfterAccept);
+    if (!order) return;
+    const batch = latestPrintBatch(order);
+    if (!order.items.some((i) => i.printBatch === batch && !i.isSent)) return;
+    setPrintAfterAccept(null);
+    handlePrint(order, "kitchen");
+    // handlePrint is recreated every render; the guard above is what matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, printAfterAccept]);
+
+  // If the list never shows the order (a failed refetch), stop waiting; the
+  // cashier can still print from the card.
+  useEffect(() => {
+    if (printAfterAccept == null) return;
+    const t = setTimeout(() => setPrintAfterAccept(null), 20000);
+    return () => clearTimeout(t);
+  }, [printAfterAccept]);
+
   const handlePrinterConnected = async (role: PrinterRole, device: { name: string; address: string }) => {
     setPrinter(role, device);
 
@@ -520,6 +682,34 @@ export default function CashierHomeScreen() {
         </View>
       )}
 
+      {/* QR table orders waiting for the cashier. The alarm keeps ringing
+          until this is opened. */}
+      {requests.length > 0 && (
+        <TouchableOpacity
+          onPress={() => setQueueOpen(true)}
+          className="mx-4 mb-2 bg-orange-500 rounded-2xl px-4 py-3 flex-row items-center justify-between gap-3"
+        >
+          <View className="flex-row items-center gap-2 flex-1">
+            <Bell size={18} color="#ffffff" />
+            <Text className="text-sm font-extrabold text-white">
+              {requests.length} pesanan meja menunggu
+            </Text>
+          </View>
+          <Text className="text-sm font-extrabold text-white">Lihat</Text>
+        </TouchableOpacity>
+      )}
+
+      {requests.length === 0 && settings && !settings.enabled && (
+        <TouchableOpacity
+          onPress={() => setQueueOpen(true)}
+          className="mx-4 mb-2 bg-gray-200 rounded-2xl px-4 py-2.5 flex-row items-center gap-2"
+        >
+          <QrCode size={14} color="#6b7280" />
+          <Text className="text-xs font-bold text-gray-500 flex-1">Pesan lewat QR sedang dijeda</Text>
+          <Text className="text-xs font-extrabold text-gray-500">Atur</Text>
+        </TouchableOpacity>
+      )}
+
       {/* An unfinished print from the previous session. Tappable, because the
           trail is the only witness we get and it has to be readable from the
           device itself. */}
@@ -572,6 +762,10 @@ export default function CashierHomeScreen() {
               onPrintBillPress={(order) => handlePrint(order, "bill")}
               onEditPress={handleEdit}
               onCorrectPress={handleCorrect}
+              onServePress={(order) => setServeOrderId(order.id)}
+              onMergePress={setMergeSource}
+              onMuteLines={muteLines}
+              mutedLines={mutedLines}
             />
           ))}
           {paid.map((o) => (
@@ -582,6 +776,10 @@ export default function CashierHomeScreen() {
               onPrintBillPress={(order) => handlePrint(order, "bill")}
               onEditPress={handleEdit}
               onCorrectPress={handleCorrect}
+              onServePress={(order) => setServeOrderId(order.id)}
+              onMergePress={setMergeSource}
+              onMuteLines={muteLines}
+              mutedLines={mutedLines}
             />
           ))}
         </ScrollView>
@@ -600,6 +798,33 @@ export default function CashierHomeScreen() {
       )}
 
       {orderActionDialogs}
+
+      <ServeSheet
+        order={orders.find((o) => o.id === serveOrderId) ?? null}
+        muted={mutedLines}
+        onMute={muteLines}
+        onToggle={(order, line, served) => markItemsServed(order.id, line.itemIds, served)}
+        onClose={() => setServeOrderId(null)}
+      />
+
+      <MergeOrderDialog
+        source={mergeSource}
+        orders={orders}
+        onMerge={(source, target) => mergeOrders(source.id, target.id)}
+        onClose={() => setMergeSource(null)}
+      />
+
+      <TableRequestQueue
+        visible={queueOpen}
+        onClose={() => setQueueOpen(false)}
+        onAccepted={(orderId) => {
+          // Close first: the printer picker is a modal of its own and must not
+          // open underneath this one.
+          setQueueOpen(false);
+          setPrintAfterAccept(orderId);
+          refetch();
+        }}
+      />
 
       {/* An earlier batch was already stranded — report it before printing. */}
       <BatchWarningDialog

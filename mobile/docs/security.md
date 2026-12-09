@@ -22,14 +22,14 @@ a deliberate act:
 
 ```sql
 update public.profiles set role = 'admin' where id = '<user-uuid>';
--- or 'superadmin', or 'owner'
+-- or 'superadmin', 'owner', or 'kitchen'
 ```
 
 `profiles` has no UPDATE policy, so clients cannot change their own role either.
 
-All four roles authenticate as the same Postgres role (`authenticated`). What
-separates them is RLS policies testing `profiles.role`, plus, for `owner`, a
-write-blocking trigger.
+All five roles authenticate as the same Postgres role (`authenticated`). What
+separates them is RLS policies testing `profiles.role`, plus, for `owner` and
+`kitchen`, a write-blocking trigger.
 
 ### Role model
 
@@ -40,6 +40,7 @@ write-blocking trigger.
 | `superadmin` | Everything `admin` can do, plus: create new stock item types, create/soft-delete/restore menu items, edit a menu's name, price, category (one of the fixed list in `data/menu.ts`) and cost mode (`cogs_mode` / `manual_cogs`), correct a stock item's quantity/price directly and rename it or relabel its unit (`correct_stock`), create/edit/remove a bahan non-stok (`non_stock_items`) and read its monthly check (`non_stock_usage_check`), delete a bad `expenses` row (`delete_expense_entry`) |
 
 | `owner` | Reads the money: the `owner_*` report functions, plus the order tables every signed-in account can read. **Writes nothing.** Web only. Holds no PIN and approves no override |
+| `kitchen` | The kitchen/bar monitor. Reads what a cashier reads; its **only** write is marking a menu line served or undoing it (`mark_items_served`). Cannot take payment, edit or cancel orders, touch stock, accept QR requests or combine tables. App only |
 
 `owner` is not above `superadmin` — the superadmin runs the place, the owner
 looks at the numbers. Its read-only status is enforced by
@@ -52,6 +53,21 @@ looks at the numbers. Its read-only status is enforced by
 bypass RLS and check nothing about the caller's role; the trigger fires on every
 write path, and `auth.uid()` still names the API caller inside a definer
 function. The till's own write policies were left untouched.
+
+`kitchen` is fenced the same way (`20261209160100_kitchen_status.sql`): the
+same trigger, on the same tables plus the QR tables, refuses every write from a
+`kitchen` account unless the transaction-local flag `app.kitchen_serving` is
+set — and only `mark_items_served` sets it, around its own update of
+`served_at` / `served_by`, then clears it. A client cannot set the flag: one API
+request is one function call, and `set_config` is not exposed through
+PostgREST. That covers direct writes, `save_order_items`, the PIN RPCs and
+`deduct_stock_for_order` alike. The QR and merge RPCs also check `caller_role()`
+and leave `kitchen` out.
+
+**Not narrowed: what `kitchen` reads.** It reads everything a cashier reads
+(orders with prices, payments). Narrowing that means rewriting the `using
+(true)` read policies the tills depend on, for an account on a staff tablet;
+listed under "Outstanding".
 
 `admin` deliberately has **no** write access to `menus` itself — only to
 `menu_ingredients` (recipe rows) and `stock`. Cost mode and menu
@@ -226,10 +242,12 @@ RLS is enabled on every table in `public`.
 | `non_stock_items` | `admin` and `superadmin` read; only `superadmin` inserts and updates; **no DELETE policy** — removal is `is_active = false`. Purchases go through `record_non_stock_purchase`, never a direct write |
 | `stock` | `admin` and `superadmin` read and update (restock); only `superadmin` inserts; **no DELETE policy** — removal is `is_active = false` |
 | `orders` | authenticated read/insert/update; **no DELETE policy** |
-| `order_items` | authenticated full access, narrowed by the trigger above |
+| `order_items` | authenticated full access, narrowed by the trigger above. `sent_at`, `served_at`, `served_by` are owned by the `stamp_kitchen_times` trigger: a client's value is overwritten, and the served pair changes only inside `mark_items_served` |
 | `expenses` | admins read only; writes come from the trigger and `record_non_stock_purchase`; deletes come only from `delete_expense_entry` |
 | `order_override_log` | admins read only; writes come from the definer functions. Read through `override_log_report` for names, since `profiles` is own-row-only |
 | `admin_correction_log` | `superadmin` read only; writes come from `correct_stock` / `delete_expense_entry` |
+| `tables` | authenticated read of `id, label, is_active, created_at` only (column grant — the `token` is not readable by a select); writes only through the superadmin RPCs |
+| `qr_settings`, `table_requests`, `table_request_items` | authenticated read; no write grant — every write is a definer RPC that checks the caller's role |
 
 `toggle_menu_availability(p_menu_id)` is a `SECURITY DEFINER` RPC any
 authenticated staff account can call — it exists because `cashier` needs to
@@ -240,6 +258,91 @@ ever touches that one boolean.
 are `SECURITY DEFINER` functions owned by `postgres`, which also owns the tables,
 and `FORCE ROW LEVEL SECURITY` is off — so the owner bypasses RLS. **If anyone
 enables `FORCE` on those tables, both silently break.**
+
+## Table QR ordering
+
+Customers order from their phone by scanning the QR on the table
+(`public/pesan/`, see [architecture.md](architecture.md#table-qr-ordering)).
+That page has no account: it is `anon`, holding the same publishable key the
+APK already ships. So this is the one feature where an unauthenticated caller
+writes to the database, and it is built so that the write can only ever be a
+**request** a cashier has to accept.
+
+**What `anon` can do — exactly three functions, nothing else.** `anon` holds no
+privilege on any table in `public` (see "Hardening applied"), and the
+migration grants it EXECUTE on:
+
+| Function | Does |
+| --- | --- |
+| `qr_menu(token)` | the table's label, whether ordering is open, and the active, available menu: id, name, price, category. No recipe, no cost, no stock |
+| `submit_table_order(token, items, name)` | adds a `pending` row to `table_requests` with its lines |
+| `table_request_status(token, request_id)` | reads back one request — needs both the token and the request's random `public_id`. Once accepted, it adds each of **that request's own items'** kitchen state and whether the order is paid; never the rest of the order, another table's lines, or anything after a merge beyond those same items |
+
+Every other new function has EXECUTE revoked from `anon` by name, because this
+project's default privileges give `anon` EXECUTE on new functions (the same
+trap as `toggle_menu_availability`). The staff ones also check
+`profiles.role` inside, so `owner` is refused even though it is `authenticated`.
+
+**The token is the credential.** Each table carries 128 random bits
+(`gen_random_bytes(16)`, URL-safe base64), so tokens cannot be guessed or
+enumerated, and a request id (sequential) never stands in for one. The token
+is printed on a sticker anyone can photograph, so the design assumes it leaks:
+
+- **A leaked token can only fill the queue, never the kitchen.** A request
+  reaches `orders` only through `accept_table_request`, which needs a staff
+  login. Nothing a customer sends is printed or deducts stock until a cashier
+  taps Terima.
+- **The queue is bounded.** Per table: at most 2 pending at once and 6
+  submissions in 15 minutes. Overall: at most 30 pending. Per request: 1–20
+  lines, 1–20 of each, 50 items. Ordering is refused outside the opening hours
+  in `qr_settings` and whenever a staff member pauses it. Pending requests
+  expire after 10 minutes. Submissions from one table are serialised by a row
+  lock on its `tables` row, so two phones cannot both slip under the limit.
+- **A superadmin can kill a sticker.** `regenerate_table_token` makes the old
+  token dead at once and rejects that table's pending requests. Deactivating
+  the table does the same without a new token.
+
+**Nothing priced comes from the client.** `submit_table_order` reads each line's
+`menu_id`, `quantity` and `note`; the name and price are copied from `menus`
+(active and available only) at that moment. A crafted request naming its own
+price is ignored, not rejected — the field is never read.
+
+**Free text is cleaned.** The customer's name (≤ 40) and notes (≤ 120) have
+control characters replaced: they are printed on an ESC/POS kitchen ticket,
+where `ESC`/`GS` bytes are printer commands. The cashier app renders them as
+`Text` and the customer page with `textContent`, so markup in a menu name or a
+rejection reason is shown, not interpreted.
+
+**Combining tables is a staff action.** `merge_orders` checks
+`caller_role()` (cashier, admin, superadmin), locks both orders, and refuses
+rather than guesses — a paid or corrected order, a split bill with any payment
+row, different discount or tax, or an order with override-log rows. It deletes
+the emptied source order as the function owner; clients still hold no DELETE
+on `orders`.
+
+**Accepting is atomic.** `accept_table_request` locks the request row, checks
+stock, writes the order (or new order) and its lines, calls
+`deduct_stock_for_order` and marks the request accepted in one transaction —
+unlike `addOrder`'s three round trips. A second tablet accepting the same
+request waits on the lock and is then told it is no longer pending; a shortage
+writes nothing. It is `SECURITY DEFINER` because the cashier has no write grant
+on the queue, but definer bypasses RLS, not triggers: the paid-order lock, the
+per-payer lock and `reject_owner_writes` all apply to the order lines it writes.
+
+**What is visible to whom.** Any staff account can read the queue (table,
+optional customer name, items) — the same trust as `orders`. The token is
+readable only through `list_tables_with_tokens`, superadmin only; the
+cashier's table list comes through a column grant that leaves it out, so
+`select *` on `tables` fails for a client. `menus` was already world-readable
+(see "Outstanding"), so `qr_menu` exposes nothing new — less, in fact: no
+recipes or costs.
+
+**Not done: a captcha.** An invisible challenge (Cloudflare Turnstile) would
+make scripted submissions with a leaked token harder. Its token has to be
+verified server-side, and Postgres here cannot call out to Cloudflare, so it
+needs a Supabase Edge Function in front of `submit_table_order` (and EXECUTE on
+it moved from `anon` to that function). Deferred: the limits above already
+bound the damage to a noisy queue, and regenerating the sticker ends it.
 
 ### Known-permissive by design
 
@@ -297,6 +400,14 @@ get_advisors(type: "security")
   single `create_order_with_items` RPC would make it atomic
 - Drop the derived `is_stock_deducted` column once every device runs a build that
   reads `stock_deducted_qty`. It is kept only so an older APK still works
+- QR ordering has no captcha; see [Table QR ordering](#table-qr-ordering) for
+  what a Turnstile check would take
+- The `kitchen` account reads everything a cashier reads (prices, payments).
+  It needs only open orders' lines; scoping its reads would mean role-aware
+  read policies on `orders`, `order_items` and `order_payments`
+- A locked or backgrounded tablet does not ring for table requests or slow
+  lines — the alarms run in the foreground app. Push notifications are the
+  planned fix ([architecture.md](architecture.md#phase-2-push-notifications))
 - A correction reducing a line far enough to delete its row loses that row's
   funded quantity, so raising the quantity afterwards deducts again. Recorded
   stock ends lower than reality, which is the safe direction, but it is a gap

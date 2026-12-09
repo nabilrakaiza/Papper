@@ -1,0 +1,295 @@
+// The cashier's queue of QR table orders: Terima or Tolak, one request at a
+// time. Accepting merges the request into an open order (the table's own, by
+// default) or opens a new one, through accept_table_request, which does it in
+// one transaction. The caller prints the kitchen ticket afterwards.
+import { useEffect, useMemo, useState } from "react";
+import { View, Text, Modal, ScrollView, TouchableOpacity, ActivityIndicator, Switch } from "react-native";
+import { X, QrCode, AlertTriangle } from "lucide-react-native";
+import { useTableRequests } from "../context/TableRequestContext";
+import { useOrders } from "../context/OrderContext";
+import { Order } from "../types/order";
+import { TableRequest } from "../types/tables";
+import ConfirmDialog from "./ConfirmDialog";
+
+function formatRupiah(amount: number): string {
+  return "Rp " + Math.round(amount).toLocaleString("id-ID");
+}
+
+const REJECT_REASONS = ["Menu habis", "Dapur penuh, silakan pesan ke kasir", "Pesanan tidak jelas"];
+
+/**
+ * Open orders this request could join, the table's own first. A correction is
+ * left out — it settles money already taken, and accept refuses it anyway.
+ */
+function candidateOrders(orders: Order[], request: TableRequest, showAll: boolean): Order[] {
+  const label = request.tableLabel.trim().toLowerCase();
+  const open = orders.filter((o) => o.status === "unpaid" && o.reopenSeq === 0);
+  const sameTable = (o: Order) => o.tableId === request.tableId || o.seat.trim().toLowerCase() === label;
+  const matches = open
+    .filter(sameTable)
+    .sort((a, b) => Number(b.tableId === request.tableId) - Number(a.tableId === request.tableId));
+  return showAll ? [...matches, ...open.filter((o) => !sameTable(o))] : matches;
+}
+
+function useMinutesSince(date: Date) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
+  return Math.max(0, Math.floor((now - date.getTime()) / 60000));
+}
+
+function RequestCard({
+  request,
+  onAccepted,
+  onError,
+}: {
+  request: TableRequest;
+  onAccepted: (orderId: number) => void;
+  onError: (message: string | null) => void;
+}) {
+  const { accept, reject } = useTableRequests();
+  const { orders, menu } = useOrders();
+  const minutes = useMinutesSince(request.createdAt);
+
+  const [showAll, setShowAll] = useState(false);
+  const candidates = useMemo(() => candidateOrders(orders, request, showAll), [orders, request, showAll]);
+
+  // undefined = not chosen yet (fall back to the table's own order), null = new.
+  const [target, setTarget] = useState<number | null | undefined>(undefined);
+  const defaultTarget = candidates.find((o) => o.tableId === request.tableId)?.id ?? candidates[0]?.id ?? null;
+  const chosen = target === undefined ? defaultTarget : target;
+
+  const [busy, setBusy] = useState(false);
+  const [shortage, setShortage] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState(false);
+
+  const total = request.items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+
+  // A dish switched off since the customer sent this. Accepting is still the
+  // cashier's call — maybe the last one is in the kitchen — but say so.
+  const unavailable = new Set(menu.filter((m) => !m.available).map((m) => m.id));
+  const missing = request.items.filter((i) => unavailable.has(i.menuId) || !menu.some((m) => m.id === i.menuId));
+
+  const doAccept = async (force: boolean) => {
+    setBusy(true);
+    onError(null);
+    const result = await accept(request.id, chosen, force);
+    setBusy(false);
+    if (result.ok) {
+      onAccepted(result.orderId);
+      return;
+    }
+    if (result.shortage) {
+      setShortage(result.shortage);
+      return;
+    }
+    onError(result.error);
+  };
+
+  const doReject = async (reason: string | null) => {
+    setRejecting(false);
+    setBusy(true);
+    onError(null);
+    const { error } = await reject(request.id, reason);
+    setBusy(false);
+    if (error) onError(error);
+  };
+
+  return (
+    <View className="bg-white rounded-2xl px-4 py-4 mb-3 border border-orange-100">
+      <View className="flex-row items-center justify-between">
+        <View className="flex-row items-center gap-2">
+          <QrCode size={16} color="#f97316" />
+          <Text className="text-base font-black text-gray-800">{request.tableLabel}</Text>
+          {request.customerName && (
+            <Text className="text-sm font-bold text-gray-500">· {request.customerName}</Text>
+          )}
+        </View>
+        <Text className={`text-xs font-extrabold ${minutes >= 5 ? "text-red-500" : "text-gray-400"}`}>
+          {minutes} mnt lalu
+        </Text>
+      </View>
+
+      <View className="mt-3 gap-1.5">
+        {request.items.map((item) => (
+          <View key={item.id}>
+            <View className="flex-row justify-between">
+              <Text className="text-sm font-bold text-gray-700 flex-1">
+                {item.quantity}× {item.name}
+              </Text>
+              <Text className="text-sm font-bold text-gray-500">{formatRupiah(item.price * item.quantity)}</Text>
+            </View>
+            {item.note && <Text className="text-xs font-bold text-orange-500 ml-5">Catatan: {item.note}</Text>}
+          </View>
+        ))}
+      </View>
+
+      <View className="flex-row justify-between mt-2 pt-2 border-t border-gray-100">
+        <Text className="text-xs font-extrabold text-gray-400">Subtotal (sebelum pajak)</Text>
+        <Text className="text-sm font-black text-gray-800">{formatRupiah(total)}</Text>
+      </View>
+
+      {missing.length > 0 && (
+        <View className="flex-row items-center gap-2 mt-2 bg-amber-50 rounded-xl px-3 py-2">
+          <AlertTriangle size={14} color="#d97706" />
+          <Text className="text-xs font-bold text-amber-700 flex-1">
+            Sedang tidak tersedia: {missing.map((i) => i.name).join(", ")}
+          </Text>
+        </View>
+      )}
+
+      <Text className="text-[11px] font-extrabold text-gray-400 mt-3 mb-1.5">MASUKKAN KE</Text>
+      <View className="flex-row flex-wrap gap-2">
+        {candidates.map((o) => (
+          <TouchableOpacity
+            key={o.id}
+            onPress={() => setTarget(o.id)}
+            className={`px-3 py-2 rounded-xl border ${chosen === o.id ? "bg-blue-500 border-blue-500" : "bg-white border-gray-200"}`}
+          >
+            <Text className={`text-xs font-extrabold ${chosen === o.id ? "text-white" : "text-gray-600"}`}>
+              #{o.dailyNumber ?? o.id} · {o.customerName} · {o.seat}
+            </Text>
+          </TouchableOpacity>
+        ))}
+        <TouchableOpacity
+          onPress={() => setTarget(null)}
+          className={`px-3 py-2 rounded-xl border ${chosen === null ? "bg-blue-500 border-blue-500" : "bg-white border-gray-200"}`}
+        >
+          <Text className={`text-xs font-extrabold ${chosen === null ? "text-white" : "text-gray-600"}`}>
+            Pesanan baru
+          </Text>
+        </TouchableOpacity>
+        {!showAll && (
+          <TouchableOpacity onPress={() => setShowAll(true)} className="px-3 py-2">
+            <Text className="text-xs font-extrabold text-blue-500">Pesanan lain…</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {rejecting ? (
+        <View className="mt-4 gap-2">
+          {REJECT_REASONS.map((reason) => (
+            <TouchableOpacity
+              key={reason}
+              onPress={() => doReject(reason)}
+              className="bg-red-50 rounded-xl px-3 py-2.5"
+            >
+              <Text className="text-sm font-bold text-red-600">{reason}</Text>
+            </TouchableOpacity>
+          ))}
+          <View className="flex-row gap-2">
+            <TouchableOpacity onPress={() => doReject(null)} className="flex-1 bg-red-500 rounded-xl py-2.5 items-center">
+              <Text className="text-sm font-extrabold text-white">Tolak tanpa alasan</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setRejecting(false)} className="flex-1 bg-gray-100 rounded-xl py-2.5 items-center">
+              <Text className="text-sm font-extrabold text-gray-500">Kembali</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : (
+        <View className="flex-row gap-3 mt-4">
+          <TouchableOpacity
+            disabled={busy}
+            onPress={() => setRejecting(true)}
+            className={`flex-1 border-2 border-red-100 rounded-2xl py-3 items-center ${busy ? "opacity-40" : ""}`}
+          >
+            <Text className="text-sm font-extrabold text-red-500">Tolak</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            disabled={busy}
+            onPress={() => doAccept(false)}
+            className={`flex-[2] bg-green-500 rounded-2xl py-3 items-center ${busy ? "opacity-40" : ""}`}
+          >
+            {busy ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <Text className="text-sm font-extrabold text-white">Terima & cetak dapur</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      )}
+
+      <ConfirmDialog
+        visible={shortage !== null}
+        title="Stok tidak cukup"
+        message={shortage ?? ""}
+        confirmLabel="Tetap terima"
+        onCancel={() => setShortage(null)}
+        onConfirm={() => {
+          setShortage(null);
+          doAccept(true);
+        }}
+      />
+    </View>
+  );
+}
+
+export default function TableRequestQueue({
+  visible,
+  onClose,
+  onAccepted,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onAccepted: (orderId: number) => void;
+}) {
+  const { requests, settings, setEnabled } = useTableRequests();
+  const [error, setError] = useState<string | null>(null);
+  const [toggling, setToggling] = useState(false);
+
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <View className="flex-1 bg-gray-100 pt-10">
+        <View className="flex-row items-center justify-between px-5 pb-3">
+          <Text className="text-2xl font-black text-gray-900">Pesanan Meja</Text>
+          <TouchableOpacity onPress={onClose} className="p-2">
+            <X size={22} color="#555" />
+          </TouchableOpacity>
+        </View>
+
+        {/* Pause: the cashier is the one who knows the kitchen is drowning. */}
+        {settings && (
+          <View className="mx-4 mb-3 bg-white rounded-2xl px-4 py-3 flex-row items-center justify-between">
+            <View className="flex-1">
+              <Text className="text-sm font-extrabold text-gray-700">
+                Pesan lewat QR {settings.enabled ? "aktif" : "dijeda"}
+              </Text>
+              <Text className="text-[11px] font-bold text-gray-400">
+                Jam buka {settings.opensAt}–{settings.closesAt}
+              </Text>
+            </View>
+            <Switch
+              value={settings.enabled}
+              disabled={toggling}
+              onValueChange={async (v) => {
+                setToggling(true);
+                const { error } = await setEnabled(v);
+                setToggling(false);
+                setError(error);
+              }}
+            />
+          </View>
+        )}
+
+        {error && (
+          <View className="mx-4 mb-3 bg-red-50 border border-red-100 rounded-2xl px-4 py-3">
+            <Text className="text-xs font-bold text-red-500">{error}</Text>
+          </View>
+        )}
+
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}>
+          {requests.length === 0 && (
+            <View className="items-center mt-24">
+              <Text className="text-gray-300 font-bold text-sm">Tidak ada pesanan meja yang menunggu.</Text>
+            </View>
+          )}
+          {requests.map((r) => (
+            <RequestCard key={r.id} request={r} onAccepted={onAccepted} onError={setError} />
+          ))}
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}

@@ -5,3 +5,10 @@ export async function printReceipt(order: Order) {
   console.warn("Printing is not supported on web.");
   // Optionally: trigger a browser print dialog, or generate a PDF instead
 }
+// The web build prints QR sheets through the browser instead (tables.tsx).
+export async function printTableQrCodes(
+  _printer: { address: string },
+  _tables: { label: string; url: string }[],
+): Promise<{ error: string | null }> {
+  return { error: "Cetak lewat printer thermal hanya tersedia di aplikasi tablet." };
+}

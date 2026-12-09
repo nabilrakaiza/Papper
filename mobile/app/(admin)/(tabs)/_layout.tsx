@@ -82,6 +82,9 @@ export default function AdminTabLayout() {
           drill-down — cancellations and corrections are both things you go
           looking for while reading the day's takings. */}
       <Tabs.Screen name="overrides" options={{ href: null }} />
+
+      {/* Tables and their QR codes, superadmin only, reached from Profil. */}
+      <Tabs.Screen name="tables" options={{ href: null }} />
     </Tabs>
   );
 }
