@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { Printer, Check, RefreshCw, ChefHat, Receipt, Utensils, Pencil, UtensilsCrossed, ShoppingBag, Undo2, QrCode, Bell, BellOff } from "lucide-react-native";
+import { Printer, Check, RefreshCw, ChefHat, Receipt, Utensils, Pencil, UtensilsCrossed, ShoppingBag, Undo2, QrCode, Bell, BellOff, Combine } from "lucide-react-native";
 import { useOrders } from "../../../context/OrderContext";
 import { usePrinter, PrinterRole } from "../../../context/PrinterContext";
 import { Order } from "../../../types/order";
@@ -29,8 +29,10 @@ import { useOrderActions } from "../../../hooks/useOrderActions";
 import { formatDayMonth, jakartaDateOf, todayJakarta } from "../../../lib/jakartaDate";
 import { useTableRequests } from "../../../context/TableRequestContext";
 import TableRequestQueue from "../../../components/TableRequestQueue";
-import { alarmApplies, batchKey, batchLabel, waitingBatches } from "../../../lib/kitchenBatches";
-import { SLOW_BATCH_MINUTES } from "../../../types/tables";
+import ServeSheet from "../../../components/ServeSheet";
+import MergeOrderDialog from "../../../components/MergeOrderDialog";
+import { alarmApplies, orderKitchenSummary, roundStateLabel } from "../../../lib/kitchenStatus";
+import { SLOW_LINE_MINUTES, WARN_LINE_MINUTES } from "../../../types/tables";
 
 function formatRupiah(amount: number): string {
   return "Rp " + Math.round(amount).toLocaleString("id-ID");
@@ -47,9 +49,10 @@ type OrderCardProps = {
   onPrintBillPress: (order: Order) => void;
   onEditPress: (order: Order) => void;
   onCorrectPress: (order: Order) => void;
-  onServedPress: (order: Order, printBatch: number) => void;
-  onMutePress: (order: Order, printBatch: number) => void;
-  mutedBatches: Set<string>;
+  onServePress: (order: Order) => void;
+  onMergePress: (order: Order) => void;
+  onMuteLines: (keys: string[]) => void;
+  mutedLines: Set<string>;
 };
 
 function useOrderTimer(createdAt: Date) {
@@ -69,8 +72,8 @@ function useOrderTimer(createdAt: Date) {
 
 /**
  * Minutes since `since`, coloured by two thresholds. Measures the kitchen wait
- * (oldest unserved batch, 10/20) where batch timing exists, and the order's age
- * (30/60) on an order printed before it did.
+ * (oldest printed, unserved line, 10/20) where line timing exists, and the
+ * order's age (30/60) on an order with none.
  */
 function TimerDot({ since, warnAt, alarmAt }: { since: Date; warnAt: number; alarmAt: number }) {
   const elapsed = useOrderTimer(since);
@@ -139,18 +142,24 @@ function OrderCard({
   onPrintBillPress,
   onEditPress,
   onCorrectPress,
-  onServedPress,
-  onMutePress,
-  mutedBatches,
+  onServePress,
+  onMergePress,
+  onMuteLines,
+  mutedLines,
 }: OrderCardProps) {
   const isPaid = order.status === "paid";
 
-  // Kitchen batches printed and not yet carried out. Re-read every minute by
-  // the timer hook below, which is what re-renders the card as they age.
-  const oldestSent = (order.batches ?? []).find((b) => !b.servedAt)?.sentAt ?? null;
-  useOrderTimer(oldestSent ?? order.createdAt);
-  const waiting = alarmApplies(order) ? waitingBatches(order) : [];
-  const overdue = waiting.some((b) => b.overdue);
+  // Kitchen status, counted from the lines (lib/kitchenStatus.ts). The timer
+  // hook re-renders the card every minute so the waits move.
+  useOrderTimer(order.createdAt);
+  const kitchen = orderKitchenSummary(order);
+  const rings = alarmApplies(order);
+  const overdue = rings && kitchen.overdue;
+  const oldestWaiting = order.items
+    .filter((i) => i.isSent && !i.isCancelled && i.quantity > 0 && !i.servedAt && i.sentAt)
+    .map((i) => i.sentAt as Date)
+    .sort((a, b) => a.getTime() - b.getTime())[0];
+  const hasTiming = order.items.some((i) => i.sentAt);
 
   // A split bill stays 'unpaid' until the last payer settles, so an order that
   // is two-thirds paid looks identical to one nobody has touched. The card is
@@ -186,13 +195,14 @@ function OrderCard({
             Pesanan : {order.customerName}
           </Text>
           {/* How long the table has been waiting for food: since the oldest
-              ticket nobody has marked served. An order whose tickets predate
-              batch timing falls back to its age. Not on a correction: the
-              order may be from last week, and the customer is not waiting. */}
-          {!correcting && waiting.length > 0 && (
-            <TimerDot since={waiting[0].sentAt} warnAt={10} alarmAt={SLOW_BATCH_MINUTES} />
+              printed line nobody has marked served. An order with no line
+              timing at all (printed before it existed, or nothing printed yet)
+              falls back to its age. Not on a correction: the order may be from
+              last week, and the customer is not waiting. */}
+          {!correcting && rings && oldestWaiting && (
+            <TimerDot since={oldestWaiting} warnAt={WARN_LINE_MINUTES} alarmAt={SLOW_LINE_MINUTES} />
           )}
-          {!isPaid && !correcting && (order.batches ?? []).length === 0 && (
+          {!isPaid && !correcting && !hasTiming && (
             <TimerDot since={order.createdAt} warnAt={30} alarmAt={60} />
           )}
         </View>
@@ -223,6 +233,12 @@ function OrderCard({
           {isPaid && (
             <TouchableOpacity onPress={() => onCorrectPress(order)}>
               <Undo2 size={19} color="#ffffff" />
+            </TouchableOpacity>
+          )}
+
+          {!isPaid && !correcting && !split && (
+            <TouchableOpacity onPress={() => onMergePress(order)}>
+              <Combine size={19} color="#8b5cf6" />
             </TouchableOpacity>
           )}
 
@@ -296,55 +312,98 @@ function OrderCard({
         </Text>
       </View>
 
-      {/* One row per ticket still on its way to the table. "Sudah diantar"
-          stops its timer and its alarm on every tablet. */}
-      {!correcting &&
-        waiting.map((b) => {
-          const muted = mutedBatches.has(batchKey(order.id, b.printBatch));
-          return (
+      {/* Kitchen status: the order's chip, then one row per round that is not
+          yet all served. The kitchen/bar monitor marks lines served; "Diantar"
+          is the cashier's backup when nobody was at it. */}
+      {!correcting && kitchen.totalQty > 0 && (!isPaid || kitchen.cookingQty > 0) && (
+        <View className="mt-2">
+          <View className="flex-row items-center justify-between gap-2">
             <View
-              key={b.printBatch}
-              className={`flex-row items-center justify-between mt-2 rounded-xl px-3 py-2 ${
-                b.overdue ? "bg-red-50" : "bg-white/70"
+              className={`rounded-lg px-2 py-0.5 ${
+                kitchen.tone === "served"
+                  ? "bg-green-100"
+                  : kitchen.tone === "unprinted"
+                  ? "bg-gray-200"
+                  : kitchen.tone === "paid"
+                  ? "bg-white/20"
+                  : "bg-blue-100"
               }`}
             >
-              <Text className={`text-xs font-extrabold flex-1 ${b.overdue ? "text-red-600" : "text-gray-600"}`}>
-                {batchLabel(b.printBatch)} · {b.minutes} mnt di dapur
+              <Text
+                className={`text-[11px] font-extrabold ${
+                  kitchen.tone === "served"
+                    ? "text-green-700"
+                    : kitchen.tone === "unprinted"
+                    ? "text-gray-600"
+                    : kitchen.tone === "paid"
+                    ? "text-white"
+                    : "text-blue-700"
+                }`}
+              >
+                {kitchen.label}
               </Text>
-              {b.overdue && (
-                <TouchableOpacity
-                  onPress={() => onMutePress(order, b.printBatch)}
-                  disabled={muted}
-                  className="px-2 py-1 mr-1"
-                >
-                  {muted ? <BellOff size={16} color="#9ca3af" /> : <Bell size={16} color="#ef4444" />}
-                </TouchableOpacity>
-              )}
+            </View>
+
+            {kitchen.cookingQty + kitchen.servedQty > 0 && (
               <TouchableOpacity
-                onPress={() => onServedPress(order, b.printBatch)}
+                onPress={() => onServePress(order)}
                 className="bg-green-500 rounded-lg px-3 py-1.5"
               >
-                <Text className="text-xs font-extrabold text-white">Sudah diantar</Text>
+                <Text className="text-xs font-extrabold text-white">Diantar…</Text>
               </TouchableOpacity>
-            </View>
-          );
-        })}
+            )}
+          </View>
+
+          {kitchen.rounds
+            .filter((r) => r.state !== "served")
+            .map((r) => {
+              const overdueKeys = r.lines.filter((l) => l.overdue).map((l) => l.key);
+              const roundOverdue = rings && r.overdue;
+              const allMuted = overdueKeys.every((k) => mutedLines.has(k));
+              return (
+                <View
+                  key={r.printBatch}
+                  className={`flex-row items-center justify-between mt-1.5 rounded-xl px-3 py-2 ${
+                    roundOverdue ? "bg-red-50" : "bg-white/70"
+                  }`}
+                >
+                  <Text
+                    className={`text-xs font-extrabold flex-1 ${roundOverdue ? "text-red-600" : "text-gray-600"}`}
+                  >
+                    {r.label} · {roundStateLabel(r)}
+                    {r.waitingMinutes != null ? ` · ${r.waitingMinutes} mnt` : ""}
+                  </Text>
+                  {roundOverdue && (
+                    <TouchableOpacity
+                      onPress={() => onMuteLines(overdueKeys)}
+                      disabled={allMuted}
+                      className="px-2 py-1"
+                    >
+                      {allMuted ? <BellOff size={16} color="#9ca3af" /> : <Bell size={16} color="#ef4444" />}
+                    </TouchableOpacity>
+                  )}
+                </View>
+              );
+            })}
+        </View>
+      )}
     </View>
   );
 }
 
 export default function CashierHomeScreen() {
-  const { orders, loading, error, refetch, markItemsSent, markBatchServed } = useOrders();
-  const { requests, queueOpen, setQueueOpen, mutedBatches, muteBatch, settings } = useTableRequests();
+  const { orders, loading, error, refetch, markItemsSent, markItemsServed, mergeOrders } = useOrders();
+  const { requests, queueOpen, setQueueOpen, mutedLines, muteLines, settings } = useTableRequests();
 
   // The order a just-accepted table request went into, waiting for the order
   // list to catch up so its kitchen ticket can print. A closure over `orders`
   // would still hold the list from before the accept.
   const [printAfterAccept, setPrintAfterAccept] = useState<number | null>(null);
 
-  // The batch last marked served, offered back for a few seconds in case the
-  // tap was on the wrong card.
-  const [lastServed, setLastServed] = useState<{ order: Order; printBatch: number } | null>(null);
+  // The order whose "Diantar…" sheet is open, by id so the sheet follows the
+  // live order as the monitor marks lines on another tablet.
+  const [serveOrderId, setServeOrderId] = useState<number | null>(null);
+  const [mergeSource, setMergeSource] = useState<Order | null>(null);
   const { cashierPrinter, kitchenPrinter, setPrinter } = usePrinter();
 
   const [printerSelectorVisible, setPrinterSelectorVisible] = useState(false);
@@ -535,29 +594,6 @@ export default function CashierHomeScreen() {
     return () => clearTimeout(t);
   }, [printAfterAccept]);
 
-  useEffect(() => {
-    if (!lastServed) return;
-    const t = setTimeout(() => setLastServed(null), 8000);
-    return () => clearTimeout(t);
-  }, [lastServed]);
-
-  const handleServed = async (order: Order, printBatch: number) => {
-    const { error } = await markBatchServed(order.id, printBatch, true);
-    if (error) {
-      setPrintError(error);
-      return;
-    }
-    setLastServed({ order, printBatch });
-  };
-
-  const undoServed = async () => {
-    if (!lastServed) return;
-    const { order, printBatch } = lastServed;
-    setLastServed(null);
-    const { error } = await markBatchServed(order.id, printBatch, false);
-    if (error) setPrintError(error);
-  };
-
   const handlePrinterConnected = async (role: PrinterRole, device: { name: string; address: string }) => {
     setPrinter(role, device);
 
@@ -674,17 +710,6 @@ export default function CashierHomeScreen() {
         </TouchableOpacity>
       )}
 
-      {lastServed && (
-        <View className="mx-4 mb-2 bg-green-50 border border-green-100 rounded-2xl px-4 py-3 flex-row items-center justify-between gap-3">
-          <Text className="text-xs font-bold text-green-700 flex-1">
-            {batchLabel(lastServed.printBatch)} · {lastServed.order.customerName} ditandai sudah diantar.
-          </Text>
-          <TouchableOpacity onPress={undoServed}>
-            <Text className="text-xs font-extrabold text-green-700">Batalkan</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
       {/* An unfinished print from the previous session. Tappable, because the
           trail is the only witness we get and it has to be readable from the
           device itself. */}
@@ -737,9 +762,10 @@ export default function CashierHomeScreen() {
               onPrintBillPress={(order) => handlePrint(order, "bill")}
               onEditPress={handleEdit}
               onCorrectPress={handleCorrect}
-              onServedPress={handleServed}
-              onMutePress={(order, batch) => muteBatch(order.id, batch)}
-              mutedBatches={mutedBatches}
+              onServePress={(order) => setServeOrderId(order.id)}
+              onMergePress={setMergeSource}
+              onMuteLines={muteLines}
+              mutedLines={mutedLines}
             />
           ))}
           {paid.map((o) => (
@@ -750,9 +776,10 @@ export default function CashierHomeScreen() {
               onPrintBillPress={(order) => handlePrint(order, "bill")}
               onEditPress={handleEdit}
               onCorrectPress={handleCorrect}
-              onServedPress={handleServed}
-              onMutePress={(order, batch) => muteBatch(order.id, batch)}
-              mutedBatches={mutedBatches}
+              onServePress={(order) => setServeOrderId(order.id)}
+              onMergePress={setMergeSource}
+              onMuteLines={muteLines}
+              mutedLines={mutedLines}
             />
           ))}
         </ScrollView>
@@ -771,6 +798,21 @@ export default function CashierHomeScreen() {
       )}
 
       {orderActionDialogs}
+
+      <ServeSheet
+        order={orders.find((o) => o.id === serveOrderId) ?? null}
+        muted={mutedLines}
+        onMute={muteLines}
+        onToggle={(order, line, served) => markItemsServed(order.id, line.itemIds, served)}
+        onClose={() => setServeOrderId(null)}
+      />
+
+      <MergeOrderDialog
+        source={mergeSource}
+        orders={orders}
+        onMerge={(source, target) => mergeOrders(source.id, target.id)}
+        onClose={() => setMergeSource(null)}
+      />
 
       <TableRequestQueue
         visible={queueOpen}

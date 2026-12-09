@@ -16,7 +16,8 @@ type OrderContextType = {
   cancelOrderWithPin: (orderId: number, pin: string) => Promise<{ success: boolean; error: string | null }>;
   reopenOrderWithPin: (orderId: number, pin: string) => Promise<{ success: boolean; error: string | null }>;
   markItemsSent: (orderId: number, printBatch: number) => Promise<{ error: string | null }>;
-  markBatchServed: (orderId: number, printBatch: number, served: boolean) => Promise<{ error: string | null }>;
+  markItemsServed: (orderId: number, itemIds: number[], served: boolean) => Promise<{ error: string | null }>;
+  mergeOrders: (sourceId: number, targetId: number) => Promise<{ error: string | null }>;
   markPaid: (id: number, discount: number, tax: number, methodOfPayment: string, paymentAmount: number) => Promise<{ error: string | null }>;
   splitBill: (orderId: number, items: OrderItem[]) => Promise<{ error: string | null }>;
   recordPayment: (
@@ -148,11 +149,6 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       // device would go on offering to take a payment that has already been
       // taken, and only find out from the unique-constraint error.
       .on("postgres_changes", { event: "*", schema: "public", table: "order_payments" }, () => {
-        fetchOrders();
-      })
-      // A batch printed or marked served on another tablet starts or stops the
-      // slow-order alarm here too.
-      .on("postgres_changes", { event: "*", schema: "public", table: "kitchen_batches" }, () => {
         fetchOrders();
       })
       .subscribe();
@@ -604,22 +600,24 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   };
 
   /**
-   * "Sudah diantar" for one kitchen batch, or its undo after a mis-tap.
+   * Mark a kitchen line served, or undo it after a mis-tap. Used by the
+   * kitchen/bar monitor and, as a backup, the cashier.
    *
-   * Through mark_batch_served rather than a write to kitchen_batches, which no
-   * client holds. Applied locally straight away, because this is what silences
-   * the slow-order alarm and the cashier should not hear it once more while the
-   * realtime refetch is on its way.
+   * Through mark_items_served, the only way served_at can change. The database
+   * widens the ids to the whole kitchen line (same round, dish and note), so
+   * the local update below does the same. Applied locally straight away,
+   * because this is what silences the slow-line alarm, and nobody should hear
+   * it once more while the realtime refetch is on its way.
    */
-  const markBatchServed = async (
+  const markItemsServed = async (
     orderId: number,
-    printBatch: number,
+    itemIds: number[],
     served: boolean
   ): Promise<{ error: string | null }> => {
     try {
-      const { data, error } = await supabase.rpc("mark_batch_served", {
+      const { data, error } = await supabase.rpc("mark_items_served", {
         p_order_id: orderId,
-        p_print_batch: printBatch,
+        p_item_ids: itemIds,
         p_served: served,
       });
 
@@ -631,26 +629,84 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       }
 
       if (!data?.ok) {
-        return { error: "Tiket dapur ini tidak ditemukan. Muat ulang daftar pesanan." };
+        return {
+          error:
+            data?.reason === "not_sent"
+              ? "Menu ini belum dicetak ke dapur/bar."
+              : "Menu ini tidak ditemukan. Muat ulang daftar pesanan.",
+        };
       }
 
-      const servedAt = served ? new Date() : null;
+      const now = new Date();
       setOrders((prev) =>
-        prev.map((o) =>
-          o.id === orderId
-            ? {
-                ...o,
-                batches: (o.batches ?? []).map((b) =>
-                  b.printBatch === printBatch ? { ...b, servedAt: b.servedAt && served ? b.servedAt : servedAt } : b
-                ),
-              }
-            : o
-        )
+        prev.map((o) => {
+          if (o.id !== orderId) return o;
+          const seeds = o.items.filter((i) => i.id != null && itemIds.includes(i.id));
+          const sameLine = (i: OrderItem) =>
+            seeds.some(
+              (s) =>
+                s.printBatch === i.printBatch &&
+                s.menuId === i.menuId &&
+                s.name === i.name &&
+                (s.note ?? null) === (i.note ?? null)
+            );
+          return {
+            ...o,
+            items: o.items.map((i) =>
+              i.isSent && !i.isCancelled && sameLine(i)
+                ? { ...i, servedAt: served ? i.servedAt ?? now : null }
+                : i
+            ),
+          };
+        })
       );
 
       return { error: null };
     } catch (e) {
-      console.error("Failed to mark batch served:", e);
+      console.error("Failed to mark items served:", e);
+      return { error: "Terjadi kesalahan. Periksa koneksi Anda." };
+    }
+  };
+
+  /**
+   * "Gabung meja": move every line of `sourceId` onto `targetId` and delete the
+   * emptied source, in one transaction (merge_orders). Rounds are renumbered
+   * after the target's; printed, served and stock state ride along.
+   */
+  const mergeOrders = async (
+    sourceId: number,
+    targetId: number
+  ): Promise<{ error: string | null }> => {
+    try {
+      const { data, error } = await supabase.rpc("merge_orders", {
+        p_source: sourceId,
+        p_target: targetId,
+      });
+
+      if (error) {
+        if (isConnectionError(error)) {
+          return { error: `${NO_CONNECTION} Pesanan belum digabung.` };
+        }
+        return { error: "Gagal menggabungkan pesanan." };
+      }
+
+      if (!data?.ok) {
+        const reasons: Record<string, string> = {
+          not_open: "Hanya pesanan yang belum dibayar yang bisa digabung.",
+          in_correction: "Pesanan yang sedang dikoreksi tidak bisa digabung.",
+          payment_started: "Salah satu pesanan sudah mulai dibayar (split bill). Selesaikan atau batalkan dulu.",
+          terms_differ: "Diskon atau pajak kedua pesanan berbeda. Samakan dulu.",
+          has_log: "Pesanan ini punya riwayat persetujuan PIN dan tidak bisa digabung.",
+          not_found: "Pesanan tidak ditemukan. Muat ulang daftar pesanan.",
+          same_order: "Pilih pesanan lain.",
+        };
+        return { error: reasons[data?.reason] ?? "Gagal menggabungkan pesanan." };
+      }
+
+      await fetchOrders();
+      return { error: null };
+    } catch (e) {
+      console.error("Failed to merge orders:", e);
       return { error: "Terjadi kesalahan. Periksa koneksi Anda." };
     }
   };
@@ -1015,7 +1071,8 @@ export function OrderProvider({ children }: { children: ReactNode }) {
         cancelOrderWithPin,
         reopenOrderWithPin,
         markItemsSent,
-        markBatchServed,
+        markItemsServed,
+        mergeOrders,
         markPaid,
         splitBill,
         recordPayment,

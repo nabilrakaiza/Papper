@@ -20,7 +20,7 @@ function Spinner() {
 
 type Target = {
   group: string;
-  path: "/(auth)/login" | "/(admin)/(tabs)" | "/(cashier)/(tabs)" | "/(owner)/ringkasan";
+  path: "/(auth)/login" | "/(admin)/(tabs)" | "/(cashier)/(tabs)" | "/(owner)/ringkasan" | "/(kitchen)";
 };
 
 /**
@@ -41,6 +41,8 @@ function targetFor(
     return { group: "(admin)", path: "/(admin)/(tabs)" };
   }
   if (role === "cashier") return { group: "(cashier)", path: "/(cashier)/(tabs)" };
+  // The kitchen/bar monitor. App only; AuthContext turns it away on the web.
+  if (role === "kitchen") return { group: "(kitchen)", path: "/(kitchen)" };
   // Web only; AuthContext signs an owner out before a profile ever reaches
   // here on a phone.
   if (role === "owner") return { group: "(owner)", path: "/(owner)/ringkasan" };

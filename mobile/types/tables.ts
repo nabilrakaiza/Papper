@@ -1,4 +1,4 @@
-// QR table ordering and kitchen batch timing. See docs/database.md#table-qr-ordering.
+// QR table ordering and kitchen timing. See docs/database.md#table-qr-ordering.
 
 /** A dining table. The QR token is never part of this — only a superadmin reads it. */
 export type DiningTable = {
@@ -36,17 +36,6 @@ export type TableRequest = {
   items: TableRequestItem[];
 };
 
-/**
- * One kitchen ticket's worth of an order: when it was first printed (server
- * clock) and when someone tapped "Sudah diantar". Only batches printed after
- * the feature shipped have one.
- */
-export type KitchenBatch = {
-  printBatch: number;
-  sentAt: Date;
-  servedAt: Date | null;
-};
-
 export type QrSettings = {
   enabled: boolean;
   /** "HH:MM", Asia/Jakarta. */
@@ -54,8 +43,11 @@ export type QrSettings = {
   closesAt: string;
 };
 
-/** Minutes a sent batch may wait before its order is flagged and rings. */
-export const SLOW_BATCH_MINUTES = 20;
+/** Minutes a printed line may wait unserved before it turns red and rings. */
+export const SLOW_LINE_MINUTES = 20;
+
+/** Minutes after which a waiting line turns yellow. */
+export const WARN_LINE_MINUTES = 10;
 
 /** Pending requests older than this are expired by the database. */
 export const TABLE_REQUEST_TTL_MINUTES = 10;

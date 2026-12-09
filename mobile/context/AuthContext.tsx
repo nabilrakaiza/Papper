@@ -109,7 +109,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Each platform admits the roles that have screens on it. The owner
       // dashboard is built for a desktop browser and has no phone layout, so an
       // owner account is turned away from the app the same way a cashier is
-      // turned away from the web.
+      // turned away from the web. The kitchen/bar monitor is app only too: it
+      // needs the keep-awake and the alarm sound, which a browser tab cannot
+      // promise.
       const rejection =
         Platform.OS === "web"
           ? prof.role !== "admin" && prof.role !== "superadmin" && prof.role !== "owner"

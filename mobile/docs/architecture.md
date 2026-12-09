@@ -27,6 +27,7 @@ navigation decision in the app:
 | session, `profile.role === 'admin'` or `'superadmin'` | `/(admin)/(tabs)` |
 | session, `profile.role === 'cashier'` | `/(cashier)/(tabs)` |
 | session, `profile.role === 'owner'` (web only) | `/(owner)/ringkasan` |
+| session, `profile.role === 'kitchen'` (app only) | `/(kitchen)` |
 | session, any other role | `/(auth)/login` |
 
 `admin` and `superadmin` share the same route tree — there is no separate
@@ -39,7 +40,8 @@ tier can actually write.
 Which roles may sign in depends on the platform, and `AuthContext` enforces it
 by signing the rejected session out: the web admits `admin`, `superadmin` and
 `owner`; the app admits everyone except `owner`, whose dashboard has no phone
-layout.
+layout. `kitchen` is app only: the monitor needs the keep-awake and the alarm
+sound, which a browser tab cannot promise.
 
 Route groups mirror those roles:
 
@@ -67,6 +69,7 @@ app/
     cogs/[id].tsx          per-item recipe editor; id === 'new' is the create-menu form; cost mode is superadmin-only
     profile.tsx
     tables.tsx             superadmin: tables, QR tokens, QR ordering hours, printing QR stickers (reached from Profil)
+  (kitchen)/index.tsx      kitchen/bar monitor: lines in the kitchen, tap when served (kitchen role, app only)
   (owner)/                 read-only money dashboard, web only; sidebar layout, no tab bar
     _layout.tsx            sidebar + the shared date range (OwnerReportContext)
     ringkasan.tsx          sales summary, daily / weekday / hourly charts
@@ -107,6 +110,8 @@ memory and exposes:
 | `updateOrder(id, partial, force?)` | edit an open order |
 | `cancelOrderWithPin(orderId, pin)` | manager-approved cancellation |
 | `markPaid(id, discount, method, amount)` | close out an order |
+| `markItemsServed(orderId, itemIds, served)` | mark a kitchen line served or undo it (`mark_items_served`) |
+| `mergeOrders(sourceId, targetId)` | "Gabung meja" (`merge_orders`) |
 | `toggleMenuAvailability(menuId)` | flip `menus.available`, via the `toggle_menu_availability` RPC |
 | `refetch()` | reload from the database |
 
@@ -123,7 +128,8 @@ printers.
 **`TableRequestContext`** — cashier screens only (`app/(cashier)/_layout.tsx`).
 The pending QR table requests, kept live over realtime, with
 `accept` / `reject` / `setEnabled` over the staff RPCs, and the cashier alarms
-(below), which live here so they keep running on every cashier screen.
+(below), which live here so they keep running on every cashier screen. The
+kitchen/bar monitor has `OrderContext` only (`app/(kitchen)/_layout.tsx`).
 
 `hooks/useUser.ts` merges `session.user.email` into the profile for display.
 
@@ -277,8 +283,9 @@ so it is served by the same Vercel deployment as the web app, at
 needs the Supabase URL and publishable key, which it cannot read from
 `EXPO_PUBLIC_*`, so `scripts/writePesanConfig.js` writes `dist/pesan/config.js`
 after the export (`npm run build:web`). It calls the three anon RPCs with plain
-`fetch`, polls `table_request_status` every 5 s after sending, and keeps the
-request id in `localStorage` so a reload shows the status again.
+`fetch`, polls `table_request_status` after sending (see
+[Kitchen status](#kitchen-status) for what it shows once accepted), and keeps
+the request id in `localStorage` so a reload shows the status again.
 
 **The cashier side.** A banner on the order list counts pending requests and
 opens `TableRequestQueue`. Each request offers the orders it could join — the
@@ -296,26 +303,71 @@ build uses its own origin). `components/QrCodeView.tsx` draws them with
 them on the thermal printer (`printTableQrCodes`, the printer module's own
 `printQRCode`) or, on web, as an A4 sheet through the browser.
 
-## Cashier alarms
+## Kitchen status
 
-`hooks/useCashierAlarms.ts`, run by `TableRequestContext`:
+The waiter still prints the kitchen/bar ticket and hands it over; printing
+(`is_sent`) is what moves a line from "not printed" to "cooking". The
+kitchen/bar monitor then marks each line served as it goes out. Status is
+counted from the lines, never stored (`lib/kitchenStatus.ts`; the rules are in
+[database.md](database.md#kitchen-status)):
 
-- **Keeps the screen on** (`expo-keep-awake`) while any cashier screen is open.
+- **Line:** unprinted, cooking (with minutes since printed; yellow at 10, red
+  at 20), served.
+- **Round** (a print batch): "Belum dicetak", "Dimasak x/y", "Tersaji".
+- **Order:** "Lunas", "Tersaji · menunggu bayar", or "Diproses x/y".
+
+One order per table visit; each "order more" is a new round in it, so an order
+can have a round cooking and a newer one not yet printed. The cashier card
+shows the order's chip and one row per round that is not yet all served, so
+both are visible at once.
+
+**The kitchen/bar monitor** (`app/(kitchen)/index.tsx`, the `kitchen` role) is
+a tablet by the kitchen and bar. It lists every unpaid order and every paid
+takeaway the kitchen still owes, longest wait first, in two or three columns on
+a tablet. Each line is one tap to mark served (`components/KitchenLineRow.tsx`),
+with an 8-second undo banner; unprinted lines show grey as "Belum dicetak kasir".
+Fully served orders are hidden behind the "Tersaji" toggle. The account can do
+nothing else — see [security.md](security.md#role-model).
+
+**The cashier's backup.** Each order card has a **Diantar…** button that opens
+`components/ServeSheet.tsx`, the same line list, for when nobody was at the
+monitor. Either device can undo the other's tap.
+
+**Gabung meja** (the merge icon on an open card,
+`components/MergeOrderDialog.tsx`) moves the order onto another open order for
+a group spread over two tables, via `merge_orders`.
+
+**The customer's QR page** shows each of its own items as "Belum diproses",
+"Sedang dibuat", "Sudah diantar" or "Diubah kasir", "x dari y sudah diantar",
+and "Lunas" once paid. It polls every 5 s, every 30 s once everything is
+served, and stops when the order is paid or after 3 hours.
+
+**Future: wait-time prediction.** `sent_at` and `served_at` per line are kept
+for this: how long each dish takes by hour, weekday and load. Not built.
+
+## Alarms
+
+`hooks/useSlowLineAlarm.ts` runs on both the kitchen/bar monitor and every
+cashier screen (through `hooks/useCashierAlarms.ts`, run by
+`TableRequestContext`):
+
+- **Keeps the screen on** (`expo-keep-awake`).
+- **Slow line:** any line printed 20+ minutes ago and not marked served turns
+  red (and its order card's border) and plays `slow_order.wav` when it crosses
+  the line, then every 3 minutes until it is served or muted with the bell on
+  that device. Only for open orders and paid takeaways — a dine-in table pays
+  after eating, so its food has arrived.
+
+The cashier also gets:
+
 - **New table request:** `assets/sounds/table_request.wav` every 10 s until the
   queue is opened on this tablet, then every 2 minutes while anything is still
   pending.
-- **Slow kitchen batch:** a batch printed 20+ minutes ago (`kitchen_batches`)
-  and not marked served turns its order card's border red and plays
-  `slow_order.wav`, then again every 3 minutes until someone taps
-  "Sudah diantar" or mutes that batch with the bell. Only for open orders and
-  paid takeaways — a dine-in table pays after eating, so its food has arrived.
-- "Seen" and "muted" are per tablet and are forgotten on restart.
 
-Each order card shows one row per batch on its way ("Pesanan awal · 14 mnt di
-dapur", "Tambahan 1 · …") with **Sudah diantar**, and its timer now measures the
-oldest such batch (green < 10, yellow < 20, red). An order whose tickets were
-all printed before batch timing existed keeps the old order-age timer. A served
-tap can be undone for 8 seconds from a banner.
+"Seen" and "muted" are per device and are forgotten on restart, on purpose: a
+restart should not be a way to silence something nobody dealt with. A line
+printed before line timing existed has no timer and never rings; an order with
+no timing at all keeps the old order-age timer on its card.
 
 Sounds are generated by `scripts/build_alarm_sounds.py`, so there is no
 licence to track. `expo-audio` plays them on the media stream: **the tablet's
@@ -327,15 +379,16 @@ modules, so this needed a new build, not an OTA update.
 The alarms above only run while the app is in the foreground; a locked or
 backgrounded tablet hears nothing. The plan, not yet built:
 
-1. `expo-notifications` in the app; on sign-in a cashier device registers its
+1. `expo-notifications` in the app; on sign-in a cashier or kitchen device registers its
    Expo push token in a new `push_devices` table (profile, token, platform,
    last seen), writable only through a definer RPC for the caller's own rows.
 2. A Supabase Database Webhook on `table_requests` INSERT calls an Edge
    Function that sends an Expo push ("Meja 5: pesanan baru") to every
    registered cashier device.
-3. For slow batches, a scheduled Edge Function (every minute) finds batches
-   sent 20+ minutes ago with no `served_at` and pushes once per batch, then on
-   the same 3-minute cadence, recording what it sent so it does not repeat.
+3. For slow lines, a scheduled Edge Function (every minute) finds lines sent
+   20+ minutes ago with no `served_at` and pushes once per line, then on the
+   same 3-minute cadence, to cashier and kitchen devices, recording what it
+   sent so it does not repeat.
 4. An Android notification channel with the alarm sound and high importance, so
    a locked tablet rings. Battery optimisation has to be off for the app.
 

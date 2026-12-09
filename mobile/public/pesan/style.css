@@ -69,3 +69,8 @@ h2 { margin: 10px 0 12px; }
 .status-icon { font-size: 40px; }
 .status-line { display: flex; justify-content: space-between; padding: 8px 4px; border-bottom: 1px solid #e5e7eb; font-weight: 700; }
 .status-line small { display: block; color: #f97316; font-weight: 700; }
+.k-badge { display: inline-block; margin: 4px 0 0 6px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 800; }
+.k-waiting { background: #f3f4f6; color: #6b7280; }
+.k-cooking { background: #ffedd5; color: #c2410c; }
+.k-served { background: #dcfce7; color: #15803d; }
+.k-changed { background: #fee2e2; color: #b91c1c; text-decoration: line-through; }

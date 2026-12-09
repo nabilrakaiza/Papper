@@ -31,9 +31,9 @@ type TableRequestContextType = {
   /** Whether the queue is on screen — what counts as "someone looked at it". */
   queueOpen: boolean;
   setQueueOpen: (open: boolean) => void;
-  /** Slow batches silenced on this device, as "orderId:printBatch". */
-  mutedBatches: Set<string>;
-  muteBatch: (orderId: number, printBatch: number) => void;
+  /** Slow kitchen lines silenced on this device, by lineKey(). */
+  mutedLines: Set<string>;
+  muteLines: (keys: string[]) => void;
 };
 
 const TableRequestContext = createContext<TableRequestContextType>({} as TableRequestContextType);
@@ -79,7 +79,7 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
   // Here rather than on the order list so the alarms keep ringing while the
   // cashier is on another tab or in the middle of a new order.
   const { orders } = useOrders();
-  const { muted: mutedBatches, muteBatch } = useCashierAlarms({ requests, orders, queueOpen });
+  const { muted: mutedLines, muteLines } = useCashierAlarms({ requests, orders, queueOpen });
 
   const fetchRequests = useCallback(async () => {
     try {
@@ -226,8 +226,8 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
         refetch: fetchRequests,
         queueOpen,
         setQueueOpen,
-        mutedBatches,
-        muteBatch,
+        mutedLines,
+        muteLines,
       }}
     >
       {children}

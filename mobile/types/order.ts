@@ -1,5 +1,3 @@
-import type { KitchenBatch } from "./tables";
-
 export type OrderStatus = "unpaid" | "paid" | "cancelled";
 
 export type OrderItem = {
@@ -42,6 +40,15 @@ export type OrderItem = {
    * composed in the UI can leave it unset and land on payer 1.
    */
   customerNum?: number;
+  /**
+   * When this line's kitchen/bar ticket first printed, on the server's clock.
+   * Null while unprinted, and for a line printed before the column existed
+   * (which then shows no timer and never rings). Never sent back: the database
+   * owns it (stamp_kitchen_times).
+   */
+  sentAt?: Date | null;
+  /** When the kitchen/bar monitor (or the cashier) marked it served. */
+  servedAt?: Date | null;
 };
 
 /**
@@ -149,11 +156,6 @@ export type Order = {
    * table request. Null for an order the cashier took by hand.
    */
   tableId?: number | null;
-  /**
-   * When each kitchen batch was printed and served. Empty for an order whose
-   * tickets were all printed before batch timing existed.
-   */
-  batches?: KitchenBatch[];
 };
 
 export type MenuCategory = "Ayam" | "Nasi" | "Sapi" | "Udang"|

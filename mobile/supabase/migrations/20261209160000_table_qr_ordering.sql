@@ -135,6 +135,9 @@ create table if not exists public.table_requests (
   handled_by uuid references public.profiles(id) on delete set null,
   -- The order an accepted request was merged into.
   order_id bigint references public.orders(id) on delete set null,
+  -- The round (print_batch) its lines went into, so the customer's page can
+  -- find them again. merge_orders renumbers it along with the lines.
+  print_batch integer,
   reject_reason text check (reject_reason is null or length(reject_reason) <= 120)
 );
 
@@ -644,7 +647,8 @@ begin
   perform public.deduct_stock_for_order(v_order_id::integer, p_force);
 
   update public.table_requests
-  set status = 'accepted', handled_at = now(), handled_by = auth.uid(), order_id = v_order_id
+  set status = 'accepted', handled_at = now(), handled_by = auth.uid(),
+      order_id = v_order_id, print_batch = v_batch
   where id = v_req.id;
 
   return jsonb_build_object(

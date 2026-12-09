@@ -258,8 +258,43 @@
     expired: ["⌛", "Belum sempat diproses", "Kasir belum memeriksa pesanan Anda. Silakan panggil pelayan atau pesan ke kasir."],
   };
 
+  // Each accepted item's kitchen state, from table_request_status. Only this
+  // request's own items are ever returned.
+  var KITCHEN = {
+    waiting: ["Belum diproses", "k-waiting"],
+    cooking: ["Sedang dibuat", "k-cooking"],
+    served: ["Sudah diantar", "k-served"],
+    changed: ["Diubah kasir", "k-changed"],
+  };
+
+  // Portions served out of portions still on the order (a line the cashier
+  // removed counts for neither).
+  function kitchenProgress(items) {
+    var total = 0, served = 0, cooking = 0;
+    items.forEach(function (i) {
+      if (!i.kitchen || i.kitchen === "changed") return;
+      total += i.quantity;
+      if (i.kitchen === "served") served += i.quantity;
+      if (i.kitchen === "cooking") cooking += i.quantity;
+    });
+    return { total: total, served: served, cooking: cooking };
+  }
+
   function renderStatus(res) {
     var s = STATUS[res.status] || STATUS.pending;
+    var items = res.items || [];
+
+    if (res.status === "accepted") {
+      var p = kitchenProgress(items);
+      if (res.paid) {
+        s = ["💚", "Lunas, terima kasih!", "Pesanan ini sudah dibayar. Sampai jumpa lagi."];
+      } else if (p.total > 0 && p.served === p.total) {
+        s = ["🍽️", "Semua sudah diantar", "Selamat menikmati. Bayar di kasir setelah selesai makan."];
+      } else if (p.cooking > 0 || p.served > 0) {
+        s = ["👨‍🍳", "Sedang dibuat", p.served + " dari " + p.total + " sudah diantar."];
+      }
+    }
+
     $("status-icon").textContent = s[0];
     $("status-title").textContent = s[1];
     $("status-body").textContent =
@@ -267,13 +302,30 @@
 
     var lines = $("status-lines");
     lines.textContent = "";
-    (res.items || []).forEach(function (i) {
-      var left = el("div", { text: i.quantity + "× " + i.name }, i.note ? [el("small", { text: "Catatan: " + i.note })] : []);
+    items.forEach(function (i) {
+      var kids = [];
+      if (i.note) kids.push(el("small", { text: "Catatan: " + i.note }));
+      var k = i.kitchen && KITCHEN[i.kitchen];
+      if (k) kids.push(el("span", { className: "k-badge " + k[1], text: k[0] }));
+      var left = el("div", { text: i.quantity + "× " + i.name }, kids);
       lines.appendChild(el("div", { className: "status-line" }, [left, el("div", { text: rupiah(i.price * i.quantity) })]));
     });
 
     $("order-again").hidden = res.status === "pending";
     show("status");
+  }
+
+  // How soon to ask again, or 0 to stop. Pending and cooking change by the
+  // minute; once everything is on the table only payment is left, so slow
+  // down; once paid, or three hours on, there is nothing more to show.
+  var SLOW_POLL_MS = 30000;
+  var MAX_WATCH_MS = 3 * 60 * 60 * 1000;
+  function nextPoll(res) {
+    if (res.status === "pending") return POLL_MS;
+    if (res.status !== "accepted" || res.paid) return 0;
+    if (res.created_at && Date.now() - new Date(res.created_at).getTime() > MAX_WATCH_MS) return 0;
+    var p = kitchenProgress(res.items || []);
+    return p.total > 0 && p.served === p.total ? SLOW_POLL_MS : POLL_MS;
   }
 
   function stopPolling() {
@@ -291,7 +343,8 @@
             return;
           }
           renderStatus(res);
-          if (res.status === "pending") state.pollTimer = setTimeout(tick, POLL_MS);
+          var next = nextPoll(res);
+          if (next) state.pollTimer = setTimeout(tick, next);
         })
         .catch(function () {
           // Keep trying through a dropped connection; the status is on the server.
