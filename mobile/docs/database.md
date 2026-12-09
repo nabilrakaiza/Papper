@@ -537,6 +537,12 @@ paid or a correction (`not_open`, `in_correction`), when either has any
 payment row (`payment_started` — a split bill under way), when the discount
 or tax differ (`terms_differ`), or when the source has override-log rows
 (`has_log`; deleting it would break that foreign key and lose the trail).
+Since `20261209190000` it also refuses when the source carries a member benefit
+(`member_benefit` — deleting the source would cascade its `member_redemptions`
+row away while the moved line kept its discount, freeing the reward to be
+claimed again), and when the two orders belong to different members
+(`members_differ`). Otherwise a source's member moves onto a target that has
+none.
 
 ### Table QR ordering
 

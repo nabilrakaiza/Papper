@@ -706,6 +706,8 @@ export function OrderProvider({ children }: { children: ReactNode }) {
           payment_started: "Salah satu pesanan sudah mulai dibayar (split bill). Selesaikan atau batalkan dulu.",
           terms_differ: "Diskon atau pajak kedua pesanan berbeda. Samakan dulu.",
           has_log: "Pesanan ini punya riwayat persetujuan PIN dan tidak bisa digabung.",
+          member_benefit: "Ada benefit member di pesanan ini. Hapus dulu benefitnya, gabungkan, lalu pasang lagi.",
+          members_differ: "Kedua pesanan terhubung ke member yang berbeda dan tidak bisa digabung.",
           not_found: "Pesanan tidak ditemukan. Muat ulang daftar pesanan.",
           same_order: "Pilih pesanan lain.",
         };
