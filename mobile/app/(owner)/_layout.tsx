@@ -1,6 +1,6 @@
 import { Slot, router, usePathname } from "expo-router";
 import { View, Text, TouchableOpacity, ScrollView, useWindowDimensions, ActivityIndicator } from "react-native";
-import { LayoutDashboard, UtensilsCrossed, Wallet, ReceiptText, ShoppingBasket, LogOut, RefreshCw } from "lucide-react-native";
+import { LayoutDashboard, UtensilsCrossed, Wallet, ReceiptText, ShoppingBasket, LogOut, RefreshCw, Star } from "lucide-react-native";
 import { useAuth } from "@/context/AuthContext";
 import { OwnerReportProvider, useOwnerReport } from "@/context/OwnerReportContext";
 import DateRangePicker from "@/components/owner/DateRangePicker";
@@ -21,6 +21,7 @@ const NAV = [
   { path: "/pembayaran", href: "/(owner)/pembayaran", label: "Pembayaran", Icon: Wallet },
   { path: "/pesanan", href: "/(owner)/pesanan", label: "Pesanan", Icon: ReceiptText },
   { path: "/pembelian", href: "/(owner)/pembelian", label: "Pembelian", Icon: ShoppingBasket },
+  { path: "/member", href: "/(owner)/member", label: "Member", Icon: Star },
 ] as const;
 
 function Header() {

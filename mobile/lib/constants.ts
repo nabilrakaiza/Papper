@@ -50,3 +50,44 @@ export function orderTotal(subtotal: number, discountPct: number, taxPct: number
   const safeTax = clampPercent(taxPct);
   return Math.round(subtotal * (1 - safeDiscount / 100) * (1 + safeTax / 100));
 }
+
+/** The fields of a line that its money depends on. */
+type PricedLine = { price: number; quantity: number; discountAmount?: number };
+
+/**
+ * What one line contributes to the subtotal: price × quantity, less its member
+ * line discount (`order_items.discount_amount`, rupiah off the whole row).
+ *
+ * The line discount comes off **before** the order's discount % and tax, so a
+ * free reward drink is not discounted a second time and tax is charged on what
+ * the customer actually pays for. Lines without one (every order before member
+ * benefits existed) give exactly price × quantity, so their totals are
+ * unchanged. sales_report_data, owner_orders and the member stamp rule
+ * (20261209180000_line_discounts.sql) take their subtotal the same way.
+ */
+export function lineNet(item: PricedLine): number {
+  return item.price * item.quantity - (item.discountAmount ?? 0);
+}
+
+/**
+ * The subtotal `orderTotal()` is applied to. Use this rather than summing
+ * price × quantity by hand, or the total will ignore member line discounts.
+ */
+export function itemsSubtotal(items: readonly PricedLine[]): number {
+  return items.reduce((sum, i) => sum + lineNet(i), 0);
+}
+
+/** Σ member line discounts — shown on its own line on receipts and screens. */
+export function itemsLineDiscount(items: readonly PricedLine[]): number {
+  return items.reduce((sum, i) => sum + (i.discountAmount ?? 0), 0);
+}
+
+/**
+ * `itemsSubtotal` for raw `order_items` rows, as screens that query the table
+ * directly get them. Select `discount_amount` along with price and quantity.
+ */
+export function rowsSubtotal(
+  rows: readonly { price: number; quantity: number; discount_amount?: number | null }[]
+): number {
+  return rows.reduce((sum, r) => sum + r.price * r.quantity - (r.discount_amount ?? 0), 0);
+}

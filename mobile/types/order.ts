@@ -40,7 +40,24 @@ export type OrderItem = {
    * composed in the UI can leave it unset and land on payer 1.
    */
   customerNum?: number;
+  /**
+   * Rupiah off this whole row from a member benefit, 0 for none. Taken off
+   * before the order's discount % and tax — see `lineNet()`. Only the
+   * database's member benefit RPCs can set it; the editor never sends it.
+   */
+  discountAmount?: number;
+  /** Which member benefit put `discountAmount` there; null for none. */
+  discountKind?: MemberBenefitKind | null;
 };
+
+/**
+ * A member benefit that takes rupiah off one line:
+ * - `tumbler` — the member brought their tumbler, a few thousand off one drink
+ * - `reward` — a full stamp card, one drink or dessert free up to the cap
+ * - `birthday` — the yearly birthday treat, up to the same cap
+ * - `welcome` — the drink included in the membership package
+ */
+export type MemberBenefitKind = "tumbler" | "reward" | "birthday" | "welcome";
 
 /**
  * What one person handed over towards a split bill. One row per payer per
@@ -142,6 +159,12 @@ export type Order = {
    * screens apart a fresh order from one being corrected.
    */
   reopenSeq: number;
+  /**
+   * The member this order is for, or null. Linking a member lets the
+   * cashier apply their benefits, and when the order is paid the database
+   * awards the stamp. Frozen once the order is paid.
+   */
+  memberId?: number | null;
 };
 
 export type MenuCategory = "Ayam" | "Nasi" | "Sapi" | "Udang"|

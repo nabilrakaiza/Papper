@@ -80,6 +80,11 @@ export function toOrder(o: any): Order {
       stockDeductedQty:
         i.stock_deducted_qty ?? (i.is_stock_deducted ? i.quantity : 0),
       customerNum: i.customer_num ?? 1,
+      // 0 / null on every line without a member benefit, which includes
+      // every line written before the columns existed.
+      discountAmount: i.discount_amount ?? 0,
+      discountKind: i.discount_kind ?? null,
     })),
+    memberId: o.member_id ?? null,
   };
 }

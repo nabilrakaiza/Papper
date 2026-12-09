@@ -13,8 +13,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { ChevronLeft, Users, Pencil, Check, Printer } from "lucide-react-native";
 import { useOrders } from "../../../context/OrderContext";
-import { clampPercent, orderTotal } from "../../../lib/constants";
+import { clampPercent, itemsSubtotal, orderTotal } from "../../../lib/constants";
 import { groupItems } from "../../../lib/orderItems";
+import { benefitLabel } from "../../../lib/memberBenefits";
+import { useMemberSettings } from "../../../lib/members";
+import { MemberPanel, membershipNeedsMember } from "@/components/member/MemberPanel";
 import { unprintedLatestBatch } from "../../../lib/receiptLayout";
 import {
   amountCollected,
@@ -288,7 +291,7 @@ function PayerCard({
               {item.quantity}x {item.name}
             </Text>
             <Text className="text-xs font-bold text-gray-500">
-              {formatRupiah(item.price * item.quantity)}
+              {formatRupiah(item.price * item.quantity - (item.discountAmount ?? 0))}
             </Text>
           </View>
         ))
@@ -356,8 +359,10 @@ export default function PaymentScreen() {
     completeSplitPayment,
     closeCorrectedOrder,
     updateOrder,
+    refetch,
   } =
     useOrders();
+  const { settings: memberSettings } = useMemberSettings();
   const order = orders.find((o) => o.id === Number(id));
 
   const [discount, setDiscount] = useState("");
@@ -389,7 +394,9 @@ export default function PaymentScreen() {
     );
   }
 
-  const subtotal = order.items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  const subtotal = itemsSubtotal(order.items);
+  // Selling a membership with nobody to give it to: refuse to take the money.
+  const needsMember = membershipNeedsMember(order, memberSettings);
   const discountPct = parseFloat(discount) || 0;
 
   // Prevent discount from exceeding 100% or dropping below 0%
@@ -721,6 +728,13 @@ export default function PaymentScreen() {
           </TouchableOpacity>
         </View>
 
+        <MemberPanel
+          order={order}
+          settings={memberSettings}
+          disabled={busy}
+          onChanged={refetch}
+        />
+
         {/* Order summary */}
         <View className="bg-yellow-100 rounded-3xl px-5 py-5 shadow-sm">
           <View className="border-2 border-gray-200 rounded-xl px-3 py-1.5 self-start mb-4 bg-white/60">
@@ -735,6 +749,11 @@ export default function PaymentScreen() {
                   {formatRupiah(item.price)}
                 </Text>
                 <Text className="text-xs font-bold text-gray-400">{item.quantity} pcs</Text>
+                {(item.discountAmount ?? 0) > 0 && (
+                  <Text className="text-xs font-extrabold text-violet-700">
+                    {benefitLabel(item.discountKinds)} −{formatRupiah(item.discountAmount ?? 0)}
+                  </Text>
+                )}
               </View>
             </View>
           ))}
@@ -838,7 +857,7 @@ export default function PaymentScreen() {
                 customerNum={num}
                 discountPct={effectiveDiscount}
                 taxPct={effectiveTax}
-                busy={busy}
+                busy={busy || needsMember}
                 onPay={handlePayerPaid}
                 onReprint={printShare}
               />
@@ -933,14 +952,16 @@ export default function PaymentScreen() {
         ) : (
           <TouchableOpacity
             onPress={handleConfirm}
-            disabled={busy || !methodOfPayment}
+            disabled={busy || !methodOfPayment || needsMember}
             style={{ width: "100%", maxWidth: 640 }}
             className={`rounded-2xl py-4 items-center shadow ${
-              busy || !methodOfPayment ? 'bg-gray-400 shadow-gray-400/30' : 'bg-green-400 shadow-green-600/30'
+              busy || !methodOfPayment || needsMember ? 'bg-gray-400 shadow-gray-400/30' : 'bg-green-400 shadow-green-600/30'
             }`}
           >
             {busy ? (
               <ActivityIndicator size="small" color="white" />
+            ) : needsMember ? (
+              <Text className="text-sm font-extrabold text-white">Tautkan member dulu</Text>
             ) : (
               <Text className="text-sm font-extrabold text-white">
                 {!correcting

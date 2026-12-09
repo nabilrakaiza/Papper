@@ -1,6 +1,6 @@
 // Helpers shared by every place that has to treat menu-backed and custom
 // (off-menu) line items alike.
-import { OrderItem } from "../types/order";
+import { MemberBenefitKind, OrderItem } from "../types/order";
 import { BAR_CATEGORIES, CATEGORIES, OTHER_CATEGORIES } from "../data/menu";
 
 export function isCustomItem(item: Pick<OrderItem, "menuId">): boolean {
@@ -22,19 +22,31 @@ export function itemKey(item: Pick<OrderItem, "menuId" | "name" | "price">): str
     : `menu:${item.menuId}`;
 }
 
-/** Sums quantities of items that share an itemKey, preserving first-seen order. */
-export function groupItems<T extends Pick<OrderItem, "menuId" | "name" | "price" | "quantity">>(
-  items: T[]
-): (T & { key: string })[] {
-  const grouped = new Map<string, T & { key: string }>();
+/**
+ * Sums quantities of items that share an itemKey, preserving first-seen order.
+ *
+ * Member line discounts are summed alongside, and the benefits behind them
+ * listed in `discountKinds`, so a grouped row still shows what was taken off
+ * it: "2x Kopi Susu 56.000" with "Reward member −28.000" under it.
+ */
+export function groupItems<
+  T extends Pick<OrderItem, "menuId" | "name" | "price" | "quantity" | "discountAmount" | "discountKind">
+>(items: T[]): (T & { key: string; discountKinds: MemberBenefitKind[] })[] {
+  const grouped = new Map<string, T & { key: string; discountKinds: MemberBenefitKind[] }>();
 
   for (const item of items) {
     const key = itemKey(item);
     const existing = grouped.get(key);
     if (existing) {
       existing.quantity += item.quantity;
+      existing.discountAmount = (existing.discountAmount ?? 0) + (item.discountAmount ?? 0);
+      if (item.discountKind) existing.discountKinds.push(item.discountKind);
     } else {
-      grouped.set(key, { ...item, key });
+      grouped.set(key, {
+        ...item,
+        key,
+        discountKinds: item.discountKind ? [item.discountKind] : [],
+      });
     }
   }
 

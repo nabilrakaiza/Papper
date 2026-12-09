@@ -11,7 +11,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../../../lib/supabase";
 import { orderDayFilter, orderInstant } from "../../../lib/orderDay";
-import { orderTotal } from "../../../lib/constants";
+import { orderTotal, rowsSubtotal } from "../../../lib/constants";
 import { isConnectionError, NO_CONNECTION } from "../../../lib/errors";
 import {
   IsoDate,
@@ -182,6 +182,9 @@ function DailyDetail({ report }: { report: DailySalesReport }) {
     <>
       <Section title="Ringkasan" subtitle="Pesanan yang dibuat pada tanggal ini dan sudah lunas">
         <Line label="Penjualan kotor" value={rupiah(summary.gross)} note="Sebelum diskon dan pajak" />
+        {(summary.line_discount ?? 0) > 0 && (
+          <Line label="Diskon member" value={rupiah(-(summary.line_discount ?? 0))} note="Reward, ulang tahun, tumbler, paket member" />
+        )}
         <Line label="Diskon" value={rupiah(-summary.discount)} />
         <Line label="Penjualan bersih" value={rupiah(summary.net)} />
         <Line label="Pajak" value={rupiah(summary.tax)} />
@@ -485,7 +488,7 @@ export default function CashierSalesScreen() {
       const orderIds = ordersData.map((o) => o.id);
       const { data: items } = await supabase
         .from("order_items")
-        .select("order_id, price, quantity")
+        .select("order_id, price, quantity, discount_amount")
         .in("order_id", orderIds);
 
       // What each order has already taken from a split bill. An order stays
@@ -510,7 +513,7 @@ export default function CashierSalesScreen() {
 
       const orderRows: OrderRow[] = ordersData.map((order) => {
         const orderItems = (items ?? []).filter((i) => i.order_id === order.id);
-        const subtotal = orderItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
+        const subtotal = rowsSubtotal(orderItems);
         const total = orderTotal(subtotal, order.discount, order.tax);
         const collected = collectedByOrder.get(order.id) ?? 0;
 

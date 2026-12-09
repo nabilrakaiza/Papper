@@ -85,6 +85,7 @@ ON DELETE CASCADE. `quantity` is stock units consumed per one menu item.
 | `created_at` | timestamptz | when the order was taken |
 | `paid_at` | timestamptz | when the order first became `'paid'`; NULL until then. Set by the `orders_stamp_paid_at` trigger with the server's clock, never by the client, and kept through a correction. See [Which day an order counts under](#which-day-an-order-counts-under) |
 | `reopen_seq` | integer | NOT NULL, default 0 — how many times this order has been reopened to correct it. See [Corrections](#corrections) |
+| `member_id` | bigint | → `members(id)`, nullable — the member this order belongs to. Settable by a plain update while the order is unpaid; frozen once paid (unless the PIN flag is set) and while the order carries a member benefit. See [Members](#members) |
 
 `status` has no CHECK constraint — the allowed values are enforced by
 convention and by the `OrderStatus` type in `types/order.ts`.
@@ -168,6 +169,8 @@ hold no privileges on it. Only the `SECURITY DEFINER` trigger function touches i
 | `stock_deducted_qty` | integer | NOT NULL, default 0 — how many units of this line stock has already funded |
 | `is_stock_deducted` | boolean | NOT NULL, default `false`; **derived** from `stock_deducted_qty > 0`, kept for older builds |
 | `customer_num` | integer | NOT NULL, default 1 — which payer settles this line on a split bill |
+| `discount_amount` | integer | NOT NULL, default 0 — rupiah off the **whole row** (not per unit), `0 ≤ discount_amount ≤ price × quantity`. Only the member-benefit RPCs can set it. See [Line discounts](#line-discounts) |
+| `discount_kind` | text | NULL, or `'tumbler'`, `'reward'`, `'birthday'`, `'welcome'` — why the row is discounted. NULL exactly when `discount_amount` is 0 |
 
 `stock_deducted_qty` has to survive an edit. The screens keep it on lines they
 carry over and leave it at 0 on lines they add, so `deduct_stock_for_order` only
@@ -225,6 +228,41 @@ deducts stock or blocks an order for a shortage. It is otherwise an ordinary
 line — it counts toward the subtotal, discount and tax, prints on kitchen
 tickets and receipts, and appears in the sales reports, all of which read the
 denormalised `name`/`price`/`quantity` rather than joining `menus`.
+
+#### Line discounts
+
+A line discount is a rupiah amount taken off one row **before** the order's
+discount % and tax:
+
+```
+line net = price × quantity − discount_amount
+subtotal = Σ line net
+total    = orderTotal(subtotal, discount %, tax %)
+```
+
+`orderTotal()` itself did not change; only its input did. A row with no line
+discount has `discount_amount = 0`, so for every order taken before line
+discounts existed the subtotal is the same integer and the total the same
+rupiah. In the app, every subtotal goes through `itemsSubtotal()` (or
+`rowsSubtotal()` for raw rows) in `lib/constants.ts`; never sum
+`price * quantity` by hand.
+
+Putting the line discount first means a free item is not discounted twice by
+the order's %, and tax is charged on what the customer actually pays.
+
+The columns are written only by `apply_member_benefit` and
+`remove_member_benefit`, which set the transaction-local flag
+`app.member_benefit`. The `guard_line_discount` trigger refuses any insert with
+a non-zero discount, and any change to the two columns, without that flag. It
+also refuses changing `menu_id` or `price` on a discounted row, so a free coffee
+can't be turned into a free steak. `save_order_items` never names the columns,
+so editing an order leaves them alone. Both columns are on
+`prevent_locked_order_item_change`'s frozen list, so they lock with the rest of
+the row at payment.
+
+On a split bill the discount stays on the row id it was applied to. Carving
+units off a discounted row into another payer's row leaves the discount behind
+on the original, which still has at least one unit, so the check holds.
 
 #### Editing line items
 
@@ -363,6 +401,72 @@ as everywhere else in this table. The payment screen says so out loud, because
 "we never ordered this" is the one case where a cashier might reasonably expect
 otherwise.
 
+### Members
+
+The member scheme: Rp 50.000 buys a tumbler, a drink and a year. Members earn
+stamps, redeem a free item for six of them, get a birthday treat and a tumbler
+discount. All of it is enforced here; the app only displays it. Added in
+`20261209180100`.
+
+| Table | Holds |
+| --- | --- |
+| `member_settings` | one row (`id = true`): `reward_cap` (40000), `stamps_per_reward` (6), `stamp_min_total` (100000), `tumbler_discount` (3000), `birthday_window_days` (7), `membership_days` (365), `drink_categories`, `reward_categories`, `membership_menu_id` (→ `menus`, the "Member Baru" item), `updated_at`, `updated_by`. Everyone reads it; only a superadmin updates it |
+| `members` | `name`, `phone` (normalised to `62…` digits, unique), `birthday` (nullable), `promo_consent`, `consent_at`, `created_by`, `created_at`, `updated_at`, `erased_at`. Staff read it; writes only through RPCs |
+| `member_periods` | one row per paid membership order: `member_id`, `order_id` (unique), `starts_at`, `ends_at`. A member is active while `now()` falls in one of them |
+| `member_stamps` | one row per qualifying paid order: `member_id`, `order_id` (unique), `order_total`, `earned_at` |
+| `member_redemptions` | one row per benefit applied: `member_id`, `kind`, `order_id`, `order_item_id` (unique, → `order_items` ON DELETE CASCADE), `amount`, `stamps_used`, `period_order_id`, `created_by` |
+| `member_promos` | one per month (`month` is the 1st): `title`, `description`. Admin and superadmin write it |
+
+**Status.** `active` while a period covers now; `expired` once the last
+period's `ends_at` has passed; `pending` when registered but no membership
+order has been paid yet.
+
+**Periods and stamps are granted by the order, not by the app.** The
+`member_order_status_change` trigger fires after an order's status changes:
+
+- **Becoming `paid`** calls `member_settle_order`. If the order holds the
+  membership menu line and a member, it adds a period starting at
+  `greatest(latest ends_at, paid_at)`, so renewing early adds a year onto the
+  end instead of overlapping. Then, if the member is active at payment, it
+  computes `order_total(Σ line net excluding the membership line, discount,
+  tax)` and grants one stamp when that is **over** `stamp_min_total`.
+- **Leaving `paid`** (a PIN reopen or a cancel) deletes that order's stamp and
+  period, so a corrected order is judged again on repayment and stamps can't
+  be farmed by reopening.
+- **Becoming `cancelled`** also deletes the order's redemptions, which hands
+  back any stamps a reward used.
+
+Stamps earned while active are kept through a lapse and can be spent after
+renewal; none are earned while expired.
+
+**Stamp balance** is stamps minus the `stamps_used` of every redemption,
+including those on orders not yet paid. A reward is reserved the moment it is
+applied, so the same six stamps can't be spent on two open tabs at once.
+Removing the benefit, deleting the line (`ON DELETE CASCADE`) or cancelling the
+order returns them.
+
+**Benefits.** `apply_member_benefit(item_id, kind)` locks the member row and
+checks, in order: the order is unpaid and the line's payer hasn't paid; a
+member is linked (or, for `welcome`, the order holds the membership line);
+the line is a menu item in an allowed category with no benefit yet; then per
+kind:
+
+| Kind | Rule | Amount |
+| --- | --- | --- |
+| `welcome` | the drink included with membership; one per membership order | `min(price, reward_cap)` |
+| `reward` | member active, balance ≥ `stamps_per_reward`; uses that many stamps | `min(price, reward_cap)` |
+| `birthday` | member active, today within ±`birthday_window_days` of the birthday (year wrap handled, 29 Feb → 28 Feb), none yet this membership period | `min(price, reward_cap)` |
+| `tumbler` | member active, drink category, one per order | `min(price, tumbler_discount)` |
+
+Drink categories (`welcome`, `tumbler`) default to Coffee, Drinks, Milkshake,
+Juice; reward categories (`reward`, `birthday`) add Dessert. Every amount is
+off one unit: on a row of three coffees, a reward makes one of them free. The partial unique
+indexes on `member_redemptions` back the "one per" rules.
+
+**Erasure.** `erase_member` (superadmin) blanks the name, phone and birthday,
+withdraws consent and sets `erased_at`. The stamps, periods and redemptions
+stay, attached to an anonymous row, so past reports don't move.
+
 ### `expenses`
 Written by the `log_stock_expense` trigger; deleted only by `delete_expense_entry`
 (superadmin-only, for removing an entry a mistaken restock created).
@@ -479,6 +583,22 @@ Failed attempts are recorded deliberately — the lockout counts them.
 | `daily_sales_report(date)` | jsonb | `owner_sales_report` for one Jakarta day without `costing`, `cogs`, `daily` or `weekday`; any staff account. Feeds the cashier's Penjualan Harian screen |
 | `sales_report_data(date, date)` | jsonb | the body both sales reports share. No role check, so execute is revoked from every API role; only the two wrappers call it |
 | `reject_owner_writes()` | trigger | refuses any write by an `owner` account; see [security.md](security.md#role-model) |
+| `order_total(numeric, int, int)` | bigint | `orderTotal()` in SQL: float8 arithmetic, `floor(x + 0.5)`. Immutable |
+| `guard_line_discount()` | trigger | refuses line-discount writes without `app.member_benefit`; see [Line discounts](#line-discounts) |
+| `caller_role()` | text | the caller's `profiles.role`; used by member policies and RPCs |
+| `normalize_phone(text)` | text | digits only, leading `0` or `8` becomes `62` |
+| `member_is_active(bigint, timestamptz)`, `member_stamp_balance(bigint)`, `days_to_birthday(date, date)` | | helpers behind the member RPCs |
+| `member_settle_order(bigint)`, `member_order_status_change()` | trigger | grant and revoke periods and stamps as an order enters or leaves `paid`; see [Members](#members) |
+| `guard_order_member()` | trigger | freezes `orders.member_id` once paid, while benefits exist, and for erased members |
+| `register_member(text, text, date, bool)` | jsonb | staff; `{ok, member_id}` or `{ok:false, reason}`; `phone_taken` also returns the existing `member_id` |
+| `update_member(bigint, text, text, date, bool)` | jsonb | staff; a set birthday can only be changed by a superadmin (`birthday_locked`) |
+| `erase_member(bigint)` | jsonb | superadmin; anonymises a member for a deletion request |
+| `apply_member_benefit(bigint, text)`, `remove_member_benefit(bigint)` | jsonb | staff; the only writers of `discount_amount`. Reasons: `not_found`, `order_closed`, `payer_paid`, `no_member`, `already_applied`, `not_eligible`, `no_membership_line`, `already_used`, `not_active`, `not_enough_stamps`, `not_birthday` |
+| `member_card(bigint)` | jsonb | staff; status, expiry, stamps, whether a reward or birthday treat is available, this month's promo |
+| `member_directory(text, text)` | jsonb | staff; search by name or phone, filter `active`/`expiring` (within 30 days)/`expired`/`pending`/`consent` |
+| `member_history(bigint)` | jsonb | staff; periods, stamps and redemptions |
+| `member_promo_export()` | jsonb | admin and superadmin; name and phone of members who consented to promotions |
+| `owner_member_report(date, date)` | jsonb | `owner` and `superadmin`; counts and money only, no names or numbers |
 
 All are `SECURITY DEFINER` with a pinned `search_path`. Any function calling
 pgcrypto uses `extensions.crypt(...)` explicitly — a bare `crypt()` fails, see
@@ -534,8 +654,10 @@ defines its figures as:
 
 | Figure | Definition |
 | --- | --- |
-| `gross` | Σ price × quantity, before discount and tax |
-| `net` | gross less the order's discount %, rounded per order |
+| `gross` | Σ price × quantity, before any discount and tax |
+| `line_discount` | Σ `discount_amount` — member benefits (free items, tumbler) |
+| `discount` | the order-% portion only: `gross − line_discount − net` |
+| `net` | (gross − line_discount) less the order's discount %, rounded per order |
 | `tax` | `collected − net`; shown separately, never counted as revenue |
 | `collected` | `orderTotal()` per order — equals the Penjualan screen's total exactly |
 | `cogs` | the HPP screen's figure (recipe at **current** stock prices, or manual) + `ADDITIONAL_COGS_PERCENT` |
@@ -559,12 +681,24 @@ operation order as `orderTotal()`. At 10 the factor is the same double as the
 old hard-coded `1 + 0.1`, so no total recorded before the rate became editable
 moved when it did.
 
+Per item, `items[]` also carries `line_discount` and `free_qty` (units on
+reward, birthday and welcome rows). `owner_orders` rows carry `line_discount`.
+Before `20261209180000`, `summary.discount` was `gross − net`; it now excludes
+the line discount, which has its own figure. With no line discounts the two
+are the same number.
+
 `ADDITIONAL_COGS_PERCENT` is hard-coded in the SQL. Change it in
 `lib/constants.ts` and the migration together.
 
 `owner_sales_report` and `daily_sales_report` are both thin wrappers over
 `sales_report_data`, so the cashier's figures for a day always match the
 owner's for the same day. The cashier's version drops every cost figure.
+
+`sales_report_data` and `owner_orders` are re-created whole by any migration
+that changes them, so a new one must start from the **latest** body, not an
+older copy: the line-discount version is `20261209180000`. Two branches that
+both re-create the function will each silently drop the other's change when
+merged; carry both into whichever migration sorts last.
 
 ## Triggers
 
@@ -574,11 +708,14 @@ owner's for the same day. The cashier's version drops every cost figure.
 | `after_stock_change` | `stock` | `log_stock_expense` |
 | `enforce_cancel_via_rpc` | `orders` | `prevent_direct_cancel` |
 | `enforce_items_locked_after_payment` | `order_items` | `prevent_locked_order_item_change` |
+| `guard_line_discount` | `order_items` | `guard_line_discount` |
+| `member_order_status_change` | `orders` | `member_order_status_change` (AFTER) |
+| `guard_order_member` | `orders` | `guard_order_member` |
 | `enforce_payments_locked_after_payment` | `order_payments` | `prevent_locked_order_payment_change` |
 | `derive_stock_deducted_flag` | `order_items` | `derive_stock_deducted_flag` |
 | `stamp_correction_approver` | `order_payments` | `stamp_correction_approver` |
 | `orders_assign_daily_number` | `orders` | `assign_order_daily_number` |
-| `reject_owner_writes` | `orders`, `order_items`, `order_payments`, `menus`, `menu_ingredients`, `stock`, `expenses`, `order_override_log`, `admin_correction_log` | `reject_owner_writes` (statement-level) |
+| `reject_owner_writes` | `orders`, `order_items`, `order_payments`, `menus`, `menu_ingredients`, `stock`, `expenses`, `order_override_log`, `admin_correction_log`, `member_settings`, `members`, `member_periods`, `member_stamps`, `member_redemptions`, `member_promos` | `reject_owner_writes` (statement-level) |
 
 ## Migrations
 

@@ -14,6 +14,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { ChevronLeft, ChevronRight, Plus, Minus } from "lucide-react-native";
 import { useOrders } from "../../../context/OrderContext";
+import { itemsSubtotal } from "../../../lib/constants";
 import { CATEGORIES } from "../../../data/menu";
 import { CustomItemDraft, MenuCategory, OrderItem } from "../../../types/order";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -227,9 +228,14 @@ export default function EditOrderScreen() {
       //
       // No payer tie-break is needed any more: `existingEntries` is one
       // person's rows, because the cashier picked whose coffee to reduce.
+      //
+      // A row carrying a member benefit is kept ahead of the rest, so reducing
+      // the dish trims an undiscounted row before it throws away the free
+      // drink or tumbler discount (deleting the row would release it).
       let remainingToKeep = finalQty;
+      const hasBenefit = (i: OrderItem) => ((i.discountAmount ?? 0) > 0 ? 0 : 1);
       const sortedEntries = [...existingEntries].sort(
-        (a, b) => a.printBatch - b.printBatch
+        (a, b) => hasBenefit(a) - hasBenefit(b) || a.printBatch - b.printBatch
       );
 
       // Rebuilt in the original order afterwards: the payload is order-
@@ -307,6 +313,9 @@ export default function EditOrderScreen() {
           quantity: remaining,
           isSent: false,
           stockDeductedQty: 0,
+          // A new row starts without any member benefit the original carries.
+          discountAmount: 0,
+          discountKind: null,
           printBatch: currentMaxBatch + 1,
         });
       }
@@ -314,7 +323,7 @@ export default function EditOrderScreen() {
   });
 
   const totalItems = selectedItems.reduce((sum, i) => sum + i.quantity, 0);
-  const subtotal = selectedItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  const subtotal = itemsSubtotal(selectedItems);
 
   // try/finally so `saving` always clears. updateOrder does not wrap itself —
   // splitBill wraps it at the call site for this reason — so a thrown request
@@ -608,10 +617,7 @@ export default function EditOrderScreen() {
                       );
                       if (mine.length === 0) return null;
 
-                      const mineSubtotal = mine.reduce(
-                        (sum, i) => sum + i.price * i.quantity,
-                        0
-                      );
+                      const mineSubtotal = itemsSubtotal(mine);
 
                       return (
                         <View key={p} className={isSplitOrder ? "mb-3" : ""}>

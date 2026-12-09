@@ -140,11 +140,17 @@ export default function SplitBillScreen() {
     setPayerCount(next);
   };
 
+  // A member line discount stays on the row it was applied to, which
+  // buildItems hands to the first payer taking a share of it — so it comes
+  // off that payer's subtotal and nobody else's.
   const payerSubtotal = (payerIndex: number) =>
-    rows.reduce(
-      (sum, item) => sum + item.price * (slotsFor(item)[payerIndex] ?? 0),
-      0
-    );
+    rows.reduce((sum, item) => {
+      const slots = slotsFor(item);
+      const qty = slots[payerIndex] ?? 0;
+      if (qty <= 0) return sum;
+      const holdsDiscount = slots.findIndex((n) => n > 0) === payerIndex;
+      return sum + item.price * qty - (holdsDiscount ? item.discountAmount ?? 0 : 0);
+    }, 0);
 
   const totalUnassigned = rows.reduce((sum, i) => sum + unassignedOf(i), 0);
   const emptyPayers = Array.from({ length: payerCount }, (_, i) => i).filter(
@@ -204,6 +210,11 @@ export default function SplitBillScreen() {
           quantity: qty,
           stockDeductedQty: funded,
           customerNum: payerIndex + 1,
+          // A member benefit belongs to the original row (and the
+          // redemption that backs it), never to a part carved off it. The
+          // database would refuse a new row carrying one anyway.
+          discountAmount: 0,
+          discountKind: null,
         });
       });
 
@@ -248,6 +259,9 @@ export default function SplitBillScreen() {
         item.printBatch,
         item.isSent,
         item.note ?? "",
+        // A row carrying a member benefit is never folded into another:
+        // the absorbed row would be deleted, and its benefit with it.
+        item.discountKind ? `benefit:${item.id}` : "",
       ].join("|");
 
       const existing = merged.get(key);

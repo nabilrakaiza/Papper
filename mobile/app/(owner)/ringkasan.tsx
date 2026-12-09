@@ -56,7 +56,11 @@ export default function Ringkasan() {
     <View className="gap-4" style={{ opacity: salesLoading ? 0.5 : 1 }}>
       <View className="flex-row flex-wrap gap-4">
         <StatTile label="Penjualan kotor" value={rupiah(summary.gross)} hint="Sebelum diskon dan pajak" />
-        <StatTile label="Penjualan bersih" value={rupiah(summary.net)} hint={`Setelah diskon ${rupiah(summary.discount)}`} />
+        <StatTile label="Penjualan bersih" value={rupiah(summary.net)} hint={
+          (summary.line_discount ?? 0) > 0
+            ? `Setelah diskon ${rupiah(summary.discount)} dan diskon member ${rupiah(summary.line_discount ?? 0)}`
+            : `Setelah diskon ${rupiah(summary.discount)}`
+        } />
         <StatTile label="Laba kotor" value={rupiah(grossProfit)} hint={`Penjualan bersih − HPP ${rupiah(costing.cogs)}`} />
       </View>
       <View className="flex-row flex-wrap gap-4">

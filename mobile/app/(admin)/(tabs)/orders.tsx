@@ -12,7 +12,9 @@ import { router } from "expo-router";
 import { ChevronLeft, ChevronDown, ChevronUp, Search, X } from "lucide-react-native";
 import { supabase } from "@/lib/supabase";
 import { orderDayFilter } from "@/lib/orderDay";
-import { orderTotal } from "../../../lib/constants";
+import { orderTotal, rowsSubtotal } from "../../../lib/constants";
+import { BENEFIT_LABEL } from "../../../lib/memberBenefits";
+import type { MemberBenefitKind } from "../../../types/order";
 
 type OrderLine = {
   name: string;
@@ -21,6 +23,8 @@ type OrderLine = {
   notes: string | null;
   is_cancelled: boolean;
   menu_id: number | null;
+  discount_amount: number;
+  discount_kind: MemberBenefitKind | null;
 };
 
 type OrderRow = {
@@ -183,7 +187,7 @@ export default function AdminOrdersScreen() {
 
       const { data: itemData, error: itemError } = await supabase
         .from("order_items")
-        .select("order_id, name, price, quantity, notes, is_cancelled, menu_id")
+        .select("order_id, name, price, quantity, notes, is_cancelled, menu_id, discount_amount, discount_kind")
         .in("order_id", orderData.map((o) => o.id));
 
       if (itemError) {
@@ -203,7 +207,7 @@ export default function AdminOrdersScreen() {
       setOrders(
         orderData.map((o) => {
           const items = (itemData ?? []).filter((i) => i.order_id === o.id);
-          const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0);
+          const subtotal = rowsSubtotal(items);
           const payments: PaymentLine[] = (paymentData ?? [])
             .filter((p) => p.order_id === o.id)
             .map((p) => ({
@@ -256,6 +260,8 @@ export default function AdminOrdersScreen() {
               notes: i.notes,
               is_cancelled: i.is_cancelled,
               menu_id: i.menu_id,
+              discount_amount: i.discount_amount ?? 0,
+              discount_kind: i.discount_kind ?? null,
             })),
           };
         })
@@ -513,6 +519,16 @@ export default function AdminOrdersScreen() {
                           <Text className="text-[11px] font-bold text-gray-400 italic">
                             └ {item.notes}
                           </Text>
+                        )}
+                        {item.discount_kind && (
+                          <View className="flex-row justify-between">
+                            <Text className="text-[11px] font-bold text-violet-600">
+                              └ {BENEFIT_LABEL[item.discount_kind]}
+                            </Text>
+                            <Text className="text-[11px] font-bold text-violet-600">
+                              −{formatRupiah(item.discount_amount)}
+                            </Text>
+                          </View>
                         )}
                       </View>
                     ))}

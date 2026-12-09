@@ -11,7 +11,8 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { ChevronLeft, Check, Pencil, Printer, ShoppingBag, Undo2, UtensilsCrossed } from "lucide-react-native";
 import { supabase } from "../../../lib/supabase";
 import { isConnectionError, NO_CONNECTION } from "../../../lib/errors";
-import { clampPercent, orderTotal } from "../../../lib/constants";
+import { clampPercent, itemsSubtotal, orderTotal } from "../../../lib/constants";
+import { benefitLabel } from "../../../lib/memberBenefits";
 import { formatJakartaDateTime } from "../../../lib/jakartaDate";
 import { groupItems } from "../../../lib/orderItems";
 import { ORDER_SELECT, toOrder } from "../../../lib/orderRow";
@@ -67,6 +68,11 @@ function ItemLines({ items }: { items: OrderItem[] }) {
             <Text className="text-sm font-bold text-gray-800">{item.name}</Text>
             {item.note ? (
               <Text className="text-[11px] font-bold text-gray-400">{item.note}</Text>
+            ) : null}
+            {(item.discountAmount ?? 0) > 0 ? (
+              <Text className="text-[11px] font-bold text-violet-600">
+                {benefitLabel(item.discountKinds)} {rupiah(-(item.discountAmount ?? 0))}
+              </Text>
             ) : null}
           </View>
           <Text className="text-sm font-extrabold text-gray-800" style={num}>
@@ -211,7 +217,7 @@ export default function OrderHistoryScreen() {
   }
 
   const split = isSplit(order);
-  const subtotal = order.items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  const subtotal = itemsSubtotal(order.items);
   const discountPct = clampPercent(order.discount);
   const taxPct = clampPercent(order.tax);
   const afterDiscount = subtotal * (1 - discountPct / 100);

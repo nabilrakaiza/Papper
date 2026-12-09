@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator } from "react-native";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Search } from "lucide-react-native";
 import { supabase } from "@/lib/supabase";
-import { orderTotal } from "@/lib/constants";
+import { itemsLineDiscount, itemsSubtotal, orderTotal } from "@/lib/constants";
+import { BENEFIT_LABEL } from "@/lib/memberBenefits";
+import type { MemberBenefitKind } from "@/types/order";
 import { formatJakartaDateTime } from "@/lib/jakartaDate";
 import { describeError, useOwnerReport } from "@/context/OwnerReportContext";
 import { ACCENT, Card, Empty, ErrorBanner, Segmented } from "@/components/owner/ui";
@@ -35,6 +37,8 @@ type Detail = {
     notes: string | null;
     menu_id: number | null;
     customer_num: number;
+    discount_amount: number;
+    discount_kind: MemberBenefitKind | null;
   }[];
   payments: {
     id: number;
@@ -56,7 +60,7 @@ function OrderDetail({ order }: { order: OwnerOrderRow }) {
       const [items, payments] = await Promise.all([
         supabase
           .from("order_items")
-          .select("id, name, price, quantity, notes, menu_id, customer_num")
+          .select("id, name, price, quantity, notes, menu_id, customer_num, discount_amount, discount_kind")
           .eq("order_id", order.id)
           .order("id"),
         supabase
@@ -87,7 +91,9 @@ function OrderDetail({ order }: { order: OwnerOrderRow }) {
     );
   }
 
-  const subtotal = detail.items.reduce((s, i) => s + i.price * i.quantity, 0);
+  const items = detail.items.map((i) => ({ ...i, discountAmount: i.discount_amount ?? 0 }));
+  const lineDiscount = itemsLineDiscount(items);
+  const subtotal = itemsSubtotal(items);
   const afterDiscount = Math.round(subtotal * (1 - order.discount / 100));
   const total = orderTotal(subtotal, order.discount, order.tax);
   const payers = new Set(detail.items.map((i) => i.customer_num)).size;
@@ -112,6 +118,11 @@ function OrderDetail({ order }: { order: OwnerOrderRow }) {
                 {payers > 1 && <Text className="text-xs font-bold text-gray-400">{"  "}pembayar {i.customer_num}</Text>}
               </Text>
               {i.notes ? <Text className="text-xs font-bold text-gray-400">{i.notes}</Text> : null}
+              {i.discount_kind ? (
+                <Text className="text-xs font-bold text-violet-600">
+                  {BENEFIT_LABEL[i.discount_kind]} −{rupiah(i.discount_amount)}
+                </Text>
+              ) : null}
             </View>
             <Text className="text-sm font-bold text-gray-700">{rupiah(i.price * i.quantity)}</Text>
           </View>
@@ -120,6 +131,8 @@ function OrderDetail({ order }: { order: OwnerOrderRow }) {
 
       <View className="min-w-[260px]" style={{ flexBasis: 300 }}>
         <Text className="text-xs font-extrabold text-gray-400 mb-2">RINCIAN</Text>
+        {lineDiscount > 0 && line("Harga menu", rupiah(subtotal + lineDiscount))}
+        {lineDiscount > 0 && line("Diskon member", rupiah(-lineDiscount))}
         {line("Subtotal", rupiah(subtotal))}
         {order.discount > 0 && line(`Diskon ${order.discount}%`, rupiah(afterDiscount - subtotal))}
         {line(`Pajak ${order.tax}%`, rupiah(total - afterDiscount))}

@@ -10,7 +10,8 @@
 import type { Order, OrderItem, OrderPayment } from '../types/order';
 import { ALIGN, type ReceiptPrinter } from './escpos';
 import { RECEIPT_LOGO_BASE64, RECEIPT_LOGO_WIDTH_DOTS } from './printerLogo';
-import { clampPercent, orderTotal } from './constants';
+import { clampPercent, itemsSubtotal, orderTotal } from './constants';
+import { benefitLabel } from './memberBenefits';
 import { groupItems, itemSection, sortByCategory, type ItemSection } from './orderItems';
 import { isSplit } from './splitBill';
 
@@ -80,8 +81,10 @@ export async function renderCustomerReceipt(
   // printed for the table has no payment row and prints no payment block.
   const settled = payment !== undefined;
 
-  // 1. Synchronized calculation logic
-  const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  // 1. Synchronized calculation logic. The subtotal is net of member line
+  // discounts, which are printed under their items, so the discount % and the
+  // tax below apply to it exactly as orderTotal() does.
+  const subtotal = itemsSubtotal(items);
 
   const safeDiscountPct = clampPercent(order.discount);
   const safeTaxPct = clampPercent(order.tax);
@@ -166,6 +169,12 @@ export async function renderCustomerReceipt(
       `${item.quantity}x ${item.name}`,
       formatRupiah(item.price * item.quantity),
     ]);
+    if ((item.discountAmount ?? 0) > 0) {
+      await p.column(MONEY_COLS, MONEY_ALIGNS, [
+        `  ${benefitLabel(item.discountKinds)}`,
+        `-${formatRupiah(item.discountAmount ?? 0)}`,
+      ]);
+    }
   }
 
   await p.text(DIVIDER);
