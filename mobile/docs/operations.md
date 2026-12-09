@@ -190,6 +190,58 @@ re-pairing.
 Android needs `BLUETOOTH_CONNECT` and `BLUETOOTH_SCAN`, declared in `app.json`
 and requested at runtime.
 
+## Table QR ordering
+
+### Going live (once)
+
+Order matters: the new app build reads `kitchen_batches` with every order, and
+that select fails against a database without it.
+
+1. Apply `20261209160000_table_qr_ordering.sql` and
+   `20261209160100_kitchen_batches.sql`.
+2. **Vercel:** set the build command to `npm run build:web` (it runs the usual
+   `expo export -p web` and then writes `dist/pesan/config.js`), and make sure
+   `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` are set there.
+   Open `https://<domain>/pesan/` — "QR tidak lengkap" means the page is up.
+3. **EAS:** add `EXPO_PUBLIC_QR_BASE_URL=https://<domain>` to the `preview`
+   environment, then build a new APK. `expo-audio` and `expo-keep-awake` are
+   native, so an update of the JS alone is not enough.
+4. **Tablet:** media volume up (the alarms play on the media stream), and
+   battery optimisation off for Papper.
+5. As superadmin: Profil → **Meja & QR pesanan** → add the tables, check the
+   hours, print the stickers.
+
+### Day to day
+
+- **Pause** ordering from the cashier's queue (Pesanan Meja → switch) when the
+  kitchen is overwhelmed. The customer page then says to order at the till.
+- **A sticker has been copied or photographed by someone outside:** Meja & QR
+  → **Ganti QR** on that table, then print and stick the new one. The old one
+  stops working at once and its pending requests are rejected.
+- **Retire a table:** switch it to Nonaktif. Its QR stops working; history
+  keeps its label.
+
+### Looking at the queue
+
+```sql
+-- Today's requests, newest first, with who handled them.
+select r.id, t.label, r.status, r.customer_name, r.created_at, r.handled_at,
+       p.name as handled_by, r.order_id, r.reject_reason
+from public.table_requests r
+join public.tables t on t.id = r.table_id
+left join public.profiles p on p.id = r.handled_by
+where r.created_at >= date_trunc('day', now() at time zone 'Asia/Jakarta') at time zone 'Asia/Jakarta'
+order by r.created_at desc;
+
+-- How long food took today, per batch.
+select o.daily_number, o.seat, b.print_batch, b.sent_at, b.served_at,
+       round(extract(epoch from (b.served_at - b.sent_at)) / 60) as minutes
+from public.kitchen_batches b
+join public.orders o on o.id = b.order_id
+where b.sent_at >= now() - interval '1 day'
+order by b.sent_at;
+```
+
 ## Recovering the database
 
 The schema is in [`../supabase/migrations/`](../supabase/migrations). To rebuild

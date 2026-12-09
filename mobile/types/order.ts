@@ -1,3 +1,5 @@
+import type { KitchenBatch } from "./tables";
+
 export type OrderStatus = "unpaid" | "paid" | "cancelled";
 
 export type OrderItem = {
@@ -142,6 +144,16 @@ export type Order = {
    * screens apart a fresh order from one being corrected.
    */
   reopenSeq: number;
+  /**
+   * The table this order belongs to, when it came from or was joined by a QR
+   * table request. Null for an order the cashier took by hand.
+   */
+  tableId?: number | null;
+  /**
+   * When each kitchen batch was printed and served. Empty for an order whose
+   * tickets were all printed before batch timing existed.
+   */
+  batches?: KitchenBatch[];
 };
 
 export type MenuCategory = "Ayam" | "Nasi" | "Sapi" | "Udang"|

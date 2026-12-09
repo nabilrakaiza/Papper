@@ -85,6 +85,7 @@ ON DELETE CASCADE. `quantity` is stock units consumed per one menu item.
 | `created_at` | timestamptz | when the order was taken |
 | `paid_at` | timestamptz | when the order first became `'paid'`; NULL until then. Set by the `orders_stamp_paid_at` trigger with the server's clock, never by the client, and kept through a correction. See [Which day an order counts under](#which-day-an-order-counts-under) |
 | `reopen_seq` | integer | NOT NULL, default 0 — how many times this order has been reopened to correct it. See [Corrections](#corrections) |
+| `table_id` | bigint | → `tables(id)`, nullable. Set when the order was opened or joined by an accepted [QR table request](#table-qr-ordering); null for an order taken at the till. The free-text `seat` is still what is printed |
 
 `status` has no CHECK constraint — the allowed values are enforced by
 convention and by the `OrderStatus` type in `types/order.ts`.
@@ -363,6 +364,80 @@ as everywhere else in this table. The payment screen says so out loud, because
 "we never ordered this" is the one case where a cashier might reasonably expect
 otherwise.
 
+### `kitchen_batches`
+When each kitchen ticket of an order went out, and when its food reached the
+table. One row per `(order_id, print_batch)`.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `order_id` | bigint | → `orders(id)` ON DELETE CASCADE |
+| `print_batch` | integer | matches `order_items.print_batch` |
+| `sent_at` | timestamptz | the first time a line of the batch flipped `is_sent` false → true, server clock. A reprint leaves it alone |
+| `served_at`, `served_by` | timestamptz, uuid | stamped by `mark_batch_served` ("Sudah diantar"); null again after an undo |
+
+Written by the `record_kitchen_batch_sent` trigger, which fires on an
+`UPDATE OF is_sent` — what `markItemsSent` does after a ticket prints — so no
+client code changed to start the clock. Rows *inserted* with `is_sent = true`
+(carving a printed line on a split bill) do not count: that is not a print,
+and for a batch printed before this table existed it would start a 20-minute
+alarm on food served hours ago.
+
+A table of its own rather than columns on `order_items` because the batch is
+the unit that goes to the kitchen and comes back, and because line rows are
+split and merged by `save_order_items`, which knows nothing of timing. No
+backfill: a batch printed before `20261209160100` has no row, shows no kitchen
+timer and never rings.
+
+### Table QR ordering
+
+A customer's order from the table QR is a **request** until a cashier accepts
+it; it never writes `orders` itself. Security model:
+[security.md](security.md#table-qr-ordering).
+
+```
+ customer page ── submit_table_order ──▶ table_requests (pending)
+                                              │
+               ┌──────────── cashier ─────────┼──────────────┐
+               ▼                              ▼              ▼ 10 min, untouched
+      accept_table_request           reject_table_request    expired
+               │                              │
+   lines into the table's open order    rejected (+ reason)
+   (or a new one), stock deducted,
+   status accepted, order_id set
+```
+
+**`tables`** — `id`, `label` (unique, case- and space-insensitively), `token`
+(22-character URL-safe random, unique), `is_active`, `created_at`. Tables are
+never deleted; retire one with `is_active = false`.
+
+**`qr_settings`** — a single row (`id = true`): `enabled`, `opens_at`,
+`closes_at` (Asia/Jakarta wall clock; `closes_at` earlier than `opens_at` runs
+past midnight, equal means always open), `updated_at`, `updated_by`.
+
+**`table_requests`** — `id`; `public_id` uuid, what the customer page polls
+with; `table_id`; `customer_name` (≤ 40, optional); `status` (`pending`,
+`accepted`, `rejected`, `expired`, CHECKed); `created_at`; `handled_at`,
+`handled_by`; `order_id`, the order an accepted request went into;
+`reject_reason` (≤ 120).
+
+**`table_request_items`** — `request_id` (ON DELETE CASCADE), `menu_id`,
+`name`, `price`, `quantity` (1–20), `note` (≤ 120). Name and price are copied
+from `menus` when the request is made, like `order_items`.
+
+**Expiry is lazy.** There is no pg_cron here, so every queue function first
+flips pendings older than 10 minutes to `expired`, and the cashier app hides
+them too.
+
+**Accepting** (`accept_table_request(request, order, force)`) puts the lines on
+payer 1 of the chosen unpaid order, or opens a new dine-in order whose `seat`
+is the table's label and whose `customer_name` is the customer's name (or the
+label). The lines join the order's newest batch if nothing in it has been
+printed yet, otherwise open the next batch — so the kitchen ticket printed right
+after carries exactly the request. It refuses an order mid-correction and an
+order whose payer 1 has already paid, with a reason rather than an error.
+Without `force` a shortage returns `{ ok: false, reason: 'shortage', shortages }`
+and writes nothing, the same choice `addOrder` offers.
+
 ### `expenses`
 Written by the `log_stock_expense` trigger; deleted only by `delete_expense_entry`
 (superadmin-only, for removing an entry a mistaken restock created).
@@ -479,6 +554,19 @@ Failed attempts are recorded deliberately — the lockout counts them.
 | `daily_sales_report(date)` | jsonb | `owner_sales_report` for one Jakarta day without `costing`, `cogs`, `daily` or `weekday`; any staff account. Feeds the cashier's Penjualan Harian screen |
 | `sales_report_data(date, date)` | jsonb | the body both sales reports share. No role check, so execute is revoked from every API role; only the two wrappers call it |
 | `reject_owner_writes()` | trigger | refuses any write by an `owner` account; see [security.md](security.md#role-model) |
+| `qr_menu(text)` | jsonb | **anon.** The table's label, open/paused state and hours, and the active, available menu |
+| `submit_table_order(text, jsonb, text)` | jsonb | **anon.** Queues a request; prices from `menus`; enforces the limits in [security.md](security.md#table-qr-ordering). `{ ok, request_id }` or `{ ok: false, reason }` |
+| `table_request_status(text, uuid)` | jsonb | **anon.** One request's status, items and rejection reason; needs token and `public_id` |
+| `accept_table_request(bigint, bigint, boolean)` | jsonb | staff. Merges a request into an order (or a new one) and deducts stock in one transaction; `{ ok, order_id, print_batch, created }` |
+| `reject_table_request(bigint, text)` | jsonb | staff |
+| `set_qr_ordering_enabled(boolean)` | void | staff — the cashier's pause switch |
+| `list_tables_with_tokens()` | jsonb | superadmin. The only way to read a token |
+| `create_table(text)`, `update_table(bigint, text, boolean)` | jsonb, void | superadmin. A duplicate label raises `23505` |
+| `regenerate_table_token(bigint)` | text | superadmin. New token; that table's pending requests are rejected |
+| `update_qr_settings(boolean, time, time)` | void | superadmin. Null leaves a field as it is |
+| `mark_batch_served(bigint, integer, boolean)` | jsonb | staff. "Sudah diantar", or its undo with `false` |
+| `record_kitchen_batch_sent()` | trigger | starts a batch's clock when its lines are first marked sent |
+| `caller_role()`, `expire_stale_table_requests()`, `qr_is_open()`, `clean_customer_text(text, int)`, `new_table_token()` | | internal helpers; no API role may execute them |
 
 All are `SECURITY DEFINER` with a pinned `search_path`. Any function calling
 pgcrypto uses `extensions.crypt(...)` explicitly — a bare `crypt()` fails, see
@@ -573,7 +661,8 @@ owner's for the same day. The cashier's version drops every cost figure.
 | `derive_stock_deducted_flag` | `order_items` | `derive_stock_deducted_flag` |
 | `stamp_correction_approver` | `order_payments` | `stamp_correction_approver` |
 | `orders_assign_daily_number` | `orders` | `assign_order_daily_number` |
-| `reject_owner_writes` | `orders`, `order_items`, `order_payments`, `menus`, `menu_ingredients`, `stock`, `expenses`, `order_override_log`, `admin_correction_log` | `reject_owner_writes` (statement-level) |
+| `record_kitchen_batch_sent` | `order_items` (after update of `is_sent`) | `record_kitchen_batch_sent` |
+| `reject_owner_writes` | `orders`, `order_items`, `order_payments`, `menus`, `menu_ingredients`, `stock`, `expenses`, `order_override_log`, `admin_correction_log`, `tables`, `qr_settings`, `table_requests`, `table_request_items`, `kitchen_batches` | `reject_owner_writes` (statement-level) |
 
 ## Migrations
 

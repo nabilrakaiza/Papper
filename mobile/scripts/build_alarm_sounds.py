@@ -1,0 +1,43 @@
+"""Synthesise the cashier alarm sounds into assets/sounds/.
+
+Generated rather than downloaded so there is no licence to track. Run with
+`python3 scripts/build_alarm_sounds.py`; the WAVs are committed.
+
+- table_request.wav: a two-note chime, for a new QR table order.
+- slow_order.wav:    three short, higher beeps, for a batch waiting 20+ minutes.
+"""
+import math
+import struct
+import wave
+from pathlib import Path
+
+RATE = 22050
+OUT = Path(__file__).resolve().parent.parent / "assets" / "sounds"
+
+
+def tone(freq, dur, vol=0.6, decay=4.0):
+    n = int(RATE * dur)
+    out = []
+    for i in range(n):
+        t = i / RATE
+        env = math.exp(-decay * t) * min(1.0, i / (RATE * 0.005))
+        s = math.sin(2 * math.pi * freq * t) + 0.3 * math.sin(2 * math.pi * 2 * freq * t)
+        out.append(vol * env * s / 1.3)
+    return out
+
+
+def silence(dur):
+    return [0.0] * int(RATE * dur)
+
+
+def write(name, samples):
+    OUT.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(OUT / name), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(b"".join(struct.pack("<h", int(max(-1, min(1, s)) * 32767)) for s in samples))
+
+
+write("table_request.wav", tone(880, 0.45, decay=3) + tone(659, 0.7, decay=2.5))
+write("slow_order.wav", sum([tone(1320, 0.18, vol=0.7, decay=6) + silence(0.08) for _ in range(3)], []))

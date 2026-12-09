@@ -21,7 +21,12 @@ Create `mobile/.env` — it is gitignored and must stay that way:
 ```sh
 EXPO_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
 EXPO_PUBLIC_SUPABASE_ANON_KEY=<publishable key>
+EXPO_PUBLIC_QR_BASE_URL=https://<web deployment domain>   # where /pesan/ is served
 ```
+
+`EXPO_PUBLIC_QR_BASE_URL` is what the table QR codes point at. The tablet build
+needs it to show and print QR codes; the web build falls back to its own
+origin. See [operations.md](operations.md#table-qr-ordering).
 
 `EXPO_PUBLIC_*` variables are inlined into the JS bundle at build time. They end
 up inside the shipped app and are not secret — that is by design, and why the
@@ -95,6 +100,8 @@ secret to plaintext. Secrets still work at build time; either leave them, or
 | `npm run web` | web target |
 | `npm run lint` | `expo lint` |
 | `npx tsc --noEmit` | typecheck |
+| `npm run build:web` | `expo export -p web`, then writes `dist/pesan/config.js` for the QR ordering page |
+| `npm run build:sounds` | regenerates the alarm WAVs in `assets/sounds/` |
 
 There is no test suite.
 

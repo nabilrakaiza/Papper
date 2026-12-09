@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Pesan dari Meja</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- The customer's QR ordering page. Plain HTML and JS on purpose: it loads
+       in a few kilobytes on a phone, with none of the Expo bundle. It talks to
+       Supabase only through three RPCs, as `anon`; see docs/security.md. -->
+  <header class="top">
+    <div class="brand">Papper</div>
+    <div id="table-label" class="table-label"></div>
+  </header>
+
+  <main id="app">
+    <section id="view-loading" class="view center"><div class="spinner"></div></section>
+
+    <section id="view-message" class="view center" hidden>
+      <div class="message">
+        <h1 id="message-title"></h1>
+        <p id="message-body"></p>
+      </div>
+    </section>
+
+    <section id="view-menu" class="view" hidden>
+      <div id="notice" class="notice" hidden></div>
+      <nav id="categories" class="categories"></nav>
+      <div id="menu-list"></div>
+      <p class="fineprint">Harga belum termasuk pajak. Pembayaran di kasir setelah selesai makan.</p>
+    </section>
+
+    <section id="view-cart" class="view" hidden>
+      <button id="cart-back" class="link">&larr; Kembali ke menu</button>
+      <h2>Pesanan Anda</h2>
+      <div id="cart-lines"></div>
+      <label class="field">
+        <span>Nama (opsional)</span>
+        <input id="customer-name" maxlength="40" autocomplete="given-name" placeholder="Supaya kasir mudah memanggil">
+      </label>
+      <div class="total-row"><span>Total (sebelum pajak)</span><strong id="cart-total"></strong></div>
+      <div id="submit-error" class="error" hidden></div>
+      <button id="submit" class="primary">Kirim ke kasir</button>
+      <p class="fineprint">Pesanan baru diproses setelah diterima kasir.</p>
+    </section>
+
+    <section id="view-status" class="view" hidden>
+      <div id="status-card" class="status-card">
+        <div id="status-icon" class="status-icon"></div>
+        <h1 id="status-title"></h1>
+        <p id="status-body"></p>
+      </div>
+      <div id="status-lines"></div>
+      <button id="order-again" class="primary" hidden>Pesan lagi</button>
+    </section>
+  </main>
+
+  <footer id="cart-bar" class="cart-bar" hidden>
+    <button id="open-cart" class="primary wide">
+      <span id="cart-count"></span>
+      <span>Lihat pesanan</span>
+      <strong id="cart-bar-total"></strong>
+    </button>
+  </footer>
+
+  <!-- Written at build time by scripts/writePesanConfig.js: the Supabase URL and
+       publishable key, the same public values the app ships with. -->
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

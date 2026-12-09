@@ -5,6 +5,7 @@
 // produce the same `Order`, because the split-bill helpers, the receipt and the
 // editor all work from it.
 import { Order, OrderPayment } from "../types/order";
+import { KitchenBatch } from "../types/tables";
 import { DEFAULT_TAX_PCT } from "./constants";
 
 /**
@@ -14,7 +15,8 @@ import { DEFAULT_TAX_PCT } from "./constants";
  * it: tickets and receipts sort by it, and the in-memory menu only holds active
  * dishes, so a dish retired mid-shift would lose its place.
  */
-export const ORDER_SELECT = "*, order_items(*, menus(category)), order_payments(*)";
+export const ORDER_SELECT =
+  "*, order_items(*, menus(category)), order_payments(*), kitchen_batches(print_batch, sent_at, served_at)";
 
 export function toOrder(o: any): Order {
   return {
@@ -34,6 +36,17 @@ export function toOrder(o: any): Order {
     // column's default — so a row written before the column existed, or
     // by anything that does not know about it, reads as "never".
     reopenSeq: o.reopen_seq ?? 0,
+    tableId: o.table_id ?? null,
+    // When each kitchen ticket went out and came back. Embedding a table the
+    // database does not have fails the whole select, so 20261209160100 has to
+    // be applied before a build carrying this reaches a tablet.
+    batches: (o.kitchen_batches ?? [])
+      .map((b: any) => ({
+        printBatch: b.print_batch,
+        sentAt: new Date(b.sent_at),
+        servedAt: b.served_at ? new Date(b.served_at) : null,
+      }))
+      .sort((a: KitchenBatch, b: KitchenBatch) => a.printBatch - b.printBatch),
     // The whole payment record: one row for an ordinary order, one per
     // payer for a split bill, one more per payer for each correction, and
     // none at all while it is still open. Sorted so the payer cards on the

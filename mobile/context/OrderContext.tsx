@@ -16,6 +16,7 @@ type OrderContextType = {
   cancelOrderWithPin: (orderId: number, pin: string) => Promise<{ success: boolean; error: string | null }>;
   reopenOrderWithPin: (orderId: number, pin: string) => Promise<{ success: boolean; error: string | null }>;
   markItemsSent: (orderId: number, printBatch: number) => Promise<{ error: string | null }>;
+  markBatchServed: (orderId: number, printBatch: number, served: boolean) => Promise<{ error: string | null }>;
   markPaid: (id: number, discount: number, tax: number, methodOfPayment: string, paymentAmount: number) => Promise<{ error: string | null }>;
   splitBill: (orderId: number, items: OrderItem[]) => Promise<{ error: string | null }>;
   recordPayment: (
@@ -147,6 +148,11 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       // device would go on offering to take a payment that has already been
       // taken, and only find out from the unique-constraint error.
       .on("postgres_changes", { event: "*", schema: "public", table: "order_payments" }, () => {
+        fetchOrders();
+      })
+      // A batch printed or marked served on another tablet starts or stops the
+      // slow-order alarm here too.
+      .on("postgres_changes", { event: "*", schema: "public", table: "kitchen_batches" }, () => {
         fetchOrders();
       })
       .subscribe();
@@ -598,6 +604,58 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   };
 
   /**
+   * "Sudah diantar" for one kitchen batch, or its undo after a mis-tap.
+   *
+   * Through mark_batch_served rather than a write to kitchen_batches, which no
+   * client holds. Applied locally straight away, because this is what silences
+   * the slow-order alarm and the cashier should not hear it once more while the
+   * realtime refetch is on its way.
+   */
+  const markBatchServed = async (
+    orderId: number,
+    printBatch: number,
+    served: boolean
+  ): Promise<{ error: string | null }> => {
+    try {
+      const { data, error } = await supabase.rpc("mark_batch_served", {
+        p_order_id: orderId,
+        p_print_batch: printBatch,
+        p_served: served,
+      });
+
+      if (error) {
+        if (isConnectionError(error)) {
+          return { error: `${NO_CONNECTION} Status diantar belum tersimpan.` };
+        }
+        return { error: "Gagal menyimpan status diantar." };
+      }
+
+      if (!data?.ok) {
+        return { error: "Tiket dapur ini tidak ditemukan. Muat ulang daftar pesanan." };
+      }
+
+      const servedAt = served ? new Date() : null;
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === orderId
+            ? {
+                ...o,
+                batches: (o.batches ?? []).map((b) =>
+                  b.printBatch === printBatch ? { ...b, servedAt: b.servedAt && served ? b.servedAt : servedAt } : b
+                ),
+              }
+            : o
+        )
+      );
+
+      return { error: null };
+    } catch (e) {
+      console.error("Failed to mark batch served:", e);
+      return { error: "Terjadi kesalahan. Periksa koneksi Anda." };
+    }
+  };
+
+  /**
    * Settle an order paid by one person.
    *
    * Two writes, in this order: the payment row first, then the order closes.
@@ -957,6 +1015,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
         cancelOrderWithPin,
         reopenOrderWithPin,
         markItemsSent,
+        markBatchServed,
         markPaid,
         splitBill,
         recordPayment,
