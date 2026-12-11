@@ -65,8 +65,9 @@ export type OrderItem = {
  * - `reward` — a full stamp card, one drink or dessert free up to the cap
  * - `birthday` — the yearly birthday treat, up to the same cap
  * - `welcome` — the drink included in the membership package
+ * - `promo` — a member promo planned by the superadmin (member_promos)
  */
-export type MemberBenefitKind = "tumbler" | "reward" | "birthday" | "welcome";
+export type MemberBenefitKind = "tumbler" | "reward" | "birthday" | "welcome" | "promo";
 
 /**
  * What one person handed over towards a split bill. One row per payer per

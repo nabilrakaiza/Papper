@@ -1,6 +1,7 @@
 // Shapes returned by the owner_* report functions
 // (supabase/migrations/20260926100100_owner_reports.sql). Money is integer
 // Rupiah except where noted; dates are Asia/Jakarta "YYYY-MM-DD".
+import type { PromoDiscountType } from "./member";
 
 export type SalesSummary = {
   transactions: number;
@@ -156,7 +157,20 @@ export type MemberReport = {
   sales: { joins: number; renewals: number };
   stamps_earned: number;
   /** Per benefit kind, on orders paid in the range. */
-  benefits: Partial<Record<"tumbler" | "reward" | "birthday" | "welcome", { count: number; amount: number }>>;
+  benefits: Partial<Record<"tumbler" | "reward" | "birthday" | "welcome" | "promo", { count: number; amount: number }>>;
+  /** Per member promo, on orders paid in the range. Adds up to benefits.promo. */
+  promos: {
+    id: number;
+    title: string;
+    /** "YYYY-MM-01". */
+    month: string;
+    discount_type: PromoDiscountType;
+    discount_value: number;
+    /** Discounted units (pairs for buy 1 get 1). */
+    uses: number;
+    lines: number;
+    amount: number;
+  }[];
   /** Paid orders linked to a member in the range, and what they came to. */
   member_orders: { orders: number; members: number; collected: number };
 };

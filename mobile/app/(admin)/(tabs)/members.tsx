@@ -17,23 +17,20 @@ import { supabase } from "../../../lib/supabase";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { parseBirthday } from "@/components/member/RegisterMemberSheet";
 import { BENEFIT_LABEL } from "../../../lib/memberBenefits";
+import { PromoPlanner } from "@/components/member/PromoPlanner";
 import {
-  deletePromo,
   eraseMember,
   fetchMemberDirectory,
   fetchMemberHistory,
   fetchPromoExport,
-  fetchPromos,
   formatPhone,
   promoCsv,
   saveMemberSettings,
-  savePromo,
   updateMember,
   useMemberSettings,
   waLink,
 } from "../../../lib/members";
-import { todayJakarta } from "../../../lib/jakartaDate";
-import type { MemberHistory, MemberListRow, MemberPromo, MemberSettings } from "../../../types/member";
+import type { MemberHistory, MemberListRow, MemberSettings } from "../../../types/member";
 
 type Filter = "active" | "expiring" | "expired" | "pending" | "consent" | null;
 
@@ -193,7 +190,7 @@ function MemberDetail({
           </Text>
           {history.redemptions.map((r, idx) => (
             <Text key={idx} className="text-xs font-bold text-gray-600 mb-0.5">
-              {dateLabel(r.created_at)} · {BENEFIT_LABEL[r.kind]} · {r.item_name} −{rupiah(r.amount)}
+              {dateLabel(r.created_at)} · {r.promo_title ? `Promo: ${r.promo_title}` : BENEFIT_LABEL[r.kind]} · {r.item_name} −{rupiah(r.amount)}
               {r.order_status === "unpaid" ? " (pesanan belum lunas)" : ""}
             </Text>
           ))}
@@ -221,96 +218,6 @@ function MemberDetail({
         onCancel={() => setConfirmErase(false)}
       />
     </View>
-  );
-}
-
-// ─── Promo of the month ──────────────────────────────────────────────────────
-
-function PromoEditor() {
-  const thisMonth = todayJakarta().slice(0, 7) + "-01";
-  const [promos, setPromos] = useState<MemberPromo[]>([]);
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [message, setMessage] = useState("");
-
-  const load = useCallback(async () => {
-    const { data, error } = await fetchPromos();
-    if (error || !data) return setMessage(error ?? "Gagal memuat promo.");
-    setPromos(data);
-    const current = data.find((p) => p.month === thisMonth);
-    setTitle(current?.title ?? "");
-    setDescription(current?.description ?? "");
-  }, [thisMonth]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const save = async () => {
-    if (!title.trim()) return setMessage("Judul promo wajib diisi");
-    const e = await savePromo(thisMonth, title, description);
-    setMessage(e ?? "Tersimpan. Kasir melihatnya di panel member.");
-    if (!e) load();
-  };
-
-  const current = promos.find((p) => p.month === thisMonth);
-  const monthName = new Date(thisMonth + "T00:00:00Z").toLocaleDateString("id-ID", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-
-  return (
-    <Section title={`Promo member — ${monthName}`}>
-      <TextInput
-        className="bg-gray-50 border-2 border-gray-100 rounded-xl px-3 py-2 font-bold text-sm text-gray-900 mb-2"
-        placeholder="Judul, mis. Diskon 20% semua pastry"
-        placeholderTextColor="#bbb"
-        value={title}
-        onChangeText={setTitle}
-      />
-      <TextInput
-        className="bg-gray-50 border-2 border-gray-100 rounded-xl px-3 py-2 font-bold text-sm text-gray-900 mb-2"
-        placeholder="Keterangan dan syarat (opsional)"
-        placeholderTextColor="#bbb"
-        value={description}
-        onChangeText={setDescription}
-        multiline
-      />
-      <View className="flex-row gap-2">
-        <TouchableOpacity onPress={save} className="bg-violet-600 rounded-xl px-4 py-2">
-          <Text className="text-xs font-extrabold text-white">Simpan promo</Text>
-        </TouchableOpacity>
-        {current && (
-          <TouchableOpacity
-            onPress={async () => {
-              const e = await deletePromo(current.id);
-              setMessage(e ?? "Promo bulan ini dihapus.");
-              if (!e) load();
-            }}
-            className="border-2 border-gray-200 rounded-xl px-4 py-2"
-          >
-            <Text className="text-xs font-extrabold text-gray-500">Hapus</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-      {!!message && <Text className="text-xs font-bold text-gray-500 mt-2">{message}</Text>}
-      {promos.filter((p) => p.month !== thisMonth).length > 0 && (
-        <View className="mt-3">
-          <Text className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest mb-1">
-            Sebelumnya
-          </Text>
-          {promos
-            .filter((p) => p.month !== thisMonth)
-            .slice(0, 6)
-            .map((p) => (
-              <Text key={p.id} className="text-xs font-bold text-gray-500 mb-0.5">
-                {p.month.slice(0, 7)} · {p.title}
-              </Text>
-            ))}
-        </View>
-      )}
-    </Section>
   );
 }
 
@@ -574,7 +481,7 @@ export default function MembersScreen() {
           {!!exportMessage && <Text className="text-xs font-bold text-gray-500 mt-2">{exportMessage}</Text>}
         </Section>
 
-        <PromoEditor />
+        <PromoPlanner isSuperadmin={isSuperadmin} />
 
         {isSuperadmin && settings && <SettingsEditor settings={settings} onSaved={reloadSettings} />}
       </ScrollView>

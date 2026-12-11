@@ -330,6 +330,286 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
+-- Promos (20261212110000): planned by a superadmin, priced by the database
+-- ---------------------------------------------------------------------------
+
+reset role;
+
+-- A promo for this month (or p_month), covering the named menus and/or categories.
+create or replace function t_promo(
+  p_title text, p_type text, p_value int, p_menus text[], p_cats text[] default '{}',
+  p_month date default null, p_per_member int default null, p_per_order int default null,
+  p_min int default null, p_days smallint[] default null, p_from time default null, p_to time default null)
+returns bigint language sql as $$
+  insert into member_promos (month, title, discount_type, discount_value, menu_ids, categories,
+                             per_member_limit, per_order_limit, min_spend, days, time_from, time_to)
+  values (coalesce(p_month, jakarta_month()), p_title, p_type, p_value,
+          coalesce((select array_agg(id) from menus where name = any (p_menus)), '{}'), p_cats,
+          p_per_member, p_per_order, p_min, p_days, p_from, p_to)
+  returning id;
+$$;
+
+create or replace function t_pid(p_title text) returns bigint
+language sql as $$ select id from member_promos where title = p_title; $$;
+
+create or replace function t_promo_apply(p_order bigint, p_menu text, p_title text) returns jsonb
+language sql as $$ select apply_member_promo(t_item(p_order, p_menu), t_pid(p_title)); $$;
+
+-- This member's entry for a promo in member_card().promos.
+create or replace function t_card_promo(p_member bigint, p_title text) returns jsonb
+language sql as $$
+  select e from jsonb_array_elements(member_card(p_member)->'promos') e where e->>'title' = p_title;
+$$;
+
+create or replace function t_log(p_title text) returns jsonb
+language sql as $$ select e from jsonb_array_elements(member_promo_log()) e where e->>'title' = p_title; $$;
+
+grant execute on function t_promo(text, text, int, text[], text[], date, int, int, int, smallint[], time, time),
+  t_pid(text), t_promo_apply(bigint, text, text), t_card_promo(bigint, text), t_log(text) to authenticated;
+
+-- History that predates this migration: a free-text note for this month and a
+-- structured promo from last month, written the way only a migration could.
+set session_replication_role = replica;
+insert into member_promos (month, title, description, legacy)
+values (jakarta_month(), 'Catatan lama', 'Diskon 10% pastry, manual', true);
+insert into member_promos (month, title, discount_type, discount_value, categories)
+values ((jakarta_month() - interval '1 month')::date, 'P bulan lalu', 'percent', 10, array['Dessert']);
+set session_replication_role = origin;
+
+-- Only a superadmin plans promos.
+select set_config('request.jwt.claim.sub', (select id::text from profiles where role = 'cashier' limit 1), false);
+set role authenticated;
+select t_raises($$select t_promo('X', 'percent', 10, array['T Kopi'])$$, 'cashier cannot create a promo');
+reset role;
+select set_config('request.jwt.claim.sub', (select id::text from profiles where role = 'admin' limit 1), false);
+set role authenticated;
+select t_raises($$select t_promo('X', 'percent', 10, array['T Kopi'])$$, 'admin cannot create a promo');
+select t_ok((select count(*) from member_promos) >= 2, 'admin can read promos');
+reset role;
+select set_config('request.jwt.claim.sub', (select id::text from profiles where role = 'superadmin' limit 1), false);
+set role authenticated;
+
+do $$
+declare
+  next_month date := (jakarta_month() + interval '1 month')::date;
+  not_today smallint[] := (select array_agg(d)::smallint[] from generate_series(1, 7) d
+                           where d <> extract(isodow from now() at time zone 'Asia/Jakarta'));
+  p bigint; r jsonb;
+begin
+  -- The four discount types and the limits.
+  perform t_promo('P persen', 'percent', 20, '{}', array['Dessert'], p_per_member => 3);
+  perform t_promo('P rupiah', 'amount', 5000, array['T Teh'], p_per_order => 1);
+  perform t_promo('P harga',  'price', 20000, array['T Kopi']);
+  perform t_promo('P b1g1',   'bogo', 100, array['T Nasi']);
+  perform t_promo('P minimal', 'percent', 10, '{}', array['Steak'], p_min => 150000);
+  perform t_promo('P bukan hari ini', 'percent', 50, array['T Teh'], p_days => not_today);
+  perform t_promo('P jam', 'percent', 50, array['T Teh'], p_days => array[1, 2, 3, 4, 5]::smallint[],
+                  p_from => time '14:00', p_to => time '17:00');
+  perform t_promo('P akhiri', 'percent', 15, array['T Kopi']);
+  perform t_ok(t_pid('P persen') is not null, 'superadmin creates promos for this month, several at once');
+
+  perform t_raises($q$select t_promo('X', 'percent', 0, array['T Kopi'])$q$, 'percent must be 1-100');
+  perform t_raises($q$select t_promo('X', 'percent', 101, array['T Kopi'])$q$, 'percent over 100 refused');
+  perform t_raises($q$select t_promo('X', 'amount', 1000, '{}')$q$, 'a promo has to cover something');
+  perform t_raises($q$select t_promo('X', 'percent', 10, array['T Kopi'], p_from => time '17:00', p_to => time '14:00')$q$,
+                   'time window must run forward');
+  perform t_raises(format($q$select t_promo('X', 'percent', 10, array['T Kopi'], p_month => %L)$q$,
+                          (jakarta_month() - interval '1 month')::date), 'no promo for a month that is over');
+  perform t_raises(format($q$insert into member_promos (month, title, discount_type, discount_value, menu_ids)
+                             values (%L, 'X', 'percent', 10, array[999999])$q$, next_month),
+                   'unknown menu id refused');
+
+  -- Future month: free to edit and delete, nothing to end.
+  p := t_promo('P depan', 'percent', 10, array['T Kopi'], p_month => next_month);
+  update member_promos set discount_value = 25, per_order_limit = 2, categories = array['Dessert'] where id = p;
+  perform t_ok((select discount_value from member_promos where id = p) = 25, 'planned promo can be edited');
+  perform t_ok((select updated_by from member_promos where id = p) = auth.uid(), 'edit stamped with who');
+  perform t_raises(format('update member_promos set end_reason = %L where id = %s', 'tidak jadi', p),
+                   'a planned promo is deleted, not ended');
+  perform t_raises(format('update member_promos set month = %L where id = %s',
+                          (jakarta_month() - interval '1 month')::date, p), 'cannot move a promo into the past');
+  delete from member_promos where id = p;
+  perform t_ok(not exists (select 1 from member_promos where id = p), 'planned promo can be deleted');
+
+  -- Started: locked.
+  p := t_pid('P akhiri');
+  perform t_raises(format('update member_promos set discount_value = 90 where id = %s', p), 'running promo discount locked');
+  perform t_raises(format('update member_promos set title = %L where id = %s', 'Baru', p), 'running promo title locked');
+  perform t_raises(format('update member_promos set per_member_limit = 9 where id = %s', p), 'running promo limits locked');
+  perform t_raises(format('update member_promos set menu_ids = %L where id = %s', '{}', p), 'running promo items locked');
+  perform t_raises(format('update member_promos set month = %L where id = %s', next_month, p), 'running promo month locked');
+  perform t_raises(format('delete from member_promos where id = %s', p), 'running promo cannot be deleted');
+  perform t_raises(format('update member_promos set end_reason = %L, discount_value = 90 where id = %s', 'stok habis', p),
+                   'ending cannot sneak in another change');
+  perform t_raises(format('select end_member_promo(%s, %L)', p, ' '), 'ending needs a reason');
+
+  -- Past and legacy: read-only.
+  perform t_raises(format('update member_promos set end_reason = %L where id = %s', 'x', t_pid('P bulan lalu')),
+                   'last month''s promo cannot be ended');
+  perform t_raises(format('update member_promos set discount_value = 50 where id = %s', t_pid('P bulan lalu')),
+                   'last month''s promo cannot be edited');
+  perform t_raises(format('update member_promos set title = %L where id = %s', 'x', t_pid('Catatan lama')),
+                   'legacy note cannot be edited');
+  perform t_raises($q$insert into member_promos (month, title, legacy) values (jakarta_month(), 'x', true)$q$,
+                   'no new legacy notes');
+end $$;
+
+-- The window, at fixed moments (14 Dec 2026 is a Monday, 19 Dec a Saturday).
+do $$
+declare p member_promos := (select x from member_promos x where title = 'P jam');
+begin
+  perform t_ok(extract(isodow from timestamp '2026-12-14') = 1, '14 Dec 2026 is a Monday');
+  perform t_ok(member_promo_in_window(p, timestamptz '2026-12-14 15:00+07'), 'Monday 15:00 is inside 14:00-17:00');
+  perform t_ok(member_promo_in_window(p, timestamptz '2026-12-14 14:00+07'), 'the window starts at 14:00');
+  perform t_ok(not member_promo_in_window(p, timestamptz '2026-12-14 17:00+07'), 'and ends before 17:00');
+  perform t_ok(not member_promo_in_window(p, timestamptz '2026-12-14 13:59+07'), '13:59 is outside');
+  perform t_ok(member_promo_in_window(p, timestamptz '2026-12-14 08:30+00'), 'Jakarta time, not UTC (08:30 UTC = 15:30 WIB)');
+  perform t_ok(not member_promo_in_window(p, timestamptz '2026-12-19 15:00+07'), 'Saturday is outside weekdays');
+end $$;
+
+-- At the till.
+reset role;
+select set_config('request.jwt.claim.sub', (select id::text from profiles where role = 'cashier' limit 1), false);
+set role authenticated;
+
+do $$
+declare
+  m bigint := (select id from members where name = 'Ani');
+  o bigint; o2 bigint; r jsonb; q jsonb;
+begin
+  perform t_ok(t_card(m)->'promo'->>'title' = 'Catatan lama', 'the legacy note still shows on the card this month');
+  perform t_ok(jsonb_array_length(t_card(m)->'promos') = 8, 'card lists the running promos, not last month''s or the note');
+  perform t_ok((t_card_promo(m, 'P persen')->>'left')::int = 3, 'per-member allowance shown');
+
+  -- Percent, per unit, and the per-member limit.
+  o := t_order(m, array['T Kue Mahal', 'T Nasi']);
+  q := member_promo_quote(o);
+  perform t_ok(exists (select 1 from jsonb_array_elements(q->'options') e
+                       where (e->>'item_id')::bigint = t_item(o, 'T Kue Mahal')
+                         and e->>'title' = 'P persen' and (e->>'amount')::int = 11000),
+               'quote offers 20% on the dessert');
+  perform t_ok(t_promo_apply(o, 'T Nasi', 'P persen')->>'reason' = 'not_eligible', 'promo only on what it covers');
+  r := t_promo_apply(o, 'T Kue Mahal', 'P persen');
+  perform t_ok((r->>'ok')::boolean and (r->>'amount')::int = 11000 and (r->>'uses')::int = 1, 'percent: 20% of 55000');
+  perform t_ok(t_promo_apply(o, 'T Kue Mahal', 'P persen')->>'reason' = 'already_applied', 'one benefit per line');
+  perform t_ok(apply_member_benefit(t_item(o, 'T Kue Mahal'), 'birthday')->>'reason' in ('already_applied', 'not_birthday'),
+               'no other benefit on a promo line');
+  perform t_ok((select discount_kind from order_items where id = t_item(o, 'T Kue Mahal')) = 'promo', 'line marked promo');
+  perform t_raises(format('update order_items set quantity = 2 where id = %s', t_item(o, 'T Kue Mahal')),
+                   'promo line quantity frozen');
+  perform t_ok(t_pay(o) = 70400, 'promo comes off before tax: (55000 - 11000 + 20000) * 1.1');
+
+  o2 := t_order(m, array['T Kue Mahal']);
+  update order_items set quantity = 3 where id = t_item(o2, 'T Kue Mahal');
+  r := t_promo_apply(o2, 'T Kue Mahal', 'P persen');
+  perform t_ok((r->>'uses')::int = 2 and (r->>'amount')::int = 22000, 'a line of 3 gets the 2 uses left');
+  perform t_ok((t_card_promo(m, 'P persen')->>'left')::int = 0, 'allowance used up, open orders included');
+  o := t_order(m, array['T Kue Mahal']);
+  perform t_ok(t_promo_apply(o, 'T Kue Mahal', 'P persen')->>'reason' = 'member_limit', 'per-member limit');
+
+  -- Cancelling gives the uses back.
+  r := cancel_order_with_pin_v2(o2, '123456');
+  perform t_ok((r->>'ok')::boolean, 'order with a promo cancelled');
+  perform t_ok((t_card_promo(m, 'P persen')->>'left')::int = 2, 'cancelling gives the uses back');
+  perform t_ok((t_promo_apply(o, 'T Kue Mahal', 'P persen')->>'uses')::int = 1, 'and they can be used again');
+  -- Removing does too.
+  perform t_ok((remove_member_benefit(t_item(o, 'T Kue Mahal'))->>'ok')::boolean, 'promo removed');
+  perform t_ok((select discount_amount from order_items where id = t_item(o, 'T Kue Mahal')) = 0, 'discount cleared');
+  perform t_ok((t_card_promo(m, 'P persen')->>'left')::int = 2, 'removing gives the use back');
+  perform t_ok((t_promo_apply(o, 'T Kue Mahal', 'P persen')->>'ok')::boolean, 're-applied');
+  perform t_pay(o);
+
+  -- Rupiah off, per-order limit.
+  o := t_order(m, array['T Teh', 'T Teh']);
+  update order_items set quantity = 2 where id = t_item(o, 'T Teh');
+  r := t_promo_apply(o, 'T Teh', 'P rupiah');
+  perform t_ok((r->>'uses')::int = 1 and (r->>'amount')::int = 5000, 'rupiah off, one unit under a 1-per-order limit');
+  perform t_ok(apply_member_promo((select max(id) from order_items where order_id = o), t_pid('P rupiah'))->>'reason'
+               = 'order_limit', 'per-order limit across lines');
+  perform t_pay(o);
+
+  -- Special price.
+  o := t_order(m, array['T Kopi']);
+  perform t_ok((t_promo_apply(o, 'T Kopi', 'P harga')->>'amount')::int = 8000, 'special price: 28000 sold at 20000');
+  perform t_pay(o);
+
+  -- Buy one get one.
+  o := t_order(m, array['T Nasi']);
+  perform t_ok(t_promo_apply(o, 'T Nasi', 'P b1g1')->>'reason' = 'needs_two', 'buy 1 get 1 needs two of the item');
+  update order_items set quantity = 3 where id = t_item(o, 'T Nasi');
+  r := t_promo_apply(o, 'T Nasi', 'P b1g1');
+  perform t_ok((r->>'uses')::int = 1 and (r->>'amount')::int = 20000, 'buy 1 get 1: one free out of three');
+  perform t_pay(o);
+
+  -- Minimum spend, checked on apply and held until payment.
+  o := t_order(m, array['T Steak']);
+  perform t_ok(t_promo_apply(o, 'T Steak', 'P minimal')->>'reason' = 'min_spend', 'under the minimum spend refused');
+  perform t_ok(not exists (select 1 from jsonb_array_elements(member_promo_quote(o)->'options') e
+                           where e->>'title' = 'P minimal'), 'quote leaves out a promo whose minimum is not met');
+  insert into order_items (order_id, menu_id, name, price, quantity, print_batch)
+  select o, id, name, price, 1, 1 from menus where name = 'T Pas 100';
+  perform t_ok((t_promo_apply(o, 'T Steak', 'P minimal')->>'amount')::int = 12000, 'minimum met: 10% of the steak');
+  set constraints member_promo_min_spend immediate;
+  perform t_raises(format('delete from order_items where id = %s', t_item(o, 'T Pas 100')),
+                   'removing a line under the minimum refused');
+  set constraints member_promo_min_spend deferred;
+  perform t_pay(o);
+
+  -- Window.
+  o := t_order(m, array['T Teh']);
+  perform t_ok(t_promo_apply(o, 'T Teh', 'P bukan hari ini')->>'reason' = 'outside_window', 'outside its days refused');
+  perform t_ok(not (t_card_promo(m, 'P bukan hari ini')->>'in_window')::boolean, 'card says it is outside its window');
+  perform t_pay(o);
+end $$;
+
+-- Only active members.
+do $$
+declare d bigint; o bigint;
+begin
+  d := (register_member('Dedi', '081200000009', null, false)->>'member_id')::bigint;
+  o := t_order(d, array['T Kopi']);
+  perform t_ok(t_promo_apply(o, 'T Kopi', 'P harga')->>'reason' = 'not_active', 'pending member gets no promo');
+  o := t_order(null, array['T Kopi']);
+  perform t_ok(t_promo_apply(o, 'T Kopi', 'P harga')->>'reason' = 'no_member', 'no member, no promo');
+end $$;
+
+-- Ending early.
+reset role;
+select set_config('request.jwt.claim.sub', (select id::text from profiles where role = 'superadmin' limit 1), false);
+set role authenticated;
+do $$
+declare p bigint := t_pid('P akhiri'); r jsonb;
+begin
+  r := end_member_promo(p, '  Stok kopi habis  ');
+  perform t_ok((r->>'ok')::boolean, 'superadmin ends a running promo early');
+  perform t_ok((select ended_by from member_promos where id = p) = auth.uid()
+               and (select ended_at from member_promos where id = p) > now() - interval '1 minute'
+               and (select end_reason from member_promos where id = p) = 'Stok kopi habis',
+               'who, when and why are logged');
+  perform t_raises(format('select end_member_promo(%s, %L)', p, 'lagi'), 'an ended promo cannot be ended again');
+  perform t_raises(format('update member_promos set end_reason = null where id = %s', p), 'nor reopened');
+  perform t_ok(t_log('P akhiri')->>'state' = 'ended' and t_log('P akhiri')->>'ended_by_name' = 'Super', 'log shows it ended, by whom');
+  perform t_ok(t_log('P bulan lalu')->>'state' = 'finished', 'last month''s promo is in the log');
+  perform t_ok((t_log('Catatan lama')->>'legacy')::boolean, 'legacy note is in the log');
+end $$;
+reset role;
+select set_config('request.jwt.claim.sub', (select id::text from profiles where role = 'cashier' limit 1), false);
+set role authenticated;
+do $$
+declare m bigint := (select id from members where name = 'Ani'); o bigint;
+begin
+  o := t_order(m, array['T Kopi']);
+  perform t_ok(t_promo_apply(o, 'T Kopi', 'P akhiri')->>'reason' = 'promo_inactive', 'an ended promo cannot be applied');
+  perform t_ok(t_card_promo(m, 'P akhiri') is null, 'and is gone from the card');
+  perform t_ok(t_promo_apply(o, 'T Kopi', 'P bulan lalu')->>'reason' = 'promo_inactive', 'nor last month''s');
+  perform t_ok(t_promo_apply(o, 'T Kopi', 'Catatan lama')->>'reason' = 'not_found', 'a legacy note is never priced');
+  perform t_pay(o);
+  -- Log figures: P persen was paid twice (1 use on the first order, 1 on the re-applied one).
+  perform t_ok((t_log('P persen')->>'uses')::int = 2 and (t_log('P persen')->>'amount')::int = 22000,
+               'log: uses and rupiah on paid orders, cancelled ones left out');
+end $$;
+
+-- ---------------------------------------------------------------------------
 -- Owner: reads aggregates, writes nothing, sees no personal data
 -- ---------------------------------------------------------------------------
 
@@ -349,6 +629,15 @@ begin
   perform t_ok((r->'benefits'->'reward'->>'amount')::int = 28000, 'owner report: paid reward rupiah');
   perform t_ok((r->'benefits'->'welcome'->>'count')::int = 1, 'owner report: welcome drinks');
   perform t_raises('update member_settings set reward_cap = 1', 'owner cannot change settings');
+  -- Promos: 11000 + 11000 (percent) + 5000 + 8000 + 20000 + 12000.
+  perform t_ok((r->'benefits'->'promo'->>'amount')::int = 67000, 'owner report: promo rupiah with the other benefits');
+  perform t_ok((select (e->>'amount')::int from jsonb_array_elements(r->'promos') e where e->>'title' = 'P persen') = 22000,
+               'owner report: per promo');
+  perform t_ok((select sum((e->>'amount')::int) from jsonb_array_elements(r->'promos') e) = 67000,
+               'per-promo figures add up to the promo benefit');
+  perform t_ok(jsonb_array_length(member_promo_log()) >= 8, 'owner can read the promo log');
+  perform t_raises(format('update member_promos set end_reason = %L where id = %s', 'owner', t_pid('P harga')),
+                   'owner cannot end a promo');
 end $$;
 
 -- Sales report line discounts add up to the benefit report.

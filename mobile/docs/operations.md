@@ -247,8 +247,41 @@ applies to benefits applied from then on; nothing already granted moves.
   member's tumbler. Bringing the tumbler but taking the drink in our cup gets
   no discount. The till asks the cashier to confirm before applying it. Cancelling an
   order returns any stamps its reward used.
-- **The monthly promo** is text only (Penjualan → Member → Promo member).
-  The panel shows it to the cashier, who applies it by hand.
+- **Promos** show in the member panel under "Promo member bulan ini", and as a
+  **Promo …** button on every line the database would accept right now, with
+  the amount. One tap applies it; **Hapus** takes it off and gives the use
+  back. A promo line's quantity can't be changed until its promo is removed,
+  and an order can't be edited below a promo's minimum spend while the promo
+  is on it.
+
+### Member promos
+
+Penjualan → Member → **Promo member**. Only a superadmin creates, changes and
+ends promos; admins see the same lists read-only. Only active members get them.
+
+- **Plan ahead.** **Promo baru** asks for the month, a name, the discount
+  (diskon %, potongan Rp, harga spesial, or beli 1 gratis 1, where the second
+  unit of the same item is free or discounted), the categories and/or menus it
+  covers, and optional limits: uses per member in the month, uses per order, a
+  minimum spend (line prices before member discounts), days of the week and a
+  time window (WIB). Several promos can run in one month.
+- **Until its month starts** a promo can be changed or deleted freely.
+- **From the 1st of its month it is locked**: nothing about it can change, and
+  it can't be deleted. A promo created for the current month is locked as soon
+  as it is saved; the app asks for confirmation first.
+- **Ending early:** **Akhiri lebih awal** on a running promo, with a reason. It
+  stops at the till at once; discounts already on open orders stay. Who ended
+  it, when and why stay in the log. This can't be undone.
+- **The log** (Riwayat) keeps every past and ended promo with how many times it
+  was used and the rupiah given on paid orders. A use is one discounted item,
+  or one pair for beli 1 gratis 1.
+- **Older free-text promos** (from before promos had rules) are in the log
+  marked "Teks lama". This month's one, if any, still shows to the cashier as
+  text until the month ends; a superadmin can end it early.
+- **Cost:** the owner's Member page shows promo rupiah next to the other
+  benefits, and per promo.
+- These rules are enforced by the database, so an older app version cannot get
+  around them; it can no longer save promos at all.
 
 ### Promotional messages
 
