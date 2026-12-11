@@ -9,7 +9,8 @@ import {
   Platform,
   ScrollView,
 } from "react-native";
-import { Minus, Plus, Trash2 } from "lucide-react-native";
+import { Trash2 } from "lucide-react-native";
+import { QtyStepper } from "./QtyStepper";
 import { CustomItemDraft } from "../types/order";
 
 function formatRupiah(amount: number): string {
@@ -134,22 +135,13 @@ export function CustomItemSheet({ visible, onAdd, onClose }: SheetProps) {
               <Text className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest mb-2">
                 Jumlah
               </Text>
-              <View className="flex-row items-center gap-4 mb-4">
-                <TouchableOpacity
-                  onPress={() => setQuantity((q) => Math.max(1, q - 1))}
-                  className="border-2 border-gray-100 rounded-xl px-3 py-2"
-                >
-                  <Minus size={18} color="#555" />
-                </TouchableOpacity>
-                <Text className="text-base font-extrabold text-gray-900 w-8 text-center">
-                  {quantity}
-                </Text>
-                <TouchableOpacity
-                  onPress={() => setQuantity((q) => q + 1)}
-                  className="border-2 border-gray-100 rounded-xl px-3 py-2"
-                >
-                  <Plus size={18} color="#555" />
-                </TouchableOpacity>
+              <View className="flex-row mb-4">
+                <QtyStepper
+                  value={quantity}
+                  min={1}
+                  onDecrement={() => setQuantity((q) => Math.max(1, q - 1))}
+                  onIncrement={() => setQuantity((q) => q + 1)}
+                />
               </View>
 
               <Text className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest mb-1">
@@ -230,23 +222,20 @@ export function CustomItemList({
             </View>
 
             {!readOnly && (
-              <View className="flex-row items-center gap-3">
-                <TouchableOpacity
-                  onPress={() =>
+              <View className="flex-row items-center gap-2">
+                <QtyStepper
+                  value={item.quantity}
+                  min={1}
+                  onDecrement={() =>
                     onChangeQuantity(item.uid, Math.max(1, item.quantity - 1))
                   }
-                >
-                  <Minus size={18} color="#555" />
-                </TouchableOpacity>
-                <Text className="text-sm font-extrabold text-gray-900 w-5 text-center">
-                  {item.quantity}
-                </Text>
+                  onIncrement={() => onChangeQuantity(item.uid, item.quantity + 1)}
+                />
                 <TouchableOpacity
-                  onPress={() => onChangeQuantity(item.uid, item.quantity + 1)}
+                  onPress={() => onRemove(item.uid)}
+                  accessibilityLabel="Hapus item"
+                  className="w-11 h-11 rounded-xl items-center justify-center"
                 >
-                  <Plus size={18} color="#555" />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => onRemove(item.uid)} className="ml-1">
                   <Trash2 size={18} color="#ef4444" />
                 </TouchableOpacity>
               </View>

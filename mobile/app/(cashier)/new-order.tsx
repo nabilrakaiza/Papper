@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { ChevronLeft, ChevronRight, Plus, Minus } from "lucide-react-native";
+import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useOrders } from "../../context/OrderContext";
 import { useTableRequests } from "../../context/TableRequestContext";
 import { CATEGORIES } from "../../data/menu";
@@ -22,6 +22,7 @@ import { MemberLookup } from "@/components/member/MemberLookup";
 import { RegisterMemberSheet } from "@/components/member/RegisterMemberSheet";
 import { CustomItemDraft, MenuCategory, OrderItem } from "../../types/order";
 import { CustomItemSheet, CustomItemList } from "../../components/CustomItemSheet";
+import { QtyStepper } from "../../components/QtyStepper";
 
 type Place =
   | { kind: "table"; id: number; label: string }
@@ -481,28 +482,19 @@ export default function NewOrderScreen() {
                 className="bg-yellow-100 rounded-2xl px-4 py-4 mb-3 shadow-sm"
               >
                 <View className="flex-row items-center justify-between">
-                  <View className="flex-1">
+                  <View className="flex-1 pr-3">
                     <Text className="text-sm font-bold text-gray-900">{item.name}</Text>
                     <Text className="text-xs font-bold text-gray-400 mt-0.5">
                       {formatRupiah(item.price)}
                     </Text>
                   </View>
 
-                  <View className="flex-row items-center gap-3">
-                    {qty > 0 && (
-                      <>
-                        <TouchableOpacity onPress={() => decrement(item.id)}>
-                          <Minus size={18} color="#555" />
-                        </TouchableOpacity>
-                        <Text className="text-sm font-extrabold text-gray-900 w-5 text-center">
-                          {qty}
-                        </Text>
-                      </>
-                    )}
-                    <TouchableOpacity onPress={() => increment(item.id)}>
-                      <Plus size={18} color="#555" />
-                    </TouchableOpacity>
-                  </View>
+                  <QtyStepper
+                    value={qty}
+                    hideWhenZero
+                    onDecrement={() => decrement(item.id)}
+                    onIncrement={() => increment(item.id)}
+                  />
                 </View>
 
                 {qty > 0 && (
