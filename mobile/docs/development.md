@@ -97,8 +97,22 @@ secret to plaintext. Secrets still work at build time; either leave them, or
 
 For trying changes before they reach the live project, `scripts/test-stack.sh`
 runs Supabase in Docker on the Mac with the sample data in `supabase/seed.sql`
-and one account per role (`up`, `web`, `reset`, `down`). Its URLs and test
-accounts live in `.env.test.local`, which is gitignored.
+and one account per role (`up`, `web`, `reset`, `accounts`, `down`). Its URLs
+and test accounts live in `.env.test.local`, which is gitignored.
+
+- **Start it from a checkout under your home folder.** Docker runs inside
+  Colima, which shares only `~` with its VM. From `/private/tmp` or another
+  disk, the database container's bind-mounted `pgsodium_root.key` arrives as an
+  empty directory and Postgres stops with "invalid secret key". `up` and
+  `reset` refuse to run elsewhere.
+- **`reset`** wipes the test data: `supabase stop --no-backup` (drops the data
+  volumes), `supabase start` (replays every migration and `seed.sql`), then the
+  test accounts. It doesn't use `supabase db reset`, which CLI 2.111 fails with
+  `LegacyDbBootstrapError` ("Could not find the supabase-go binary"). The keys
+  stay the same, because the CLI keeps them in `supabase/.temp`, so Papper Test
+  doesn't need a rebuild.
+- **`accounts`** only (re)creates the test accounts and sets their roles, for
+  when the data is fine but an account is missing.
 
 The cashier and kitchen screens need the Android app, and the normal APK can't
 use the test stack: it is built against the live project, and release builds
