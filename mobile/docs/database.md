@@ -251,7 +251,8 @@ hold no privileges on it. Only the `SECURITY DEFINER` trigger function touches i
 | `is_stock_deducted` | boolean | NOT NULL, default `false`; **derived** from `stock_deducted_qty > 0`, kept for older builds |
 | `customer_num` | integer | NOT NULL, default 1 — which payer settles this line on a split bill |
 | `sent_at` | timestamptz | when this line's kitchen/bar ticket first printed, server clock. **Owned by a trigger** — see [Kitchen status](#kitchen-status) |
-| `served_at`, `served_by` | timestamptz, uuid | when it reached the table, and who tapped it. Set only by `mark_items_served` |
+| `served_at`, `served_by` | timestamptz, uuid | when it reached the table, and who tapped it. Set only by `mark_items_served` and `set_line_served_units` |
+| `served_qty` | integer | units of the row already out, `quantity` once `served_at` is set; for "1 of 2 diantar". Same two functions only (`20261212100400`) |
 | `discount_amount` | integer | NOT NULL, default 0 — rupiah off the **whole row** (not per unit), `0 ≤ discount_amount ≤ price × quantity`. Only the member-benefit RPCs can set it. See [Line discounts](#line-discounts) |
 | `discount_kind` | text | NULL, or `'tumbler'`, `'reward'`, `'birthday'`, `'welcome'` — why the row is discounted. NULL exactly when `discount_amount` is 0 |
 
@@ -487,11 +488,13 @@ otherwise.
 ### Kitchen status
 
 Whether each line has gone to the kitchen/bar and come back, for the
-kitchen/bar monitor, the cashier's order cards, the 20-minute alarm and the
+kitchen/bar monitor, the cashier's order cards, the slow-line alarm and the
 customer's QR page (`20261209160100_kitchen_status.sql`).
 
-**Nothing is stored but two times per line.** A line is *unprinted*
-(`is_sent` false), *cooking* (printed, `served_at` null) or *served*. Round and
+**Nothing is stored but two times and a count per line.** A line is
+*unprinted* (`is_sent` false), *cooking* (printed, `served_at` null, maybe
+some units out: `served_qty`, see [Serving part of a line](#serving-part-of-a-line))
+or *served*. Round and
 order statuses are counted from that in `lib/kitchenStatus.ts`, so they cannot
 drift from the lines:
 
@@ -567,8 +570,12 @@ it; it never writes `orders` itself. Security model:
 / `opened_by` (last Buka meja) and `closed_at` (last Tutup meja). Tables are
 never deleted; retire one with `is_active = false`.
 
-**Open tables ("Buka meja", `20261211100100`).** `submit_table_order` refuses
-with `table_closed` unless `table_open_reason(table)` says the table is open:
+**Open tables ("Buka meja", `20261211100100`).** `table_open_reason(table)`
+says whether staff have opened a table. Since `20261212100300` a closed table
+still takes a QR order: `submit_table_order` stores it with
+`table_requests.table_was_open = false`, and the cashier's queue marks it to be
+checked before accepting (it used to refuse with `table_closed`). A table is
+open when:
 
 | Reason | When |
 | --- | --- |
@@ -815,6 +822,8 @@ Failed attempts are recorded deliberately — the lockout counts them.
 | `regenerate_table_token(bigint)` | text | superadmin. New token; that table's pending requests are rejected |
 | `update_qr_settings(boolean, time, time)` | void | superadmin. Null leaves a field as it is |
 | `mark_items_served(bigint, bigint[], boolean)` | jsonb | staff and `kitchen`. Marks the kitchen lines behind the given rows served, or undoes it with `false`. Printed, uncancelled lines only (`not_sent` otherwise) |
+| `set_line_served_units(bigint, bigint[], integer)` | jsonb | staff and `kitchen`. Sets how many units of one kitchen line are out (0 to all), handed to its rows oldest first; a row with all its units out gets `served_at`. `not_sent`, `invalid_units` otherwise |
+| `table_bill(text)` | jsonb | **anon.** While the table is open, this visit's orders on it: lines with kitchen state and units out, rates and total. See [The table's bill](#the-tables-bill-on-the-qr-page) |
 | `merge_orders(bigint, bigint)` | jsonb | staff (not `kitchen`). "Gabung meja" — see [Kitchen status](#kitchen-status) |
 | `stamp_kitchen_times()` | trigger | owns `order_items.sent_at`, `served_at`, `served_by` |
 | `expire_stale_table_requests()`, `qr_is_open()`, `clean_customer_text(text, int)`, `new_table_token()` | | internal helpers; no API role may execute them |
@@ -991,3 +1000,51 @@ but standing up a real project still needs a real Supabase.
 
 The baseline covers `public` only: Auth settings, Storage config and anything
 outside that schema must be recreated by hand.
+
+### Kitchen alarm setting
+
+**`kitchen_settings`** (`20261212100100`) — one row (`id = true`):
+`alarm_enabled`, `weekday_minutes` and `weekend_minutes` (5–120, both 20 by
+default), `updated_at`, `updated_by`. Staff read it (`app_role()` not null);
+only `update_kitchen_settings(p_alarm_enabled, p_weekday_minutes,
+p_weekend_minutes)` writes it, and only for a superadmin (null arguments keep
+the current value). Weekend means Saturday and Sunday in Asia/Jakarta, decided
+on the device.
+
+### Realtime publication
+
+`supabase_realtime` holds `menus`, `order_payments`, `table_requests`, `orders`
+and `order_items` (the last two since `20261212100000`). It is
+dashboard-managed on the hosted project, so each migration that adds a table
+checks `pg_publication_tables` first. Realtime applies RLS per subscriber, so
+a device only receives rows it may select.
+
+### The membership menu on the QR page
+
+`qr_menu` leaves out the menu chosen as `member_settings.membership_menu_id`
+and `submit_table_order` refuses it as `unavailable` (`20261212100200`, through
+the internal `is_membership_menu(menu_id)`). A membership is sold at the till,
+where the cashier links the member it is for.
+
+### Serving part of a line
+
+`order_items.served_qty` (`20261212100400`) counts the units of a row that
+are out, so "2x Es Teh" can go one at a time: the kitchen monitor's and the
+cashier's Diantar… **+1** calls `set_line_served_units`, and the line stays
+*cooking* with "1 dari 2 sudah diantar" until the last one. Tapping the line
+still serves all that is left, and undo puts the count back. `stamp_kitchen_times`
+guards the column like `served_at`, clamps it to `quantity`, clears
+`served_at` when a quantity is raised on a served row, and gives a row carved
+off a fully served line all its units. Existing served rows were backfilled.
+
+### The table's bill on the QR page
+
+`table_bill(token)` (`20261212100500`, anon) is the "Pesanan meja ini"
+section of the customer page: every order on the table for this visit — from
+any phone or the till — with each line's name, quantity, note, amount, state
+(`waiting`, `cooking`, `served`) and units out, the order's discount and tax
+and its total through `order_total()`. "This visit" is the unpaid orders
+created after the table's last Tutup meja, plus orders paid in the last 15
+minutes and after the latest Buka meja. A closed table returns
+`{ ok, open: false }` and no orders. No payment method, member or staff
+appears in it.

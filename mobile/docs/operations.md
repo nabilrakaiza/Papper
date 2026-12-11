@@ -325,13 +325,14 @@ and expects the line timing columns, so the database goes first.
 
 ### Day to day
 
-- **Buka meja.** A table's QR only takes orders while the table is open. When
-  a group sits down, tap **Meja** at the top of the cashier's Pesanan screen →
-  **Buka** on their table. It stays open as long as it has an unpaid order, and
-  closes by itself 30 minutes after Buka with no order, or 15 minutes after
-  the bill is paid. **Tutup** closes it at once (say, the group left without
-  ordering). A customer at a closed table sees "Meja belum dibuka. Silakan
-  panggil pelayan." and can still browse the menu.
+- **Buka meja.** When a group sits down, tap **Meja** at the top of the
+  cashier's Pesanan screen → **Buka** on their table. It stays open as long as
+  it has an unpaid order, and closes by itself 30 minutes after Buka with no
+  order, or 15 minutes after the bill is paid. **Tutup** closes it at once
+  (say, the group left without ordering). A customer at a table that is not
+  open can still order, but the request arrives marked **Meja belum dibuka ·
+  cek dulu**: check that someone is really sitting there before **Terima**,
+  and **Tolak** it otherwise.
 - **Wrong table, or an order typed at the till:** the pin icon on the order
   card → pick the right table. The order moves (its seat is renamed) and that
   table opens for QR. Use it too to link a till order to its table, so the
@@ -351,8 +352,30 @@ and expects the line timing columns, so the database goes first.
   first one disappears; the bill is then paid once. It is refused once a split
   bill has started being paid, or when the two orders have different discount
   or tax.
-- **An alarm keeps ringing:** a line has waited 20+ minutes. Serve it (monitor
-  or Diantar…), or tap the bell on that device to mute it there.
+- **An alarm keeps ringing:** a line has waited past the alarm time. Serve it
+  (monitor or Diantar…), or tap the bell on that device to mute it there.
+- **Changing the alarm time** (superadmin): Profil → **Alarm dapur**. Minutes
+  for Monday–Friday and for Saturday–Sunday, or switch it off (no minutes,
+  colours or sound anywhere). Yellow comes at half the time. Other tablets
+  follow within a minute.
+- **Paying before everything is out:** the payment screen asks before taking
+  money for an order with lines not yet sent to the kitchen, or (dine-in) not
+  yet served. Print the missing round first if it should still be made.
+
+### Rolling out the tablet-test fixes (20261212…)
+
+`20261212100000_orders_realtime.sql` (live updates between tablets),
+`20261212100100_kitchen_alarm_settings.sql`,
+`20261212100200_qr_menu_hides_membership.sql`,
+`20261212100300_qr_closed_table_needs_check.sql`,
+`20261212100400_partial_serving.sql` and `20261212100500_table_bill.sql`,
+after the 20261211 ones, in that order.
+All are safe for the old app: it ignores the new columns, table and functions,
+the realtime change only makes its existing subscriptions start working, and
+the alarm defaults to the 20 minutes it already uses. The new build then adds
+the settings screen, the prompts, the "cek dulu" marking, the **+1** serve
+button and table-first Order Baru; deploying the web build adds "Pesanan meja
+ini" to the customer page.
 
 ### Rolling out the security changes (20261211…)
 

@@ -11,7 +11,7 @@
 <body>
   <!-- The customer's QR ordering page. Plain HTML and JS on purpose: it loads
        in a few kilobytes on a phone, with none of the Expo bundle. It talks to
-       Supabase only through three RPCs, as `anon`; see docs/security.md. -->
+       Supabase only through four RPCs, as `anon`; see docs/security.md. -->
   <header class="top">
     <div class="brand">Papper</div>
     <div id="table-label" class="table-label"></div>
@@ -29,6 +29,8 @@
 
     <section id="view-menu" class="view" hidden>
       <div id="notice" class="notice" hidden></div>
+      <!-- The bill sits under the menu; this points to it from the top. -->
+      <button id="bill-jump" class="bill-jump" hidden></button>
       <nav id="categories" class="categories"></nav>
       <div id="menu-list"></div>
       <p class="fineprint">Harga belum termasuk pajak. Pembayaran di kasir setelah selesai makan.</p>
@@ -66,6 +68,16 @@
       </div>
       <div id="status-lines"></div>
       <button id="order-again" class="primary" hidden>Pesan lagi</button>
+    </section>
+
+    <!-- Everything ordered at this table this visit, from any phone or the
+         till, with each item's kitchen state and the running bill. Shown under
+         the menu and the status, only while the table is open. -->
+    <section id="table-bill" class="table-bill" hidden>
+      <h2>Pesanan meja ini</h2>
+      <div id="bill-orders"></div>
+      <div class="total-row"><span>Total tagihan (termasuk pajak)</span><strong id="bill-total"></strong></div>
+      <p class="fineprint">Bayar di kasir. Total bisa berubah bila ada pesanan baru.</p>
     </section>
   </main>
 

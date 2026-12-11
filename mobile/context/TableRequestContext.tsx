@@ -46,7 +46,7 @@ type TableRequestContextType = {
 const TableRequestContext = createContext<TableRequestContextType>({} as TableRequestContextType);
 
 const REQUEST_SELECT =
-  "id, table_id, customer_name, status, created_at, tables(label), table_request_items(id, menu_id, name, price, quantity, note)";
+  "id, table_id, customer_name, status, created_at, table_was_open, tables(label), table_request_items(id, menu_id, name, price, quantity, note)";
 
 function toRequest(r: any): TableRequest {
   return {
@@ -54,6 +54,8 @@ function toRequest(r: any): TableRequest {
     tableId: r.table_id,
     tableLabel: r.tables?.label ?? `Meja ${r.table_id}`,
     customerName: r.customer_name ?? null,
+    // Older rows, from before the column, were all from open tables.
+    tableWasOpen: r.table_was_open ?? true,
     status: r.status,
     createdAt: new Date(r.created_at),
     items: (r.table_request_items ?? [])

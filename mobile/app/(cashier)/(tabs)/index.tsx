@@ -32,8 +32,7 @@ import TableRequestQueue from "../../../components/TableRequestQueue";
 import ServeSheet from "../../../components/ServeSheet";
 import MergeOrderDialog from "../../../components/MergeOrderDialog";
 import TableStatusSheet from "../../../components/TableStatusSheet";
-import { alarmApplies, orderKitchenSummary, roundStateLabel } from "../../../lib/kitchenStatus";
-import { SLOW_LINE_MINUTES, WARN_LINE_MINUTES } from "../../../types/tables";
+import { alarmApplies, lineThresholds, orderKitchenSummary, roundStateLabel } from "../../../lib/kitchenStatus";
 
 function formatRupiah(amount: number): string {
   return "Rp " + Math.round(amount).toLocaleString("id-ID");
@@ -163,6 +162,8 @@ function OrderCard({
     .map((i) => i.sentAt as Date)
     .sort((a, b) => a.getTime() - b.getTime())[0];
   const hasTiming = order.items.some((i) => i.sentAt);
+  // Null when the superadmin has turned the waiting timer off: no dot at all.
+  const limits = lineThresholds();
 
   // A split bill stays 'unpaid' until the last payer settles, so an order that
   // is two-thirds paid looks identical to one nobody has touched. The card is
@@ -194,18 +195,21 @@ function OrderCard({
     >
       <View className="flex-row items-center justify-between">
         <View className={`flex-row items-center rounded-xl px-3 py-1.5 ${isPaid ? "bg-white/20" : "bg-white/80"}`}>
-          <Text className={`text-sm font-bold ${isPaid ? "text-white" : "text-gray-800"}`}>
-            Pesanan : {order.customerName}
+          {/* Titled by table, the way staff call an order; the name follows
+              when one was given (an order without one carries the table's). */}
+          <Text numberOfLines={1} className={`text-sm font-bold ${isPaid ? "text-white" : "text-gray-800"}`}>
+            <Text className="font-black">{order.seat}</Text>
+            {order.customerName && order.customerName !== order.seat ? ` · ${order.customerName}` : ""}
           </Text>
           {/* How long the table has been waiting for food: since the oldest
               printed line nobody has marked served. An order with no line
               timing at all (printed before it existed, or nothing printed yet)
               falls back to its age. Not on a correction: the order may be from
               last week, and the customer is not waiting. */}
-          {!correcting && rings && oldestWaiting && (
-            <TimerDot since={oldestWaiting} warnAt={WARN_LINE_MINUTES} alarmAt={SLOW_LINE_MINUTES} />
+          {!correcting && rings && oldestWaiting && limits && (
+            <TimerDot since={oldestWaiting} warnAt={limits.warn} alarmAt={limits.slow} />
           )}
-          {!isPaid && !correcting && !hasTiming && (
+          {!isPaid && !correcting && !hasTiming && limits && (
             <TimerDot since={order.createdAt} warnAt={30} alarmAt={60} />
           )}
         </View>
@@ -312,7 +316,8 @@ function OrderCard({
           >
             {/* The number printed at the top of the kitchen ticket, so an
                 order called out by number can be found here. */}
-            #{order.dailyNumber ?? order.id} · {earlierDay}Tempat Duduk: {order.seat}
+            #{order.dailyNumber ?? order.id} · {earlierDay}
+            {order.isDineIn ? "Makan di tempat" : "Bawa pulang"}
           </Text>
         </View>
 
@@ -401,7 +406,7 @@ function OrderCard({
 }
 
 export default function CashierHomeScreen() {
-  const { orders, loading, error, refetch, markItemsSent, markItemsServed, mergeOrders } = useOrders();
+  const { orders, loading, error, refetch, markItemsSent, markItemsServed, setServedUnits, mergeOrders } = useOrders();
   const { requests, queueOpen, setQueueOpen, mutedLines, muteLines, settings, tables } = useTableRequests();
 
   // The Meja sheet: open/close tables for QR ordering, or (with an order)
@@ -834,6 +839,7 @@ export default function CashierHomeScreen() {
         muted={mutedLines}
         onMute={muteLines}
         onToggle={(order, line, served) => markItemsServed(order.id, line.itemIds, served)}
+        onServeUnits={(order, line, units) => setServedUnits(order.id, line.itemIds, units)}
         onClose={() => setServeOrderId(null)}
       />
 

@@ -1,7 +1,9 @@
-// The 20-minute alarm, shared by the cashier tablet and the kitchen/bar
-// monitor: any line printed 20+ minutes ago and not marked served rings when it
-// crosses the line, then every 3 minutes until it is served or muted on this
-// device. Also keeps the screen on.
+// The slow-line alarm, shared by the cashier tablet and the kitchen/bar
+// monitor: any line printed longer ago than today's alarm time (the
+// superadmin's, weekday or weekend, 20 minutes by default) and not marked
+// served rings when it crosses the line, then every 3 minutes until it is
+// served or muted on this device. The superadmin can also turn it off. Also
+// keeps the screen on.
 //
 // Only rings while the app is in the foreground — a backgrounded or locked
 // tablet does not run this timer. Push notifications for that are phase 2
@@ -13,6 +15,7 @@ import { createAudioPlayer, setAudioModeAsync, AudioPlayer } from "expo-audio";
 import { useKeepAwake } from "expo-keep-awake";
 import { Order } from "../types/order";
 import { alarmApplies, waitingLines } from "../lib/kitchenStatus";
+import { useKitchenSettings } from "./useKitchenSettings";
 
 export const ALARM_TICK_MS = 10_000;
 const SLOW_REPEAT_MS = 3 * 60_000;
@@ -40,6 +43,9 @@ export function loadAlarm(source: number): AudioPlayer | null {
 
 export function useSlowLineAlarm(orders: Order[]) {
   useKeepAwake();
+  // Keeps lib/kitchenStatus on the superadmin's current setting; a line only
+  // counts as overdue (below) while the timer is on.
+  useKitchenSettings();
 
   const player = useRef<AudioPlayer | null>(null);
   const rung = useRef<Set<string>>(new Set());

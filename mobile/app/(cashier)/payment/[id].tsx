@@ -36,6 +36,7 @@ import {
 import { useReceiptPrinter } from "../../../hooks/useReceiptPrinter";
 import PrinterSelector from "../../../components/PrinterSelector";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { notYetServed, payAnywayMessage } from "../../../lib/kitchenStatus";
 import { Order } from "../../../types/order";
 
 type PaymentMethod = "QRIS" | "Bank Transfer" | "Cash" | "Debit";
@@ -250,7 +251,7 @@ function PayerCard({
             due < 0 ? "text-red-600" : "text-gray-900"
           }`}
         >
-          {formatRupiah(Math.abs(due))}
+          {due < 0 ? `Kembalikan ${formatRupiah(-due)}` : formatRupiah(due)}
         </Text>
       </View>
 
@@ -298,6 +299,20 @@ function PayerCard({
       )}
 
       <View className="h-px bg-gray-100 my-3" />
+
+      {/* A refund has no money to type in: the cashier hands back exactly the
+          difference. Without saying so, a refund card looked like a payment
+          whose cash field had gone missing. */}
+      {due < 0 && (
+        <View className="bg-red-50 border border-red-100 rounded-xl px-3 py-2 mb-3">
+          <Text className="text-xs font-extrabold text-red-700">
+            Pelanggan ini kelebihan bayar. Kembalikan {formatRupiah(-due)}.
+          </Text>
+          <Text className="text-[11px] font-bold text-red-600 mt-0.5">
+            Pilih cara mengembalikannya. Tidak perlu memasukkan jumlah uang.
+          </Text>
+        </View>
+      )}
 
       <MethodPicker value={method} onChange={setMethod} disabled={busy} />
 
@@ -375,6 +390,9 @@ export default function PaymentScreen() {
   const [methodOfPayment, setMethodOfPayment] = useState<PaymentMethod>("Cash");
   const [paymentAmount, setPaymentAmount] = useState("");
   const [editWarning, setEditWarning] = useState(false);
+  // The "pay anyway?" question: what it says, and the payment to go ahead with
+  // if the cashier says yes. Null when nothing is being asked.
+  const [payAnyway, setPayAnyway] = useState<{ message: string; proceed: () => void } | null>(null);
 
   const {
     printing,
@@ -454,7 +472,7 @@ export default function PaymentScreen() {
 
   const busy = saving || printing;
 
-  const handleConfirm = async () => {
+  const handleConfirm = async (askedAlready = false) => {
     setError("");
 
     // Only money coming in is tendered. When the correction sends money back
@@ -465,6 +483,17 @@ export default function PaymentScreen() {
         `Pembayaran kurang dari total. Butuh ${formatRupiah(-changeDue)} lagi.`
       );
       return;
+    }
+
+    // Once paid, the lines are frozen: anything never sent to the kitchen is
+    // easy to forget for good. A correction is settling an order already
+    // eaten, so it is not asked.
+    if (!askedAlready && !correcting) {
+      const message = payAnywayMessage(notYetServed(order.items, order.isDineIn));
+      if (message) {
+        setPayAnyway({ message, proceed: () => handleConfirm(true) });
+        return;
+      }
     }
 
     setSaving(true);
@@ -515,14 +544,28 @@ export default function PaymentScreen() {
    * from that moment they are frozen and every remaining share is computed from
    * the saved figures rather than from whatever is still typed on this screen.
    */
-  const handlePayerPaid = async (args: {
-    customerNum: number;
-    label: string;
-    method: PaymentMethod;
-    amount: number;
-    tendered: number | null;
-  }) => {
+  const handlePayerPaid = async (
+    args: {
+      customerNum: number;
+      label: string;
+      method: PaymentMethod;
+      amount: number;
+      tendered: number | null;
+    },
+    askedAlready = false
+  ) => {
     setError("");
+
+    // Same question as the single bill, about this payer's own lines.
+    if (!askedAlready && !correcting) {
+      const message = payAnywayMessage(
+        notYetServed(itemsForPayer(order, args.customerNum), order.isDineIn)
+      );
+      if (message) {
+        setPayAnyway({ message, proceed: () => handlePayerPaid(args, true) });
+        return;
+      }
+    }
     setSaving(true);
 
     // try/finally so `saving` always clears: every button on this screen is
@@ -951,7 +994,7 @@ export default function PaymentScreen() {
           </TouchableOpacity>
         ) : (
           <TouchableOpacity
-            onPress={handleConfirm}
+            onPress={() => handleConfirm()}
             disabled={busy || !methodOfPayment || needsMember}
             style={{ width: "100%", maxWidth: 640 }}
             className={`rounded-2xl py-4 items-center shadow ${
@@ -990,6 +1033,20 @@ export default function PaymentScreen() {
           openEditor();
         }}
         onCancel={() => setEditWarning(false)}
+      />
+
+      <ConfirmDialog
+        visible={payAnyway !== null}
+        title="Pesanan belum semua diproses"
+        message={payAnyway?.message ?? ""}
+        confirmLabel="Tetap Bayar"
+        cancelLabel="Batal"
+        onConfirm={() => {
+          const proceed = payAnyway?.proceed;
+          setPayAnyway(null);
+          proceed?.();
+        }}
+        onCancel={() => setPayAnyway(null)}
       />
 
       <PrinterSelector

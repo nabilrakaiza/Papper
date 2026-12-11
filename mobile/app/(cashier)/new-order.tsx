@@ -14,6 +14,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { ChevronLeft, ChevronRight, Plus, Minus } from "lucide-react-native";
 import { useOrders } from "../../context/OrderContext";
+import { useTableRequests } from "../../context/TableRequestContext";
 import { CATEGORIES } from "../../data/menu";
 import { DEFAULT_TAX_PCT, itemsSubtotal } from "../../lib/constants";
 import { useMemberSettings } from "../../lib/members";
@@ -22,20 +23,36 @@ import { RegisterMemberSheet } from "@/components/member/RegisterMemberSheet";
 import { CustomItemDraft, MenuCategory, OrderItem } from "../../types/order";
 import { CustomItemSheet, CustomItemList } from "../../components/CustomItemSheet";
 
+type Place =
+  | { kind: "table"; id: number; label: string }
+  | { kind: "takeaway" }
+  | { kind: "manual" };
+
 function formatRupiah(amount: number): string {
   return "Rp " + Math.round(amount).toLocaleString("id-ID");
 }
 
 export default function NewOrderScreen() {
-  const { menu, addOrder } = useOrders();
+  const { menu, addOrder, orders } = useOrders();
   // A fixed 240px review panel is most of a landscape phone's height, so cap it
   // against the current viewport instead.
   const { height: windowHeight } = useWindowDimensions();
   const summaryMaxHeight = Math.min(240, windowHeight * 0.35);
 
+  const { tables, refetchTables } = useTableRequests();
+  // Where the order goes, picked first: a table, takeaway, or a seat typed by
+  // hand (a spot with no QR table, or before any tables are set up).
+  const [place, setPlace] = useState<Place | null>(null);
   const [customerName, setCustomerName] = useState("");
   const [seat, setSeat] = useState("");
   const [isDineIn, setIsDineIn] = useState(true);
+  const pickedTable = place?.kind === "table" ? tables.find((t) => t.id === place.id) ?? null : null;
+  // What is saved. The name is optional: an order with none is known by its
+  // table, as the cashier's card shows it.
+  const finalSeat =
+    place?.kind === "table" ? place.label : place?.kind === "takeaway" ? "Bawa pulang" : seat.trim();
+  const finalName = customerName.trim() || finalSeat;
+  const finalDineIn = place?.kind === "table" ? true : place?.kind === "takeaway" ? false : isDineIn;
   const [categoryIndex, setCategoryIndex] = useState(0);
   const [quantities, setQuantities] = useState<Record<number, number>>({});
   const [notes, setNotes] = useState<Record<number, string>>({});
@@ -122,15 +139,16 @@ export default function NewOrderScreen() {
     try {
       const { error, stockWarning } = await addOrder(
         {
-          customerName,
-          seat,
+          customerName: finalName,
+          seat: finalSeat,
+          tableId: place?.kind === "table" ? place.id : null,
           items: selectedItems,
           discount: 0,
           // Not written by addOrder: the column's database default is the same
           // 10, and the cashier sets the real rate on the payment screen.
           tax: DEFAULT_TAX_PCT,
           status: "unpaid",
-          isDineIn: isDineIn,
+          isDineIn: finalDineIn,
           // A brand-new order has never been corrected. addOrder does not write
           // the column — it is the database default — but the type carries it
           // because every order that has been read back has one.
@@ -153,6 +171,8 @@ export default function NewOrderScreen() {
       }
 
       setSaving(false);
+      // The table is open now; the picker and the cards should say so.
+      if (place?.kind === "table") refetchTables();
       router.back();
     } catch (err: any) {
       console.error("Unhandled crash during order:", err);
@@ -188,58 +208,131 @@ export default function NewOrderScreen() {
             showsVerticalScrollIndicator={false}
           >
             <View className="w-full max-w-xl self-center bg-yellow-100 rounded-3xl px-5 py-6 shadow-sm">
-              <Text className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest mb-1">
-                Nama Customer
+              <Text className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest mb-2">
+                Meja
+              </Text>
+              <View className="flex-row flex-wrap gap-2 mb-2">
+                {tables.map((t) => {
+                  const on = place?.kind === "table" && place.id === t.id;
+                  const busy = t.unpaidOrderIds.length > 0;
+                  return (
+                    <TouchableOpacity
+                      key={t.id}
+                      onPress={() => setPlace({ kind: "table", id: t.id, label: t.label })}
+                      className={`min-w-[84px] px-3 py-2.5 rounded-xl border-2 items-center ${
+                        on ? "bg-gray-900 border-gray-900" : "bg-white border-gray-100"
+                      }`}
+                      activeOpacity={0.7}
+                    >
+                      <Text className={`font-extrabold text-sm ${on ? "text-white" : "text-gray-900"}`}>
+                        {t.label}
+                      </Text>
+                      <Text
+                        className={`text-[10px] font-bold ${
+                          on ? "text-gray-300" : busy ? "text-amber-600" : t.openReason ? "text-green-600" : "text-gray-400"
+                        }`}
+                      >
+                        {busy ? `${t.unpaidOrderIds.length} pesanan` : t.openReason ? "Dibuka" : "Kosong"}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+                <TouchableOpacity
+                  onPress={() => setPlace({ kind: "takeaway" })}
+                  className={`min-w-[84px] px-3 py-2.5 rounded-xl border-2 items-center ${
+                    place?.kind === "takeaway" ? "bg-gray-900 border-gray-900" : "bg-white border-gray-100"
+                  }`}
+                  activeOpacity={0.7}
+                >
+                  <Text className={`font-extrabold text-sm ${place?.kind === "takeaway" ? "text-white" : "text-gray-900"}`}>
+                    Bawa pulang
+                  </Text>
+                  <Text className="text-[10px] font-bold text-gray-400"> </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setPlace({ kind: "manual" })}
+                  className={`min-w-[84px] px-3 py-2.5 rounded-xl border-2 items-center ${
+                    place?.kind === "manual" ? "bg-gray-900 border-gray-900" : "bg-white border-gray-100"
+                  }`}
+                  activeOpacity={0.7}
+                >
+                  <Text className={`font-extrabold text-sm ${place?.kind === "manual" ? "text-white" : "text-gray-900"}`}>
+                    Tulis sendiri
+                  </Text>
+                  <Text className="text-[10px] font-bold text-gray-400"> </Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* A table that already has an order: adding to it keeps one
+                  bill per group; a separate order still works (split later
+                  with Gabung meja). */}
+              {pickedTable && pickedTable.unpaidOrderIds.length > 0 && (
+                <View className="bg-amber-50 border-2 border-amber-100 rounded-xl px-3 py-2.5 mb-2">
+                  <Text className="text-xs font-bold text-amber-800">
+                    {pickedTable.label} sudah ada pesanan. Tambah menu ke pesanan itu, atau lanjut untuk pesanan terpisah.
+                  </Text>
+                  <View className="flex-row flex-wrap gap-2 mt-2">
+                    {pickedTable.unpaidOrderIds.map((id) => {
+                      const o = orders.find((x) => x.id === id);
+                      return (
+                        <TouchableOpacity
+                          key={id}
+                          onPress={() => router.replace(`/(cashier)/order/${id}`)}
+                          className="bg-amber-500 rounded-lg px-3 py-1.5"
+                        >
+                          <Text className="text-xs font-extrabold text-white">
+                            Tambah ke #{o?.dailyNumber ?? id}
+                            {o && o.customerName !== pickedTable.label ? ` · ${o.customerName}` : ""}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
+
+              {place?.kind === "manual" && (
+                <>
+                  <Text className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest mb-1 mt-2">
+                    Tempat Duduk
+                  </Text>
+                  <TextInput
+                    className="w-full bg-white border-2 border-gray-100 rounded-xl px-4 py-3 font-bold text-sm text-gray-900 mb-2"
+                    placeholder="cth. Teras"
+                    value={seat}
+                    onChangeText={setSeat}
+                    placeholderTextColor="#ccc"
+                    autoCapitalize="characters"
+                  />
+                  <View className="flex-row w-full gap-2 mb-2">
+                    {[true, false].map((dine) => (
+                      <TouchableOpacity
+                        key={String(dine)}
+                        className={`flex-1 py-3 rounded-xl border-2 items-center justify-center ${
+                          isDineIn === dine ? "bg-gray-900 border-gray-900" : "bg-white border-gray-100"
+                        }`}
+                        onPress={() => setIsDineIn(dine)}
+                        activeOpacity={0.7}
+                      >
+                        <Text className={`font-bold text-sm ${isDineIn === dine ? "text-white" : "text-gray-900"}`}>
+                          {dine ? "Makan di Tempat" : "Bawa Pulang"}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </>
+              )}
+
+              <Text className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest mb-1 mt-2">
+                Nama Customer (opsional)
               </Text>
               <TextInput
-                className="w-full bg-white border-2 border-gray-100 rounded-xl px-4 py-3 font-bold text-sm text-gray-900 mb-4"
+                className="w-full bg-white border-2 border-gray-100 rounded-xl px-4 py-3 font-bold text-sm text-gray-900 mb-2"
                 placeholder="cth. Bu Aliyah"
                 value={customerName}
                 onChangeText={setCustomerName}
                 placeholderTextColor="#ccc"
-                autoFocus
               />
-
-              <Text className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest mb-1">
-                Tempat Duduk
-              </Text>
-              <TextInput
-                className="w-full bg-white border-2 border-gray-100 rounded-xl px-4 py-3 font-bold text-sm text-gray-900 mb-2"
-                placeholder="cth. A1"
-                value={seat}
-                onChangeText={setSeat}
-                placeholderTextColor="#ccc"
-                autoCapitalize="characters"
-              />
-
-              <Text className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest mb-1">
-                Makan di Tempat / Bawa Pulang
-              </Text>
-              <View className="flex-row w-full gap-2 mb-2 mt-2">
-                <TouchableOpacity
-                  className={`flex-1 py-3 rounded-xl border-2 items-center justify-center ${
-                    isDineIn ? 'bg-gray-900 border-gray-900' : 'bg-white border-gray-100'
-                  }`}
-                  onPress={() => setIsDineIn(true)}
-                  activeOpacity={0.7}
-                >
-                  <Text className={`font-bold text-sm ${isDineIn ? 'text-white' : 'text-gray-900'}`}>
-                    Makan di Tempat
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  className={`flex-1 py-3 rounded-xl border-2 items-center justify-center ${
-                    !isDineIn ? 'bg-gray-900 border-gray-900' : 'bg-white border-gray-100'
-                  }`}
-                  onPress={() => setIsDineIn(false)}
-                  activeOpacity={0.7}
-                >
-                  <Text className={`font-bold text-sm ${!isDineIn ? 'text-white' : 'text-gray-900'}`}>
-                    Bawa Pulang
-                  </Text>
-                </TouchableOpacity>
-              </View>
 
               {memberSettings && (
                 <View className="mt-3 mb-2">
@@ -270,8 +363,8 @@ export default function NewOrderScreen() {
 
               <TouchableOpacity
                 onPress={() => {
-                  if (!customerName.trim()) { setError("Nama pelanggan wajib diisi"); return; }
-                  if (!seat.trim()) { setError("Tempat duduk wajib diisi"); return; }
+                  if (!place) { setError("Pilih meja, Bawa pulang, atau Tulis sendiri"); return; }
+                  if (place.kind === "manual" && !seat.trim()) { setError("Tempat duduk wajib diisi"); return; }
                   setError("");
                   setStep("menu");
                 }}
@@ -304,7 +397,7 @@ export default function NewOrderScreen() {
             </TouchableOpacity>
             <View className="flex-row items-center gap-2">
               <Text className="text-xs font-bold text-gray-400">
-                {customerName} · {seat}
+                {customerName.trim() ? `${finalSeat} · ${customerName.trim()}` : finalSeat}
               </Text>
               <TouchableOpacity
                 onPress={() => setCustomSheetOpen(true)}

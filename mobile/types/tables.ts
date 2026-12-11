@@ -31,6 +31,12 @@ export type TableRequest = {
   tableId: number;
   tableLabel: string;
   customerName: string | null;
+  /**
+   * False when the customer sent it from a table staff had not opened (Buka
+   * meja): it still arrives, but the cashier should check the customer is
+   * really there before accepting.
+   */
+  tableWasOpen: boolean;
   status: TableRequestStatus;
   createdAt: Date;
   items: TableRequestItem[];
@@ -43,11 +49,19 @@ export type QrSettings = {
   closesAt: string;
 };
 
-/** Minutes a printed line may wait unserved before it turns red and rings. */
+/**
+ * Default minutes a printed line may wait unserved before it turns red and
+ * rings. The live value is the superadmin's, per weekday and weekend, in
+ * kitchen_settings; this is only used until it has been fetched.
+ */
 export const SLOW_LINE_MINUTES = 20;
 
-/** Minutes after which a waiting line turns yellow. */
-export const WARN_LINE_MINUTES = 10;
+/** The superadmin's alarm setting (kitchen_settings). */
+export type KitchenSettings = {
+  alarmEnabled: boolean;
+  weekdayMinutes: number;
+  weekendMinutes: number;
+};
 
 /** Pending requests older than this are expired by the database. */
 export const TABLE_REQUEST_TTL_MINUTES = 10;

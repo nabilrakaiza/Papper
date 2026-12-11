@@ -116,6 +116,7 @@ memory and exposes:
 | `cancelOrderWithPin(orderId, pin)` | manager-approved cancellation |
 | `markPaid(id, discount, method, amount)` | close out an order |
 | `markItemsServed(orderId, itemIds, served)` | mark a kitchen line served or undo it (`mark_items_served`) |
+| `setServedUnits(orderId, itemIds, units)` | set how many units of a line are out, for the **+1** button (`set_line_served_units`) |
 | `mergeOrders(sourceId, targetId)` | "Gabung meja" (`merge_orders`) |
 | `toggleMenuAvailability(menuId)` | flip `menus.available`, via the `toggle_menu_availability` RPC |
 | `refetch()` | reload from the database |
@@ -126,8 +127,18 @@ rows — `fetchMenu()` filters at the query, so a soft-deleted menu
 disappears from ordering and availability without any extra client-side
 filtering.
 
-`OrderContext` also subscribes to realtime changes on `menus` and reloads the
-menu on any of them, so a superadmin's price, name or category change reaches
+`OrderContext` subscribes to realtime changes on `orders`, `order_items` and
+`order_payments` and refetches the order list, at most once per 300 ms burst;
+each fetch is numbered and only the newest may land, so a slow response never
+overwrites a newer list. `orders` and `order_items` only joined the
+`supabase_realtime` publication in `20261212100000`: before that those two
+subscriptions never fired, so the kitchen monitor showed a new ticket, and
+the cashier a line the kitchen had served, only after a manual refresh.
+Because Android drops the socket when the screen sleeps or Wi-Fi blips, the
+list is also refetched every 30 s and on returning to the foreground.
+
+It also subscribes to `menus` and reloads the
+menu on any change, so a superadmin's price, name or category change reaches
 every tablet at once. Before that the menu loaded only at launch, and a tablet
 went on ringing the item up at its old price until it was restarted. Orders
 already taken are unaffected either way: `order_items` keeps its own copy of
@@ -341,16 +352,30 @@ so it is served by the same Vercel deployment as the web app, at
 `/pesan/?t=<token>`; Vercel serves files before applying the SPA rewrite. It
 needs the Supabase URL and publishable key, which it cannot read from
 `EXPO_PUBLIC_*`, so `scripts/writePesanConfig.js` writes `dist/pesan/config.js`
-after the export (`npm run build:web`). It calls the three anon RPCs with plain
+after the export (`npm run build:web`). It calls the four anon RPCs with plain
 `fetch`, polls `table_request_status` after sending (see
 [Kitchen status](#kitchen-status) for what it shows once accepted), and keeps
-the request id in `localStorage` so a reload shows the status again.
+the request id in `localStorage` so a reload shows the status again. Under the
+menu and the status it shows **Pesanan meja ini** from `table_bill`: the whole
+table's orders this visit, each item's state and the running total, refreshed
+every 15 seconds while the table is open and hidden once it is closed.
+
+**Orders start from the table.** The cashier's Order Baru first asks where the
+order goes: a table (each tile says Kosong, Dibuka or how many orders it has),
+Bawa pulang, or Tulis sendiri for a seat typed by hand. The name is optional;
+without one the order carries the table's label. Picking a table that already
+has an order offers "Tambah ke #n" to open that order instead. The order is
+saved with `table_id`, which opens the table for QR orders. Cashier cards are
+titled by table, then the name.
 
 **The cashier side.** A banner on the order list counts pending requests and
 opens `TableRequestQueue`. Each request offers the orders it could join — the
 one already tagged with that table first, then any whose seat matches the label,
 then "Pesanan baru" or any other open order — and Terima calls
-`accept_table_request`. On success the queue closes and the order list prints
+`accept_table_request`. A request sent from a table nobody had opened
+(`table_was_open` false, see [Buka meja](operations.md#day-to-day)) carries
+an amber "Meja belum dibuka · cek dulu" box: the cashier checks the customer
+is really there before accepting. On success the queue closes and the order list prints
 the kitchen ticket for that order through `handlePrint`, so the stranded-batch
 warning and the printer picker behave exactly as for a tap on the card. A
 shortage asks "Tetap terima?" and retries with `force`. A switch in the queue
@@ -394,7 +419,18 @@ monitor. Either device can undo the other's tap.
 
 **Gabung meja** (the merge icon on an open card,
 `components/MergeOrderDialog.tsx`) moves the order onto another open order for
-a group spread over two tables, via `merge_orders`.
+a group spread over two tables, via `merge_orders`. If either order has lines
+not yet printed, the dialog says so and the button becomes **Tetap
+Gabungkan**: `merge_orders` renumbers the source's rounds after the target's,
+so an unprinted round on the target is no longer the newest and a kitchen
+ticket can never include it.
+
+**Paying with food still to come.** Before taking payment (the whole bill, or
+one payer's share of a split) the payment screen asks "Tetap bayar?" when lines
+were never printed, or, on a dine-in order, were printed but not marked served
+(`notYetServed`, `payAnywayMessage` in `lib/kitchenStatus.ts`). Paid lines are
+frozen, so an unprinted one is easily forgotten for good. A takeaway's cooking
+lines are normal and not asked about; neither is a correction.
 
 **The customer's QR page** shows each of its own items as "Belum diproses",
 "Sedang dibuat", "Sudah diantar" or "Diubah kasir", "x dari y sudah diantar",
@@ -411,11 +447,19 @@ cashier screen (through `hooks/useCashierAlarms.ts`, run by
 `TableRequestContext`):
 
 - **Keeps the screen on** (`expo-keep-awake`).
-- **Slow line:** any line printed 20+ minutes ago and not marked served turns
-  red (and its order card's border) and plays `slow_order.wav` when it crosses
-  the line, then every 3 minutes until it is served or muted with the bell on
-  that device. Only for open orders and paid takeaways — a dine-in table pays
-  after eating, so its food has arrived.
+- **Slow line:** any line printed longer ago than today's alarm time and not
+  marked served turns red (and its order card's border) and plays
+  `slow_order.wav` (three bursts, about 3.5 s) when it crosses the line, then
+  every 3 minutes until it is served or muted with the bell on that device. It
+  turns yellow at half the time. Only for open orders and paid takeaways — a
+  dine-in table pays after eating, so its food has arrived.
+- **The alarm time is the superadmin's** (Profil → Alarm dapur,
+  `kitchen_settings`): minutes for Monday–Friday and for Saturday–Sunday
+  (Asia/Jakarta), 20 and 20 until changed, or off altogether, which removes
+  the minutes, the colours and the sound. `hooks/useKitchenSettings.ts`
+  fetches it every minute and hands it to `lib/kitchenStatus.ts`
+  (`setAlarmRule`, `lineThresholds`), which every screen colours lines
+  through.
 
 The cashier also gets:
 
