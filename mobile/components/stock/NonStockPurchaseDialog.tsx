@@ -132,7 +132,7 @@ export default function NonStockPurchaseDialog({ item, onSave, onCancel }: Props
             <View className="bg-cyan-50 rounded-xl px-3 py-2.5 flex-row justify-between">
               <Text className="text-xs font-bold text-gray-500">Total</Text>
               <Text className="text-xs font-extrabold text-gray-800">
-                {total === null ? "—" : formatRupiah(total)}
+                {total === null ? "-" : formatRupiah(total)}
               </Text>
             </View>
           </ScrollView>

@@ -212,7 +212,7 @@ function PayerCard({
           {defaultPayerLabel(customerNum)}
         </Text>
         <Text className="text-xs font-bold text-gray-400 mt-1">
-          Bagiannya tidak berubah — tidak ada selisih untuk pelanggan ini.
+          Bagiannya tidak berubah, jadi tidak ada selisih untuk pelanggan ini.
         </Text>
       </View>
     );
@@ -283,7 +283,7 @@ function PayerCard({
         // payer because they have already paid, and what they are owed is all
         // of it — see payerNumbers.
         <Text className="text-xs font-bold text-red-600 mb-1.5">
-          Semua itemnya dihapus — seluruh pembayarannya harus dikembalikan.
+          Semua itemnya dihapus, jadi seluruh pembayarannya harus dikembalikan.
         </Text>
       ) : (
         items.map((item) => (
@@ -527,7 +527,7 @@ export default function PaymentScreen() {
     } catch (e) {
       console.error("Failed to confirm payment:", e);
       setError(
-        "Tidak yakin pembayaran tercatat — periksa koneksi, lalu muat ulang daftar pesanan sebelum menagih lagi."
+        "Tidak yakin pembayaran tercatat. Periksa koneksi, lalu muat ulang daftar pesanan sebelum menagih lagi."
       );
     } finally {
       // Cleared on the success path too. It used to be left set and carried out
@@ -609,7 +609,7 @@ export default function PaymentScreen() {
       // write may have landed before the throw. A cashier told the payment
       // failed takes the money again.
       setError(
-        "Tidak yakin pembayaran tercatat — periksa koneksi, lalu muat ulang daftar pesanan sebelum menagih lagi."
+        "Tidak yakin pembayaran tercatat. Periksa koneksi, lalu muat ulang daftar pesanan sebelum menagih lagi."
       );
       return;
     } finally {
@@ -843,7 +843,7 @@ export default function PaymentScreen() {
 
           {ratesLocked && (
             <Text className="text-[10px] font-bold text-gray-400 mb-3 -mt-1">
-              Terkunci — sudah ada pelanggan yang membayar dengan diskon dan pajak ini.
+              Terkunci: sudah ada pelanggan yang membayar dengan diskon dan pajak ini.
             </Text>
           )}
 

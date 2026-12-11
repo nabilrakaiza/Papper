@@ -202,5 +202,6 @@ npm ci --include=dev --dry-run
 - NativeWind (Tailwind classes on React Native components)
 - Path alias `@/` → project root
 - User-facing strings are Indonesian; code and comments are English
+- No em dash (—) in any text the app or the customer page shows: use a period, comma or colon in a sentence, and `-` for an empty value. Ranges keep the en dash (`Senin – Jumat`)
 - Money is integer Rupiah everywhere — no floats, no minor units
 - Shared numbers live in `lib/constants.ts` (`DEFAULT_TAX_PCT`, `ADDITIONAL_COGS_PERCENT`) along with `orderTotal()`

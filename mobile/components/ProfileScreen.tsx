@@ -13,7 +13,7 @@ export default function ProfileScreen() {
   // Read straight from AuthContext rather than re-querying profiles.
   //
   // The old fetch destructured only `{ data }` and ignored the error, so a
-  // failed query produced role "—", which fell through the roleLabel ternary to
+  // failed query produced role "-", which fell through the roleLabel ternary to
   // "Kasir" — an admin was shown, confidently, as a cashier on their own
   // profile. It also had `if (!session) return` ahead of setLoading(false) and
   // no catch, so either a null session or a thrown request left the tab
@@ -33,7 +33,7 @@ export default function ProfileScreen() {
       ? "Kasir"
       : profile?.role === "owner"
       ? "Owner"
-      : "—";
+      : "-";
 
   const roleColor =
     profile?.role === "admin" || profile?.role === "superadmin"
@@ -77,7 +77,7 @@ export default function ProfileScreen() {
                   Email
                 </Text>
                 <Text className="text-sm font-bold text-gray-800">
-                  {session?.user.email ?? "—"}
+                  {session?.user.email ?? "-"}
                 </Text>
               </View>
             </View>

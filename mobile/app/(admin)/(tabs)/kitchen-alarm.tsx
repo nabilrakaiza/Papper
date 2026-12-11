@@ -126,7 +126,7 @@ export default function KitchenAlarmScreen() {
             </View>
             <Text className="text-[11px] font-bold text-gray-500 mt-1 leading-4">
               {enabled
-                ? "Menu yang sudah dicetak tapi belum diantar berubah kuning di separuh waktu, lalu merah dan berbunyi saat waktunya habis — di layar dapur dan kasir."
+                ? "Menu yang sudah dicetak tapi belum diantar berubah kuning di separuh waktu, lalu merah dan berbunyi saat waktunya habis, di layar dapur dan kasir."
                 : "Mati: tidak ada hitungan menit, warna, atau bunyi untuk menu yang menunggu."}
             </Text>
 

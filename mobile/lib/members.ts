@@ -62,7 +62,7 @@ export function normalizePhone(input: string): string {
 
 /** 6281234567890 → 0812-3456-7890, the way people say their number. */
 export function formatPhone(phone: string | null): string {
-  if (!phone) return "—";
+  if (!phone) return "-";
   const local = phone.startsWith("62") ? "0" + phone.slice(2) : phone;
   return local.replace(/^(\d{4})(\d{4})(\d+)$/, "$1-$2-$3");
 }

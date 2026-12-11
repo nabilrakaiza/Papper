@@ -272,7 +272,7 @@ function OrderCard({
       {correcting && (
         <View className="mt-2 bg-orange-50 rounded-xl px-3 py-2">
           <Text className="text-[11px] font-bold text-orange-800">
-            Sudah diterima {formatRupiah(alreadyTaken)} — perbaiki pesanan, lalu
+            Sudah diterima {formatRupiah(alreadyTaken)}. Perbaiki pesanan, lalu
             selesaikan selisihnya.
           </Text>
         </View>
@@ -682,7 +682,7 @@ export default function CashierHomeScreen() {
             <Text numberOfLines={1} className="text-xs font-extrabold text-gray-400 max-w-[104px]">
               Kasir ·{" "}
               <Text className={cashierPrinter ? "text-gray-700" : "text-gray-400"}>
-                {cashierPrinter ? cashierPrinter.name : "—"}
+                {cashierPrinter ? cashierPrinter.name : "-"}
               </Text>
             </Text>
           </TouchableOpacity>
@@ -696,7 +696,7 @@ export default function CashierHomeScreen() {
             <Text numberOfLines={1} className="text-xs font-extrabold text-gray-400 max-w-[104px]">
               Dapur ·{" "}
               <Text className={kitchenPrinter ? "text-gray-700" : "text-gray-400"}>
-                {kitchenPrinter ? kitchenPrinter.name : "—"}
+                {kitchenPrinter ? kitchenPrinter.name : "-"}
               </Text>
             </Text>
           </TouchableOpacity>

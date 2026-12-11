@@ -140,8 +140,8 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Whether a table is open depends on the clock (Buka meja runs out, a paid
-  // table closes 15 minutes later) as much as on events, so this polls with the
+  // Whether a table is open depends on the clock (Buka meja runs out after 30
+  // minutes) as much as on events, so this polls with the
   // queue rather than listening for changes.
   const fetchTables = useCallback(async () => {
     try {
@@ -227,7 +227,7 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
       console.error("Failed to accept table request:", e);
       // Not "failed": the accept may have landed. The queue and the order list
       // will both say so after a refresh.
-      return { ok: false, error: "Tidak yakin pesanan meja diterima — periksa daftar pesanan sebelum mencoba lagi." };
+      return { ok: false, error: "Tidak yakin pesanan meja diterima. Periksa daftar pesanan sebelum mencoba lagi." };
     }
   };
 

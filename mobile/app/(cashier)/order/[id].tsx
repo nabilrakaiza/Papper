@@ -363,7 +363,7 @@ export default function EditOrderScreen() {
       // request may still have reached the database before the throw. Telling
       // the cashier it failed is how the same items get added twice.
       setError(
-        "Tidak yakin perubahan tersimpan — periksa koneksi, lalu muat ulang daftar pesanan sebelum menyimpan lagi."
+        "Tidak yakin perubahan tersimpan. Periksa koneksi, lalu muat ulang daftar pesanan sebelum menyimpan lagi."
       );
     } finally {
       setSaving(false);
@@ -759,7 +759,7 @@ export default function EditOrderScreen() {
           message={
             amountTaken > 0
               ? `Pesanan ini sudah menerima pembayaran ${formatRupiah(amountTaken)}.\n\n` +
-                "Pembatalan bisa dilakukan, tetapi semua uang harus dikembalikan ke customer secara langsung — aplikasi tidak mengembalikannya otomatis.\n\n" +
+                "Pembatalan bisa dilakukan, tetapi semua uang harus dikembalikan ke customer secara langsung. Aplikasi tidak mengembalikannya otomatis.\n\n" +
                 "Stok bahan yang sudah terpakai tidak dikembalikan."
               : "Apakah anda yakin untuk menghapus order ini? aksi ini tidak bisa dibatalkan"
           }

@@ -1119,7 +1119,7 @@ export default function CogsEditScreen() {
               HPP Manual
             </Text>
             <Text className="text-xs font-bold text-gray-500 mb-3">
-              Tidak ada bahan yang dilacak untuk mode ini — masukkan jumlah HPP secara langsung.
+              Tidak ada bahan yang dilacak untuk mode ini. Masukkan jumlah HPP secara langsung.
             </Text>
             <TextInput
               className={`bg-white border-2 border-gray-100 rounded-xl px-4 py-3 font-bold text-base text-gray-900 ${

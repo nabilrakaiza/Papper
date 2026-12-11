@@ -538,7 +538,7 @@ export default function NewOrderScreen() {
             {sellsMembership && !member && (
               <View className="mx-4 mb-2 bg-violet-50 border-2 border-violet-200 rounded-2xl px-4 py-3 flex-row items-center justify-between gap-3">
                 <Text className="flex-1 text-xs font-bold text-violet-800">
-                  Member Baru dipesan — daftarkan pelanggannya sekarang, atau nanti di layar pembayaran.
+                  Member Baru dipesan. Daftarkan pelanggannya sekarang, atau nanti di layar pembayaran.
                 </Text>
                 <TouchableOpacity onPress={() => setRegistering(true)} className="bg-violet-600 rounded-xl px-3 py-2">
                   <Text className="text-xs font-extrabold text-white">Daftar</Text>

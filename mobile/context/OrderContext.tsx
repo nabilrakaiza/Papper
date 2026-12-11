@@ -300,7 +300,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
         await fetchOrders();
         return {
           error:
-            "Gagal menyimpan item pesanan. Pesanan kosong terlanjur dibuat — hapus lewat daftar pesanan, jangan buat ulang.",
+            "Gagal menyimpan item pesanan. Pesanan kosong terlanjur dibuat. Hapus lewat daftar pesanan, jangan buat ulang.",
         };
       }
 
@@ -328,7 +328,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       if (rollbackError) {
         await fetchOrders();
         return {
-          error: `${reason} Pesanan terlanjur dibuat dan stok belum dikurangi — cek daftar pesanan, jangan buat ulang.`,
+          error: `${reason} Pesanan terlanjur dibuat dan stok belum dikurangi. Cek daftar pesanan, jangan buat ulang.`,
         };
       }
 
@@ -464,7 +464,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
           return { error: `${NO_CONNECTION} Perubahan belum tersimpan.` };
         }
         if (itemsError.message.includes("Insufficient stock")) {
-          return { error: "Pembaruan diblokir — satu atau lebih bahan habis." };
+          return { error: "Pembaruan diblokir: satu atau lebih bahan habis." };
         }
         // The per-payer lock, raised as 42501 by prevent_locked_order_item_change.
         if (itemsError.message.includes("has already paid")) {
@@ -946,7 +946,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
         }
         return {
           error:
-            "Pembayaran tercatat, tetapi pesanan gagal ditutup. Coba tutup lagi — jangan menagih ulang.",
+            "Pembayaran tercatat, tetapi pesanan gagal ditutup. Coba tutup lagi, jangan menagih ulang.",
         };
       }
 
@@ -957,7 +957,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       console.error("Failed to mark order paid:", e);
       return {
         error:
-          "Tidak yakin pembayaran tercatat — periksa koneksi, lalu muat ulang daftar pesanan sebelum menagih lagi.",
+          "Tidak yakin pembayaran tercatat. Periksa koneksi, lalu muat ulang daftar pesanan sebelum menagih lagi.",
       };
     }
   };
@@ -1079,7 +1079,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       // how the same person gets charged twice.
       return {
         error:
-          "Tidak yakin pembayaran tercatat — periksa koneksi, lalu muat ulang daftar pesanan sebelum menagih lagi.",
+          "Tidak yakin pembayaran tercatat. Periksa koneksi, lalu muat ulang daftar pesanan sebelum menagih lagi.",
       };
     }
   };
@@ -1145,7 +1145,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
         // open. Saying the correction failed here is how it gets done twice.
         return {
           error:
-            "Selisih sudah tercatat, tetapi pesanan gagal ditutup. Coba tutup lagi — jangan ulangi koreksinya.",
+            "Selisih sudah tercatat, tetapi pesanan gagal ditutup. Coba tutup lagi, jangan ulangi koreksinya.",
         };
       }
 

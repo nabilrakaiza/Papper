@@ -146,7 +146,7 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
         }`}
       >
         {card.status === "active"
-          ? `Aktif s/d ${card.expires_at ? dateLabel(card.expires_at) : "—"}`
+          ? `Aktif s/d ${card.expires_at ? dateLabel(card.expires_at) : "-"}`
           : card.status === "expired"
             ? `Berakhir ${card.expires_at ? dateLabel(card.expires_at) : ""}`
             : "Belum aktif"}
@@ -181,7 +181,7 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
           />
           {membershipLine && (
             <Text className="text-xs font-bold text-red-500 mt-2">
-              Pesanan ini membeli Member Baru — cari atau daftarkan membernya dulu sebelum bayar.
+              Pesanan ini membeli Member Baru. Cari atau daftarkan membernya dulu sebelum bayar.
             </Text>
           )}
         </>

@@ -255,7 +255,7 @@ export default function StockUsageScreen() {
         {!loading && rows.length > 0 && (
           <Text className="text-[11px] font-bold text-gray-400 leading-4 mt-2 px-1">
             Dihitung dari pesanan yang sudah memotong stok, termasuk pesanan yang
-            dibatalkan — pembatalan tidak mengembalikan stok. Resep dibaca sesuai
+            dibatalkan, karena pembatalan tidak mengembalikan stok. Resep dibaca sesuai
             kondisi saat ini, jadi perubahan resep ikut mempengaruhi angka
             periode lampau.
           </Text>

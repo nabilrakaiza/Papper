@@ -479,7 +479,7 @@
       } else if (res.table_open === false) {
         // Ordering still works: the request reaches the cashier marked as
         // from an unopened table, and is checked before it is accepted.
-        notice.textContent = "Meja ini belum dibuka pelayan. Anda tetap bisa memesan — kasir akan mengecek dulu sebelum pesanan diproses.";
+        notice.textContent = "Meja ini belum dibuka pelayan. Anda tetap bisa memesan. Kasir akan mengecek dulu sebelum pesanan diproses.";
         notice.hidden = false;
       } else {
         notice.hidden = true;

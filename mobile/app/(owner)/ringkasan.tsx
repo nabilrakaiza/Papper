@@ -76,7 +76,7 @@ export default function Ringkasan() {
       {costing.uncosted_net > 0 && (
         <Notice>
           {rupiah(costing.uncosted_net)} ({percent(uncostedShare)} dari penjualan bersih) berasal dari item
-          tanpa HPP — menu yang HPP-nya belum diatur dan item kustom. Item ini dihitung tanpa biaya, jadi laba
+          tanpa HPP: menu yang HPP-nya belum diatur dan item kustom. Item ini dihitung tanpa biaya, jadi laba
           dan margin kotor di atas lebih tinggi dari yang sebenarnya. HPP memakai harga stok saat ini.
         </Notice>
       )}
