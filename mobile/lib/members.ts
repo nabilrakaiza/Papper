@@ -35,6 +35,7 @@ const REFUSAL_TEXT: Record<MemberRefusal, string> = {
   invalid_birthday: "Tanggal lahir tidak valid.",
   phone_taken: "Nomor ini sudah terdaftar sebagai member.",
   birthday_locked: "Tanggal lahir hanya bisa diubah superadmin.",
+  no_data_consent: "Pelanggan harus setuju datanya disimpan.",
 };
 
 export function refusalText(reason: string | undefined): string {
@@ -153,6 +154,8 @@ export async function registerMember(args: {
   name: string;
   phone: string;
   birthday: string | null;
+  /** Agreement to store name, number and birthday. Required by the database. */
+  dataConsent: boolean;
   consent: boolean;
 }): Promise<{ memberId: number | null; error: string | null; existingId?: number }> {
   const { data, error } = await supabase.rpc("register_member", {
@@ -160,6 +163,7 @@ export async function registerMember(args: {
     p_phone: args.phone,
     p_birthday: args.birthday,
     p_consent: args.consent,
+    p_data_consent: args.dataConsent,
   });
   if (error) return { memberId: null, error: failure(error) };
   if (!data?.ok) {

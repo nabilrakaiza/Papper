@@ -239,6 +239,13 @@ applies to benefits applied from then on; nothing already granted moves.
   payment screen, link or register the member, then press **Paket member** on
   the drink to make it free (up to the reward cap). Payment is refused until a
   member is linked. The year starts when the order is paid.
+- **Registering:** name, WhatsApp number and, if they want the birthday
+  treat, their birthday (tap the field and pick the date; **X** clears it).
+  Read the first checkbox to the customer: they must agree that their name,
+  number and birthday are stored for the membership, and **Daftarkan** stays
+  grey until it is ticked. The promo-message box below it is their free
+  choice; leave it unticked unless they say yes. Someone who doesn't agree to
+  the storage can't be a member.
 - **Renewal:** the same "Member Baru" item on a member's order. Renewing before
   expiry adds the year onto the end of the current one.
 - **Benefits** are buttons on each eligible line in the member panel. Applying
@@ -369,10 +376,14 @@ and expects the line timing columns, so the database goes first.
 `20261212100100_kitchen_alarm_settings.sql`,
 `20261212100200_qr_menu_hides_membership.sql`,
 `20261212100300_qr_closed_table_needs_check.sql`,
-`20261212100400_partial_serving.sql`, `20261212100500_table_bill.sql` and
-`20261212100600_close_table_when_paid.sql`, after the 20261211 ones, in that
-order. From the last one on, paying a table's last bill closes the table.
-All are safe for the old app: it ignores the new columns, table and functions,
+`20261212100400_partial_serving.sql`, `20261212100500_table_bill.sql`,
+`20261212100600_close_table_when_paid.sql` and
+`20261212100700_member_data_consent.sql`, after the 20261211 ones, in that
+order. From `100600` on, paying a table's last bill closes the table.
+`100700` makes the data-consent box required, so **the old app can no longer
+register members** once it is applied (it shows "Permintaan ditolak."); apply
+it when the new build goes onto the tablets. The others are safe for the old
+app: it ignores the new columns, table and functions,
 the realtime change only makes its existing subscriptions start working, and
 the alarm defaults to the 20 minutes it already uses. The new build then adds
 the settings screen, the prompts, the "cek dulu" marking, the **+1** serve

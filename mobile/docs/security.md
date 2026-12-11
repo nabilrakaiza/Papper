@@ -468,14 +468,23 @@ money: the till proposes, the database decides.
 
 - Only staff read it. The `owner` account sees counts and money from
   `owner_member_report`, never a name or number.
-- Promotional consent is a separate, unticked checkbox at registration with
-  the purpose stated, stored with `consent_at`. Withdrawing it is a toggle on
-  the member's page.
+- Registration has two separate checkboxes, both unticked by default, each
+  stating its purpose:
+  - **Storing the data (required).** The customer agrees that their name,
+    WhatsApp number and birthday are kept for the membership. **Daftarkan**
+    stays disabled until it is ticked, and `register_member` refuses without
+    it (`no_data_consent`), so an older app or a direct call cannot skip it.
+    The time is stored in `data_consent_at` (`20261212100700`). Members
+    registered before that migration have no recorded time; none was invented
+    for them.
+  - **Promotional messages (optional).** Stored with `consent_at`. It is not a
+    condition of joining, because UU PDP requires marketing consent to be
+    freely given. Withdrawing it is a toggle on the member's page.
 - `member_promo_export` (admin and superadmin) returns only members who
   consented. The CSV leaves the app through the share sheet, so whoever
   exports it is responsible for where it goes.
 - A deletion request is `erase_member` (superadmin): it blanks the name, phone
-  and birthday, withdraws consent and marks the row erased. The stamps and
+  and birthday, clears both consents and marks the row erased. The stamps and
   periods stay, anonymous, so past sales figures don't change.
 
 ## Hardening applied

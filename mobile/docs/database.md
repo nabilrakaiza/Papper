@@ -636,7 +636,7 @@ discount. All of it is enforced here; the app only displays it. Added in
 | Table | Holds |
 | --- | --- |
 | `member_settings` | one row (`id = true`): `reward_cap` (40000), `stamps_per_reward` (6), `stamp_min_total` (100000), `tumbler_discount` (3000), `birthday_window_days` (7), `membership_days` (365), `drink_categories`, `reward_categories`, `membership_menu_id` (→ `menus`, the "Member Baru" item), `updated_at`, `updated_by`. Everyone reads it; only a superadmin updates it |
-| `members` | `name`, `phone` (normalised to `62…` digits, unique), `birthday` (nullable), `promo_consent`, `consent_at`, `created_by`, `created_at`, `updated_at`, `erased_at`. Staff read it; writes only through RPCs |
+| `members` | `name`, `phone` (normalised to `62…` digits, unique), `birthday` (nullable), `promo_consent`, `consent_at` (promo consent), `data_consent_at` (agreement to store the data, required at registration since `20261212100700`; null for earlier members), `created_by`, `created_at`, `updated_at`, `erased_at`. Staff read it; writes only through RPCs |
 | `member_periods` | one row per paid membership order: `member_id`, `order_id` (unique), `starts_at`, `ends_at`. A member is active while `now()` falls in one of them |
 | `member_stamps` | one row per qualifying paid order: `member_id`, `order_id` (unique), `order_total`, `earned_at` |
 | `member_redemptions` | one row per benefit applied: `member_id`, `kind`, `order_id`, `order_item_id` (unique, → `order_items` ON DELETE CASCADE), `amount`, `stamps_used`, `period_order_id`, `created_by` |
@@ -839,7 +839,7 @@ Failed attempts are recorded deliberately — the lockout counts them.
 | `member_is_active(bigint, timestamptz)`, `member_stamp_balance(bigint)`, `days_to_birthday(date, date)` | | helpers behind the member RPCs |
 | `member_settle_order(bigint)`, `member_order_status_change()` | trigger | grant and revoke periods and stamps as an order enters or leaves `paid`; see [Members](#members) |
 | `guard_order_member()` | trigger | freezes `orders.member_id` once paid, while benefits exist, and for erased members |
-| `register_member(text, text, date, bool)` | jsonb | staff; `{ok, member_id}` or `{ok:false, reason}`; `phone_taken` also returns the existing `member_id` |
+| `register_member(text, text, date, bool, bool)` | jsonb | staff; the last argument is the customer's agreement to store their data and must be true (`no_data_consent` otherwise, `20261212100700`); `{ok, member_id}` or `{ok:false, reason}`; `phone_taken` also returns the existing `member_id` |
 | `update_member(bigint, text, text, date, bool)` | jsonb | staff; a set birthday can only be changed by a superadmin (`birthday_locked`) |
 | `erase_member(bigint)` | jsonb | superadmin; anonymises a member for a deletion request |
 | `apply_member_benefit(bigint, text)`, `remove_member_benefit(bigint)` | jsonb | staff; the only writers of `discount_amount`. Reasons: `not_found`, `order_closed`, `payer_paid`, `no_member`, `already_applied`, `not_eligible`, `no_membership_line`, `already_used`, `not_active`, `not_enough_stamps`, `not_birthday` |
