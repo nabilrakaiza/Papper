@@ -346,7 +346,7 @@ migration grants it EXECUTE on:
 | `qr_menu(token)` | the table's label, whether ordering is open, and the active, available menu: id, name, price, category. No recipe, no cost, no stock |
 | `submit_table_order(token, items, name)` | adds a `pending` row to `table_requests` with its lines |
 | `table_request_status(token, request_id)` | reads back one request — needs both the token and the request's random `public_id`. Once accepted, it adds each of **that request's own items'** kitchen state and whether the order is paid; never the rest of the order, another table's lines, or anything after a merge beyond those same items |
-| `table_bill(token)` | the bill for the table the token belongs to, **only while that table is open** (Buka meja, an unpaid order, or paid in the last 15 minutes): this visit's orders, their item names, quantities, notes, amounts, kitchen state, discount, tax and total, and the name on each order. No payment method, member, staff or anything from an earlier group. A photo of the sticker shows nothing once the table is closed |
+| `table_bill(token)` | the bill for the table the token belongs to, **only while that table is open** (Buka meja or an unpaid order; paying the last bill closes it): this visit's orders, their item names, quantities, notes, amounts, kitchen state, discount, tax and total, and the name on each order. No payment method, member, staff or anything from an earlier group. A photo of the sticker shows nothing once the table is closed |
 
 Every other new function has EXECUTE revoked from `anon` by name, because this
 project's default privileges give `anon` EXECUTE on new functions (the same
@@ -370,8 +370,10 @@ is printed on a sticker anyone can photograph, so the design assumes it leaks:
   lock on its `tables` row, so two phones cannot both slip under the limit.
 - **An empty table's orders are marked for checking ("Buka meja").** A table
   is open (`table_open_reason`, `20261211100100_table_open_gate.sql`) when
-  staff tapped Buka meja in the last 30 minutes, it has an unpaid order, or an
-  order on it was paid in the last 15 minutes; Tutup meja overrides all three.
+  staff tapped Buka meja in the last 30 minutes or it has an unpaid order;
+  Tutup meja overrides both. Paying the last unpaid order closes it at once
+  (`20261212100600`): until then it stayed open 15 minutes after payment, so
+  the next group to sit down could see the previous bill.
   Until `20261212100300` a closed table refused orders outright. The owner
   chose to let them through instead, so a customer who sits down and scans
   before anyone opens the table is not turned away: the request is stored with

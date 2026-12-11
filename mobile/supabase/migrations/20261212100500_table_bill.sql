@@ -10,9 +10,9 @@
 -- "This visit" is:
 --   * unpaid orders on the table created after its last Tutup meja (the same
 --     orders that keep it open), and
---   * orders on it paid in the last 15 minutes (the "paid" window), and not
---     before the table's latest Buka meja, so a group sitting down just after
---     another has paid does not see the previous bill.
+--   * orders on it paid since then, and since its latest Buka meja: one of
+--     two orders at the table, paid while the other is still open. Paying the last one closes the table
+--     (20261212100600), so the next group never sees the previous bill.
 --
 -- What it returns is what the bill on the table would show: item names,
 -- quantities, notes, line amounts, the discount and tax rates and the total
@@ -94,10 +94,13 @@ begin
           and (
             (ord.status = 'unpaid'
               and ord.created_at > coalesce(v_table.closed_at, '-infinity'::timestamptz))
+            -- Paid after the table's last close and its last Buka meja (which
+            -- clears closed_at), and in any case within a few hours.
             or (ord.status = 'paid'
-              and ord.paid_at > now() - interval '15 minutes'
-              and ord.paid_at > coalesce(v_table.closed_at, '-infinity'::timestamptz)
-              and ord.paid_at > coalesce(v_table.opened_at, '-infinity'::timestamptz))
+              and ord.paid_at > greatest(
+                coalesce(v_table.closed_at, '-infinity'::timestamptz),
+                coalesce(v_table.opened_at, '-infinity'::timestamptz),
+                now() - interval '6 hours'))
           )
       ) o
     ), '[]'::jsonb)

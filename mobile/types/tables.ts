@@ -67,20 +67,20 @@ export type KitchenSettings = {
 export const TABLE_REQUEST_TTL_MINUTES = 10;
 
 /**
- * Why a table takes QR orders right now (table_open_reason in
- * 20261211100100_table_open_gate.sql), or null when it does not:
+ * Why a table takes QR orders right now (table_open_reason, latest in
+ * 20261212100600_close_table_when_paid.sql), or null when it does not:
  *   order   it has an unpaid order
  *   opened  staff tapped Buka meja in the last 30 minutes
- *   paid    an order on it was paid in the last 15 minutes
+ * Paying the last unpaid order closes the table.
  */
-export type TableOpenReason = "order" | "opened" | "paid";
+export type TableOpenReason = "order" | "opened";
 
 /** A table on the cashier's Meja sheet. */
 export type StaffTable = {
   id: number;
   label: string;
   openReason: TableOpenReason | null;
-  /** When an 'opened' or 'paid' table closes itself; null otherwise. */
+  /** When an 'opened' table closes itself; null otherwise. */
   openUntil: Date | null;
   unpaidOrderIds: number[];
 };

@@ -581,9 +581,14 @@ open when:
 | --- | --- |
 | `order` | it has an unpaid order (`orders.table_id`) created after `closed_at` |
 | `opened` | `opened_at` is within the last 30 minutes |
-| `paid` | an order on it has `paid_at` within the last 15 minutes, after `closed_at` |
 
-Nothing runs to close a table; the rule is evaluated per request. Staff RPCs
+
+Paying the last unpaid order on a table closes it: the `close_table_when_paid`
+trigger on `orders` does what `close_table` does (`20261212100600`). Until
+then a table stayed open for 15 minutes after its last payment (a `paid`
+reason), long enough for the next group to see the previous bill on the QR
+page. Otherwise nothing runs to close a table; the rule is evaluated per
+request. Staff RPCs
 (cashier, admin, superadmin): `open_table(id)` sets `opened_at` and clears
 `closed_at`; `close_table(id)` clears `opened_at` and sets `closed_at`;
 `staff_tables()` lists active tables with `open_reason`, `open_until` and their
@@ -1044,7 +1049,8 @@ section of the customer page: every order on the table for this visit — from
 any phone or the till — with each line's name, quantity, note, amount, state
 (`waiting`, `cooking`, `served`) and units out, the order's discount and tax
 and its total through `order_total()`. "This visit" is the unpaid orders
-created after the table's last Tutup meja, plus orders paid in the last 15
-minutes and after the latest Buka meja. A closed table returns
+created after the table's last close, plus orders paid since then and since
+its latest Buka meja (one of two orders at the table, paid while the other is
+still open). Paying the last one closes the table, so nothing is left to show. A closed table returns
 `{ ok, open: false }` and no orders. No payment method, member or staff
 appears in it.

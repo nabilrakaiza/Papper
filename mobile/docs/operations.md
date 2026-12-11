@@ -327,8 +327,9 @@ and expects the line timing columns, so the database goes first.
 
 - **Buka meja.** When a group sits down, tap **Meja** at the top of the
   cashier's Pesanan screen → **Buka** on their table. It stays open as long as
-  it has an unpaid order, and closes by itself 30 minutes after Buka with no
-  order, or 15 minutes after the bill is paid. **Tutup** closes it at once
+  it has an unpaid order, and closes by itself as soon as all its bills are
+  paid, or 30 minutes after Buka with no order. Creating an order for that
+  table in Order Baru also opens it. **Tutup** closes it at once
   (say, the group left without ordering). A customer at a table that is not
   open can still order, but the request arrives marked **Meja belum dibuka ·
   cek dulu**: check that someone is really sitting there before **Terima**,
@@ -368,8 +369,9 @@ and expects the line timing columns, so the database goes first.
 `20261212100100_kitchen_alarm_settings.sql`,
 `20261212100200_qr_menu_hides_membership.sql`,
 `20261212100300_qr_closed_table_needs_check.sql`,
-`20261212100400_partial_serving.sql` and `20261212100500_table_bill.sql`,
-after the 20261211 ones, in that order.
+`20261212100400_partial_serving.sql`, `20261212100500_table_bill.sql` and
+`20261212100600_close_table_when_paid.sql`, after the 20261211 ones, in that
+order. From the last one on, paying a table's last bill closes the table.
 All are safe for the old app: it ignores the new columns, table and functions,
 the realtime change only makes its existing subscriptions start working, and
 the alarm defaults to the 20 minutes it already uses. The new build then adds

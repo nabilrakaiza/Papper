@@ -231,16 +231,23 @@ update tables set opened_at = now() - interval '29 minutes' where id = (select t
 select s_ok(public.table_open_reason((select t2 from s_ctx)) = 'opened', 'Buka meja lasts 30 minutes');
 update tables set opened_at = null where id = (select t2 from s_ctx);
 
--- Paying: open for 15 minutes more, then closed.
+-- Paying the last unpaid order closes the table at once (20261212100600);
+-- with a second order still unpaid it stays open.
+insert into orders (customer_name, seat, discount, is_dine_in, table_id)
+values ('S Second', 'S Meja 1', 0, true, (select t1 from s_ctx));
 select set_config('app.pin_verified', 'true', false);
-update orders set status = 'paid' where table_id = (select t1 from s_ctx) and status = 'unpaid';
+update orders set status = 'paid'
+where table_id = (select t1 from s_ctx) and status = 'unpaid' and customer_name <> 'S Second';
 select set_config('app.pin_verified', '', false);
-select s_ok(public.table_open_reason((select t1 from s_ctx)) = 'paid', 'just paid: still open');
+select s_ok(public.table_open_reason((select t1 from s_ctx)) = 'order', 'one of two paid: still open');
 
-set session_replication_role = replica;
-update orders set paid_at = now() - interval '16 minutes' where table_id = (select t1 from s_ctx);
-set session_replication_role = origin;
-select s_ok(public.table_open_reason((select t1 from s_ctx)) is null, '16 minutes after paying: closed');
+update tables set opened_at = now() where id = (select t1 from s_ctx);
+select set_config('app.pin_verified', 'true', false);
+update orders set status = 'paid' where customer_name = 'S Second';
+select set_config('app.pin_verified', '', false);
+select s_ok(public.table_open_reason((select t1 from s_ctx)) is null, 'last one paid: closed at once, Buka meja too');
+select s_ok((select closed_at is not null and opened_at is null from tables where id = (select t1 from s_ctx)),
+  'closed the way Tutup meja closes');
 
 -- Tutup meja beats an unpaid order made before it.
 select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
@@ -502,6 +509,17 @@ select s_ok((select (b -> 'orders' -> 0 -> 'lines' -> 0 ->> 'served_qty')::int f
   'printed line: 1 of 2 out, still cooking');
 select s_ok((select b -> 'orders' -> 0 -> 'lines' -> 1 ->> 'state' from s_bill) = 'waiting', 'unprinted line: waiting');
 select s_ok(not ((select b::text from s_bill) ~* 'method|member|served_by|cash'), 'no payment method, member or staff in it');
+reset role;
+
+-- The group pays: the table closes and the bill is gone for whoever scans next.
+select set_config('app.pin_verified', 'true', false);
+update orders set status = 'paid' where customer_name = 'S Group';
+select set_config('app.pin_verified', '', false);
+select s_as(null);
+set role anon;
+select s_ok((public.table_bill((select token from s_t3)) ->> 'open')::boolean = false
+            and public.table_bill((select token from s_t3)) -> 'orders' is null,
+  'after paying in full: no bill for the next group');
 reset role;
 
 do $$ begin raise notice 'all security tests passed'; end $$;
