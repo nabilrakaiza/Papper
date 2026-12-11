@@ -11,7 +11,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode, useCallback } from "react";
 import { supabase } from "../lib/supabase";
 import { isConnectionError, NO_CONNECTION } from "../lib/errors";
-import { QrSettings, TableRequest, TABLE_REQUEST_TTL_MINUTES } from "../types/tables";
+import { QrSettings, StaffTable, TableRequest, TABLE_REQUEST_TTL_MINUTES } from "../types/tables";
 import { useOrders } from "./OrderContext";
 import { useCashierAlarms } from "../hooks/useCashierAlarms";
 
@@ -28,6 +28,13 @@ type TableRequestContextType = {
   reject: (requestId: number, reason: string | null) => Promise<{ error: string | null }>;
   setEnabled: (enabled: boolean) => Promise<{ error: string | null }>;
   refetch: () => Promise<void>;
+  /** Active tables and whether each takes QR orders ("Buka meja"). */
+  tables: StaffTable[];
+  refetchTables: () => Promise<void>;
+  openTable: (tableId: number) => Promise<{ error: string | null }>;
+  closeTable: (tableId: number) => Promise<{ error: string | null }>;
+  /** Link an unpaid order to a table, or move it to another one. */
+  moveOrderToTable: (orderId: number, tableId: number) => Promise<{ error: string | null }>;
   /** Whether the queue is on screen — what counts as "someone looked at it". */
   queueOpen: boolean;
   setQueueOpen: (open: boolean) => void;
@@ -68,13 +75,25 @@ const REASON_TEXT: Record<string, string> = {
   order_not_open: "Pesanan tujuan sudah tidak terbuka. Pilih pesanan lain atau buat baru.",
   order_in_correction: "Pesanan tujuan sedang dikoreksi. Pilih pesanan lain atau buat baru.",
   payer_paid: "Pelanggan 1 di pesanan tujuan sudah membayar. Pilih pesanan lain atau buat baru.",
+  table_not_found: "Meja tidak ditemukan atau sudah tidak aktif.",
 };
+
+function toStaffTable(t: any): StaffTable {
+  return {
+    id: t.id,
+    label: t.label,
+    openReason: t.open_reason ?? null,
+    openUntil: t.open_until ? new Date(t.open_until) : null,
+    unpaidOrderIds: t.unpaid_order_ids ?? [],
+  };
+}
 
 export function TableRequestProvider({ children }: { children: ReactNode }) {
   const [requests, setRequests] = useState<TableRequest[]>([]);
   const [settings, setSettings] = useState<QrSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
+  const [tables, setTables] = useState<StaffTable[]>([]);
 
   // Here rather than on the order list so the alarms keep ringing while the
   // cashier is on another tab or in the middle of a new order.
@@ -119,9 +138,26 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Whether a table is open depends on the clock (Buka meja runs out, a paid
+  // table closes 15 minutes later) as much as on events, so this polls with the
+  // queue rather than listening for changes.
+  const fetchTables = useCallback(async () => {
+    try {
+      const { data, error } = await supabase.rpc("staff_tables");
+      if (error) {
+        console.error("Failed to fetch tables:", error);
+        return;
+      }
+      setTables(((data as any[]) ?? []).map(toStaffTable));
+    } catch (e) {
+      console.error("Failed to fetch tables:", e);
+    }
+  }, []);
+
   useEffect(() => {
     fetchRequests();
     fetchSettings();
+    fetchTables();
 
     const channel = supabase
       .channel("table-requests-channel")
@@ -135,13 +171,20 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
     const interval = setInterval(() => {
       fetchRequests();
       fetchSettings();
+      fetchTables();
     }, 60000);
 
     return () => {
       supabase.removeChannel(channel);
       clearInterval(interval);
     };
-  }, [fetchRequests, fetchSettings]);
+  }, [fetchRequests, fetchSettings, fetchTables]);
+
+  // The open state follows the orders too: an accepted request or a payment
+  // opens or closes a table.
+  useEffect(() => {
+    fetchTables();
+  }, [orders, fetchTables]);
 
   const accept = async (requestId: number, orderId: number | null, force = false): Promise<AcceptResult> => {
     try {
@@ -176,6 +219,7 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
       }
 
       await fetchRequests();
+      fetchTables();
       return { ok: true, orderId: data.order_id, printBatch: data.print_batch };
     } catch (e) {
       console.error("Failed to accept table request:", e);
@@ -214,6 +258,48 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
     return { error: null };
   };
 
+  const tableAction = async (
+    rpc: "open_table" | "close_table",
+    tableId: number,
+    failure: string
+  ): Promise<{ error: string | null }> => {
+    try {
+      const { data, error } = await supabase.rpc(rpc, { p_table_id: tableId });
+      if (error) {
+        if (isConnectionError(error)) return { error: NO_CONNECTION };
+        return { error: failure };
+      }
+      await fetchTables();
+      if (!data?.ok) return { error: REASON_TEXT[data?.reason] ?? failure };
+      return { error: null };
+    } catch (e) {
+      console.error(`Failed to ${rpc}:`, e);
+      return { error: "Terjadi kesalahan. Periksa koneksi Anda." };
+    }
+  };
+
+  const openTable = (tableId: number) => tableAction("open_table", tableId, "Gagal membuka meja.");
+  const closeTable = (tableId: number) => tableAction("close_table", tableId, "Gagal menutup meja.");
+
+  const moveOrderToTable = async (orderId: number, tableId: number) => {
+    try {
+      const { data, error } = await supabase.rpc("set_order_table", {
+        p_order_id: orderId,
+        p_table_id: tableId,
+      });
+      if (error) {
+        if (isConnectionError(error)) return { error: `${NO_CONNECTION} Pesanan belum dipindah.` };
+        return { error: "Gagal memindahkan pesanan." };
+      }
+      await fetchTables();
+      if (!data?.ok) return { error: REASON_TEXT[data?.reason] ?? "Gagal memindahkan pesanan." };
+      return { error: null };
+    } catch (e) {
+      console.error("Failed to move order:", e);
+      return { error: "Terjadi kesalahan. Periksa koneksi Anda." };
+    }
+  };
+
   return (
     <TableRequestContext.Provider
       value={{
@@ -224,6 +310,11 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
         reject,
         setEnabled,
         refetch: fetchRequests,
+        tables,
+        refetchTables: fetchTables,
+        openTable,
+        closeTable,
+        moveOrderToTable,
         queueOpen,
         setQueueOpen,
         mutedLines,

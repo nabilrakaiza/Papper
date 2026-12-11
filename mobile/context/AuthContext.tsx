@@ -2,12 +2,30 @@ import { createContext, useContext, useEffect, useState, ReactNode } from "react
 import { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 import { isConnectionError, NO_CONNECTION } from "../lib/errors";
-import { Profile } from "@/types/profile";
+import { Profile, STAFF_ROLES, TWO_STEP_ROLES } from "@/types/profile";
 import { Platform } from "react-native";
+
+/**
+ * A signed-in account the database will not serve yet, and the screen that
+ * explains it. Checked in this order:
+ *
+ *   inactive     a 'pending' account (or any role this build does not know).
+ *                Nothing to do but ask a superadmin.
+ *   mfa_verify   the account has two-step verification and this session has
+ *                not passed it (aal1). The database refuses it everything until
+ *                the code is entered.
+ *   mfa_enroll   a superadmin or owner without two-step yet. The database would
+ *                still serve them, but the app does not until they enrol.
+ *
+ * See docs/security.md#two-step-verification.
+ */
+export type AccessGate = "inactive" | "mfa_verify" | "mfa_enroll";
 
 type AuthContextType = {
   session: Session | null;
   profile: Profile | null;
+  /** Set when the account is signed in but must not reach its screens yet. */
+  gate: AccessGate | null;
   loading: boolean;
   authError: string | null;
   /** Set when a session exists but its profile could not be loaded. */
@@ -20,6 +38,7 @@ type AuthContextType = {
 const AuthContext = createContext<AuthContextType>({
   session: null,
   profile: null,
+  gate: null,
   loading: true,
   authError: null,
   profileError: null,
@@ -31,6 +50,7 @@ const AuthContext = createContext<AuthContextType>({
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [gate, setGate] = useState<AccessGate | null>(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -49,6 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(s);
       if (!s) {
         setProfile(null);
+        setGate(null);
         setProfileError(null);
         setLoading(false);
       }
@@ -106,6 +127,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const prof = data as Profile;
 
+      // A new account, before anyone promotes it. Kept signed in so the screen
+      // can say why nothing works, instead of a login that "fails" for no reason.
+      if (!(STAFF_ROLES as readonly string[]).includes(prof.role)) {
+        setProfile(prof);
+        setGate("inactive");
+        setProfileError(null);
+        setLoading(false);
+        return;
+      }
+
       // Each platform admits the roles that have screens on it. The owner
       // dashboard is built for a desktop browser and has no phone layout, so an
       // owner account is turned away from the app the same way a cashier is
@@ -131,7 +162,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      // Two-step verification. Read from the session's own token and the
+      // user's factor list, outside the auth callback (see the lock note above).
+      // nextLevel 'aal2' means the account has a verified factor.
+      const { data: aal, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+
+      if (cancelled) return;
+
+      if (aalError) {
+        if (isConnectionError(aalError)) {
+          setProfileError(NO_CONNECTION);
+          setLoading(false);
+          return;
+        }
+        console.error("Error reading assurance level:", aalError);
+      }
+
+      const nextGate: AccessGate | null =
+        aal?.nextLevel === "aal2" && aal.currentLevel !== "aal2"
+          ? "mfa_verify"
+          : TWO_STEP_ROLES.includes(prof.role) && aal?.nextLevel !== "aal2"
+          ? "mfa_enroll"
+          : null;
+
       setProfile(prof);
+      setGate(nextGate);
       setProfileError(null);
       setLoading(false);
     })();
@@ -149,7 +204,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ session, profile, loading, authError, profileError, retryProfile, signOut, clearAuthError }}
+      value={{ session, profile, gate, loading, authError, profileError, retryProfile, signOut, clearAuthError }}
     >
       {children}
     </AuthContext.Provider>

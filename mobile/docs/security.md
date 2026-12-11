@@ -12,7 +12,11 @@ assumption is:
 ## Authentication and roles
 
 Supabase Auth issues the session. A `profiles` row is created for every new
-account by the `on_auth_user_created` trigger, always with `role = 'cashier'`.
+account by the `on_auth_user_created` trigger, always with `role = 'pending'`,
+which no policy or function admits (until `20261211100000` it was `'cashier'`,
+so any account that could be created could read every order). Open sign-up is
+also off in Auth settings; staff accounts are added by hand
+([operations.md](operations.md#create-an-account)).
 
 **Roles are not client-assignable.** `handle_new_user()` previously copied the
 role out of `raw_user_meta_data`, which is whatever the client passes to
@@ -22,14 +26,71 @@ a deliberate act:
 
 ```sql
 update public.profiles set role = 'admin' where id = '<user-uuid>';
--- or 'superadmin', 'owner', or 'kitchen'
+-- or 'cashier', 'superadmin', 'owner', or 'kitchen'
 ```
 
 `profiles` has no UPDATE policy, so clients cannot change their own role either.
 
-All five roles authenticate as the same Postgres role (`authenticated`). What
-separates them is RLS policies testing `profiles.role`, plus, for `owner` and
-`kitchen`, a write-blocking trigger.
+All roles authenticate as the same Postgres role (`authenticated`). What
+separates them is one function, `app_role()`, which every RLS policy and every
+role-checking function asks (see [the access gate](#the-access-gate-app_role)),
+plus, for `owner` and `kitchen`, a write-blocking trigger.
+
+### The access gate: `app_role()`
+
+`20261211100000_staff_access_gate.sql`. The caller's role, or NULL — no access —
+when there is no session or profile, when the role is not one of the five staff
+roles (`pending`), or when the account has two-step verification and this
+session has not passed it. Everything goes through it:
+
+- every RLS policy that names a role or admits staff (the old `true` /
+  `auth.role() = 'authenticated'` policies on `orders`, `order_items`,
+  `order_payments`, `menus`, `menu_ingredients`, the QR tables and
+  `member_settings` now say `app_role() is not null`);
+- `caller_role()`, which the QR, kitchen and member functions call, is now
+  `app_role()`;
+- every older definer function that read `profiles.role` itself was re-created
+  with that lookup replaced, and `check_stock_for_order` /
+  `deduct_stock_for_order`, which checked nobody, now refuse a NULL role;
+- `reject_owner_writes`, on every table staff write to, refuses any write by a
+  session `app_role()` says no to. A function added later that forgets to check
+  the role still cannot write for a pending or unverified account.
+
+`profiles` keeps "read your own row", so a pending or unverified account can
+still read its own role: that is how the app knows which screen to show.
+`my_access()` returns the same picture (role, effective role, aal, whether a
+factor exists) for the caller only.
+
+A new role-checking function must use `app_role()` (or `caller_role()`), never
+`select role from profiles`, or it bypasses both pending accounts and two-step.
+
+### Two-step verification
+
+Supabase Auth TOTP. After a password the session's JWT says `aal: aal1`; after
+the 6-digit code, `aal2`. `app_role()` returns NULL for an account with a
+**verified** factor on an aal1 session, so the password alone opens nothing:
+not the API, not realtime, not a definer function. The app's screens
+(`components/AccessGateScreen.tsx`) are the way through, not the lock.
+
+**Per account, once enrolled.** Enforcement starts the moment an account has a
+verified factor, not by role. That gives:
+
+- a bootstrap — a superadmin or owner with no factor yet can still sign in
+  and enrol from that password session;
+- no lock-out of the old APK for accounts that have not enrolled (every
+  cashier and kitchen tablet);
+- one undo — removing the factor in the dashboard returns the account to
+  password-only.
+
+The app makes enrolment compulsory for `superadmin` and `owner`
+(`TWO_STEP_ROLES` in `types/profile.ts`): until they enrol it shows nothing
+else. The database does not force that step (it cannot tell "not enrolled yet"
+from "should never need it"), so a superadmin or owner using an old build or
+the API directly with a password still gets in until they enrol. Once they
+have, it is enforced everywhere.
+
+Recovery is a dashboard action (remove the factor), so whoever holds the
+Supabase account — itself behind two-step — is the only way back in.
 
 ### Role model
 
@@ -232,24 +293,27 @@ years.
 
 ## Row Level Security
 
-RLS is enabled on every table in `public`.
+RLS is enabled on every table in `public`. "Staff" below means
+`app_role() is not null`: any of the five roles, not pending, two-step passed
+where the account has it.
 
 | Table | Effective policy |
 | --- | --- |
 | `profiles` | read own row only; no INSERT/UPDATE/DELETE policy, so clients cannot write |
-| `menus` | anyone authenticated reads; only `superadmin` writes (insert or update); **no DELETE policy** — removal is `is_active = false` |
-| `menu_ingredients` | anyone authenticated reads; `admin` and `superadmin` manage |
+| `menus` | staff read; only `superadmin` writes (insert or update); **no DELETE policy** — removal is `is_active = false` |
+| `menu_ingredients` | staff read; `admin` and `superadmin` manage |
 | `menu_non_stock_items` | `admin` and `superadmin` read and manage; cashiers see nothing |
 | `non_stock_items` | `admin` and `superadmin` read; only `superadmin` inserts and updates; **no DELETE policy** — removal is `is_active = false`. Purchases go through `record_non_stock_purchase`, never a direct write |
 | `stock` | `admin` and `superadmin` read and update (restock); only `superadmin` inserts; **no DELETE policy** — removal is `is_active = false` |
-| `orders` | authenticated read/insert/update; **no DELETE policy** |
-| `order_items` | authenticated full access, narrowed by the trigger above. `sent_at`, `served_at`, `served_by` are owned by the `stamp_kitchen_times` trigger: a client's value is overwritten, and the served pair changes only inside `mark_items_served` |
+| `orders` | staff read/insert/update; **no DELETE policy** |
+| `order_payments` | staff full access, narrowed by the paid-order lock |
+| `order_items` | staff full access, narrowed by the trigger above. `sent_at`, `served_at`, `served_by` are owned by the `stamp_kitchen_times` trigger: a client's value is overwritten, and the served pair changes only inside `mark_items_served` |
 | `expenses` | admins read only; writes come from the trigger and `record_non_stock_purchase`; deletes come only from `delete_expense_entry` |
 | `order_override_log` | admins read only; writes come from the definer functions. Read through `override_log_report` for names, since `profiles` is own-row-only |
 | `admin_correction_log` | `superadmin` read only; writes come from `correct_stock` / `delete_expense_entry` |
-| `tables` | authenticated read of `id, label, is_active, created_at` only (column grant — the `token` is not readable by a select); writes only through the superadmin RPCs |
-| `qr_settings`, `table_requests`, `table_request_items` | authenticated read; no write grant — every write is a definer RPC that checks the caller's role |
-| `member_settings` | anyone authenticated reads; only `superadmin` updates, and only the setting columns |
+| `tables` | staff read of `id, label, is_active, created_at` only (column grant — the `token` is not readable by a select); writes only through the superadmin RPCs |
+| `qr_settings`, `table_requests`, `table_request_items` | staff read; no write grant — every write is a definer RPC that checks the caller's role |
+| `member_settings` | staff read; only `superadmin` updates, and only the setting columns |
 | `members` | `cashier`, `admin`, `superadmin` read (not `owner`); writes only through `register_member` / `update_member` / `erase_member` |
 | `member_periods`, `member_stamps`, `member_redemptions` | no client access; written by triggers and `apply_member_benefit`, read through the member RPCs |
 | `member_promos` | staff and `owner` read; `admin` and `superadmin` write |
@@ -303,6 +367,14 @@ is printed on a sticker anyone can photograph, so the design assumes it leaks:
   in `qr_settings` and whenever a staff member pauses it. Pending requests
   expire after 10 minutes. Submissions from one table are serialised by a row
   lock on its `tables` row, so two phones cannot both slip under the limit.
+- **An empty table takes no orders ("Buka meja").** A table's QR works only
+  while it is open (`table_open_reason`, `20261211100100_table_open_gate.sql`):
+  staff tapped Buka meja in the last 30 minutes, it has an unpaid order, or an
+  order on it was paid in the last 15 minutes. Tutup meja overrides all three.
+  So a photo of the sticker taken on an earlier visit does nothing from home:
+  the refusal comes before any limit is counted. A customer at an open table
+  confirms "Kirim pesanan untuk meja ini? Meja 5" before sending, and the
+  cashier can move an order to the right table (`set_order_table`).
 - **A superadmin can kill a sticker.** `regenerate_table_token` makes the old
   token dead at once and rejects that table's pending requests. Deactivating
   the table does the same without a new token.
@@ -351,14 +423,11 @@ bound the damage to a noisy queue, and regenerating the sticker ends it.
 
 ### Known-permissive by design
 
-`orders` has an UPDATE policy of `using (true)` for `authenticated`. Any
-signed-in user can edit any order. That matches how a shared-terminal POS is
-used, and the cancellation path is separately gated. Supabase's advisor flags it;
-it is a deliberate accepted risk.
-
-`orders` also carries duplicated policy pairs (two SELECT, two UPDATE) from
-earlier iterations. Permissive policies OR together, so the `using (true)` pair
-is what applies and the `auth.role()` pair is dead weight. Worth collapsing.
+`orders` has an UPDATE policy open to every staff account. Any staff member
+can edit any order. That matches how a shared-terminal POS is used, and the
+cancellation path is separately gated. It is a deliberate accepted risk. (The
+duplicated `orders` policy pairs from earlier iterations were collapsed into
+one each by `20261211100000`.)
 
 ## Members
 
@@ -407,7 +476,10 @@ Recorded here because the reasoning is easy to lose:
 
 | Issue | Fix |
 | --- | --- |
-| Signup could self-assign `role: 'admin'` | `handle_new_user` hardcodes `'cashier'` |
+| Signup could self-assign `role: 'admin'` | `handle_new_user` hardcodes the role (now `'pending'`) |
+| Every new account was a cashier, and most policies admitted any signed-in user, so anyone who could create an account read every order and payment | new accounts are `pending`; every check goes through `app_role()`; open sign-up turned off (`20261211100000`) |
+| A stolen superadmin or owner password opened everything | TOTP two-step, enforced in `app_role()` for every enrolled account (`20261211100000`) |
+| A photographed QR sticker could fill the queue from anywhere | only open tables take orders (`20261211100100`) |
 | `deduct_stock_for_order` / `check_stock_for_order` callable by `anon` | EXECUTE revoked; `p_force := true` would otherwise have let anyone drain inventory unauthenticated |
 | Those plus `log_stock_expense` ran with a mutable `search_path` | pinned to `public` — **not** `''`, since their bodies reference tables unqualified |
 | Trigger functions exposed as RPC endpoints | EXECUTE revoked from `anon` and `authenticated` |
@@ -434,10 +506,12 @@ get_advisors(type: "security")
   that set matters more than setting more PINs
 - Delete the `TEST Admin` / `TEST Kasir` production accounts
 - Enable leaked-password protection in Auth settings
-- Collapse the duplicate `orders` policies
-- `menus` and `menu_ingredients` are readable with `using (true)`, so the menu,
-  its prices and every recipe are still exposed to anyone holding the anon key.
-  Harmless for prices, less so for recipes — worth scoping to `authenticated`
+- Superadmin and owner are required to enrol in two-step by the app, not the
+  database: until they enrol, a password still opens those accounts through the
+  API. Once both have enrolled, `app_role()` could refuse aal1 for those two
+  roles outright (enrolment itself is an Auth call, not a database one, so it
+  would still work). Not done first because it would lock both out of the
+  builds already installed the moment the migration ran
 - `deduct_stock_for_order` with `p_force` subtracts with no floor, and `stock`
   has no `quantity >= 0` check, so forcing past a shortage drives stock negative
 - Order creation is three separate round trips (order, items, deduct) with no

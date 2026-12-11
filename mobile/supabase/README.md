@@ -42,13 +42,15 @@ Or paste each migration into Dashboard → SQL Editor in filename order.
 
 ## Promoting someone to admin
 
-Every new account is created as a `cashier`. `handle_new_user()` used to copy the
+Every new account is created as `pending`, which has no access at all, until
+someone gives it a role (see docs/operations.md#create-an-account). `handle_new_user()` used to copy the
 role out of `raw_user_meta_data`, which is client-supplied at signup — so anyone
 with the publishable key could register themselves as an admin. That is now
 hardcoded, and roles are changed deliberately from the SQL Editor:
 
 ```sql
 update public.profiles set role = 'admin' where id = '<user-uuid>';
+-- or 'cashier', 'superadmin', 'owner', 'kitchen'
 ```
 
 `profiles` has no UPDATE policy, so clients cannot change a role themselves.
