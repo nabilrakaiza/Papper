@@ -3,6 +3,7 @@
 //
 //   inactive     a new account nobody has promoted
 //   mfa_verify   two-step verification is on and this session needs the code
+//   mfa_recheck  the same screen, when the last code is over 30 days old
 //   mfa_enroll   a superadmin or owner who has not set two-step up yet
 //
 // Two-step is Supabase's TOTP: any authenticator app (Google Authenticator,
@@ -24,6 +25,7 @@ import { ShieldCheck, Clock } from "lucide-react-native";
 import { supabase } from "../lib/supabase";
 import { isConnectionError, NO_CONNECTION } from "../lib/errors";
 import { AccessGate, useAuth } from "../context/AuthContext";
+import { TWO_STEP_RECHECK_DAYS } from "../types/profile";
 import QrCodeView from "./QrCodeView";
 
 const CODE_LENGTH = 6;
@@ -115,7 +117,7 @@ function InactiveAccount() {
 
 // ---------------------------------------------------------------------------
 
-function VerifyTwoStep() {
+function VerifyTwoStep({ recheck = false }: { recheck?: boolean }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -150,7 +152,9 @@ function VerifyTwoStep() {
       </View>
       <Text className="text-xl font-black text-gray-900 text-center mb-2">Verifikasi dua langkah</Text>
       <Text className="text-sm font-bold text-gray-500 text-center mb-6">
-        Buka aplikasi autentikator di HP Anda dan masukkan 6 angka untuk Papper.
+        {recheck
+          ? `Demi keamanan, masukkan kode verifikasi lagi (setiap ${TWO_STEP_RECHECK_DAYS} hari). Buka aplikasi autentikator di HP Anda dan masukkan 6 angka untuk Papper.`
+          : "Buka aplikasi autentikator di HP Anda dan masukkan 6 angka untuk Papper."}
       </Text>
 
       <View className="bg-yellow-100 rounded-3xl px-6 py-6">
@@ -312,5 +316,6 @@ function EnrolTwoStep() {
 export default function AccessGateScreen({ gate }: { gate: AccessGate }) {
   if (gate === "inactive") return <InactiveAccount />;
   if (gate === "mfa_verify") return <VerifyTwoStep />;
+  if (gate === "mfa_recheck") return <VerifyTwoStep recheck />;
   return <EnrolTwoStep />;
 }

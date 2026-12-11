@@ -55,6 +55,33 @@ shows **Aktifkan verifikasi dua langkah**: scan the QR with the phone, type the
 code, done. From then on every new sign-in asks for the code, on the tablet and
 on the web.
 
+**Every 30 days the code is asked again**, even on a device that stays signed
+in. The app shows the same code screen with "Demi keamanan, masukkan kode
+verifikasi lagi (setiap 30 hari)": open the authenticator app, type the 6
+digits, and carry on where you were. No password, no sign-out. Until the code
+is entered that account sees no data, so if a screen suddenly shows nothing,
+look for the code screen. The 30 days count from the last time the code was
+typed on that device, so a device used rarely may ask the first time it is
+opened.
+
+**Trying it on the local stack.** Sign in with a superadmin or owner test
+account and enter the code. Then, in the local database (`docker exec -it
+supabase_db_papper-test psql -U postgres`), age that session's check:
+
+```sql
+update auth.mfa_amr_claims set updated_at = now() - interval '31 days'
+where authentication_method = 'totp'
+  and session_id in (select s.id from auth.sessions s join auth.users u on u.id = s.user_id
+                     where u.email = 'superadmin@papper.test');
+```
+
+The token the device holds right now still carries the recent time; the next
+one, at the hourly token refresh, carries the aged one. So within the hour
+(keep the app or tab open, or open it again after an hour) the code screen
+appears and the database refuses that account's requests. Entering the code
+clears it. The `security_test.sql` checks cover the same rule at 29 and 31
+days without waiting.
+
 The database enforces it, not just the app: once an account has a verified
 factor, a password-only session of it is refused everything (see
 [security.md](security.md#two-step-verification)). Other roles may enrol too,
@@ -377,13 +404,17 @@ and expects the line timing columns, so the database goes first.
 `20261212100200_qr_menu_hides_membership.sql`,
 `20261212100300_qr_closed_table_needs_check.sql`,
 `20261212100400_partial_serving.sql`, `20261212100500_table_bill.sql`,
-`20261212100600_close_table_when_paid.sql` and
-`20261212100700_member_data_consent.sql`, after the 20261211 ones, in that
+`20261212100600_close_table_when_paid.sql`,
+`20261212100700_member_data_consent.sql` and
+`20261212100800_two_step_recheck.sql`, after the 20261211 ones, in that
 order. From `100600` on, paying a table's last bill closes the table.
 `100700` makes the data-consent box required, so **the old app can no longer
 register members** once it is applied (it shows "Permintaan ditolak."); apply
-it when the new build goes onto the tablets. The others are safe for the old
-app: it ignores the new columns, table and functions,
+it when the new build goes onto the tablets. `100800` asks superadmin and
+owner for the code every 30 days; an older build has no re-check screen, so
+once an account's code is over 30 days old that build just shows empty
+screens, and signing out and in again (which asks for the code) fixes it. The
+others are safe for the old app: it ignores the new columns, table and functions,
 the realtime change only makes its existing subscriptions start working, and
 the alarm defaults to the 20 minutes it already uses. The new build then adds
 the settings screen, the prompts, the "cek dulu" marking, the **+1** serve

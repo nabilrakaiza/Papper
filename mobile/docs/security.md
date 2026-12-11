@@ -89,8 +89,27 @@ from "should never need it"), so a superadmin or owner using an old build or
 the API directly with a password still gets in until they enrol. Once they
 have, it is enforced everywhere.
 
+**Asked again every 30 days** (`20261212100800`). A session that passed the
+code used to keep aal2 for as long as it lived, so a tablet or laptop was
+remembered for good. Now `app_role()` also needs this session's latest
+second-factor check to be at most `two_step_recheck_days()` (30) days old. The
+time comes from the JWT's `amr` claim (`{"method":"totp","timestamp":…}`),
+which GoTrue fills from `auth.mfa_amr_claims` for the session: a token refresh
+keeps the original time, and entering the code again on the same session moves
+it forward. Both were checked on the local stack. Reading the claim adds no
+table lookup to `app_role()`. Past 30 days the account gets nothing, exactly
+like aal1, until the code is entered; nobody is signed out.
+
+The app mirrors it with `TWO_STEP_RECHECK_DAYS` (`types/profile.ts`; keep the
+two equal) and `twoStepIsStale` (`lib/twoStep.ts`), and shows the code screen
+with "Demi keamanan, masukkan kode verifikasi lagi (setiap 30 hari)". It checks
+on every token refresh, on returning to the app or browser tab, and every 5
+minutes, so an app left open past the limit asks too. Like the rest of this
+gate it applies to any account with a verified factor, not only
+`TWO_STEP_ROLES`.
+
 Recovery is a dashboard action (remove the factor), so whoever holds the
-Supabase account — itself behind two-step — is the only way back in.
+Supabase account (itself behind two-step) is the only way back in.
 
 ### Role model
 

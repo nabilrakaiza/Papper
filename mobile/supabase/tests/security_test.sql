@@ -1,8 +1,9 @@
 -- Rule tests for the staff access gate (20261211100000), the Buka meja table
 -- gate (20261211100100), the kitchen alarm setting (20261212100100), the
 -- membership menu kept off the QR menu (20261212100200), closed-table orders
--- flagged for checking (20261212100300), partial serving (20261212100400) and
--- the table's bill on the QR page (20261212100500).
+-- flagged for checking (20261212100300), partial serving (20261212100400),
+-- the table's bill on the QR page (20261212100500) and the 30-day two-step
+-- re-check (20261212100800).
 --
 -- Run like members_test.sql: against a throwaway local Postgres holding every
 -- migration, the Supabase stubs and the staff accounts from fixtures.sql. It
@@ -32,13 +33,23 @@ begin
   raise exception 'FAILED: expected an error: %', p_msg;
 end $$;
 
--- Act as a user: the JWT subject and its `aal` claim, then the API role.
-create or replace function s_as(p_user uuid, p_aal text default 'aal1') returns void
+-- Act as a user: the JWT subject, its `aal` claim and, like GoTrue, an `amr`
+-- list with the password sign-in and (at aal2) the TOTP check, p_totp_age ago.
+create or replace function s_as(p_user uuid, p_aal text default 'aal1',
+                                p_totp_age interval default interval '1 minute') returns void
 language plpgsql as $$
+declare
+  v_now bigint := extract(epoch from now())::bigint;
+  v_amr jsonb := jsonb_build_array(jsonb_build_object('method', 'password', 'timestamp', v_now - 3600));
 begin
+  if p_aal = 'aal2' then
+    v_amr := v_amr || jsonb_build_object('method', 'totp',
+                                         'timestamp', v_now - extract(epoch from p_totp_age)::bigint);
+  end if;
   perform set_config('request.jwt.claim.sub', coalesce(p_user::text, ''), false);
   perform set_config('request.jwt.claims',
-    case when p_user is null then '' else jsonb_build_object('sub', p_user, 'aal', p_aal)::text end, false);
+    case when p_user is null then ''
+         else jsonb_build_object('sub', p_user, 'aal', p_aal, 'amr', v_amr)::text end, false);
 end $$;
 
 grant execute on function s_ok(boolean, text), s_raises(text, text) to anon, authenticated;
@@ -151,6 +162,45 @@ reset role;
 select s_as('00000000-0000-0000-0000-0000000000e3', 'aal2');
 set role authenticated;
 select s_ok(public.owner_sales_report(current_date, current_date) is not null, 'owner + aal2: owner report');
+reset role;
+
+-- The code is asked again every two_step_recheck_days() (20261212100800).
+select s_ok(public.two_step_recheck_days() = 30, 'two-step re-check is 30 days');
+
+select s_as('00000000-0000-0000-0000-0000000000e2', 'aal2', interval '29 days 23 hours');
+set role authenticated;
+select s_ok(public.app_role() = 'superadmin', 'code entered 29 days ago: still in');
+reset role;
+
+select s_as('00000000-0000-0000-0000-0000000000e2', 'aal2', interval '31 days');
+set role authenticated;
+select s_ok(public.app_role() is null, 'code entered 31 days ago: no access');
+select s_ok((select count(*) from orders) = 0, 'code entered 31 days ago: reads no orders');
+select s_raises($$select public.list_tables_with_tokens()$$, 'code entered 31 days ago: no QR tokens');
+reset role;
+
+select s_as('00000000-0000-0000-0000-0000000000e3', 'aal2', interval '31 days');
+set role authenticated;
+select s_raises($$select public.owner_sales_report(current_date, current_date)$$, 'owner, code 31 days old: no owner report');
+reset role;
+
+-- aal2 with no second-factor time in amr (a malformed or foreign token): refused.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000e2', false);
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-0000-0000-0000000000e2',
+  'aal', 'aal2', 'amr', jsonb_build_array(jsonb_build_object('method', 'password', 'timestamp', 1)))::text, false);
+set role authenticated;
+select s_ok(public.app_role() is null, 'aal2 without a totp time: no access');
+reset role;
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-0000-0000-0000000000e2',
+  'aal', 'aal2', 'amr', 'not a list'::text)::text, false);
+set role authenticated;
+select s_ok(public.app_role() is null, 'aal2 with a malformed amr: no access, no error');
+reset role;
+
+-- No factor enrolled: the age doesn't matter (a cashier signed in long ago).
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'), 'aal1');
+set role authenticated;
+select s_ok(public.app_role() = 'cashier', 'no factor, old session: still in');
 reset role;
 
 -- An account without a factor is unaffected by any of this.

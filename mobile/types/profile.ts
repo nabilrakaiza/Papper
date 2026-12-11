@@ -12,3 +12,10 @@ export const STAFF_ROLES = ['cashier', 'admin', 'superadmin', 'owner', 'kitchen'
 
 /** Roles the app makes enrol in two-step verification before anything else. */
 export const TWO_STEP_ROLES: readonly Profile['role'][] = ['superadmin', 'owner'];
+
+/**
+ * Days a session's two-step check lasts before the code is asked again. The
+ * database enforces it: two_step_recheck_days() in
+ * supabase/migrations/20261212100800_two_step_recheck.sql. Keep the two equal.
+ */
+export const TWO_STEP_RECHECK_DAYS = 30;

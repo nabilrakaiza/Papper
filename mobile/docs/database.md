@@ -788,7 +788,9 @@ Failed attempts are recorded deliberately — the lockout counts them.
 | Function | Returns | Notes |
 | --- | --- | --- |
 | `handle_new_user()` | trigger | creates a `profiles` row, always as `'pending'` |
-| `app_role()` | text | the caller's role, or NULL for no session, a `pending` account, or an account with a verified TOTP factor on an aal1 session. Every policy and role check uses it; see [security.md](security.md#the-access-gate-app_role) |
+| `app_role()` | text | the caller's role, or NULL for no session, a `pending` account, or an account with a verified TOTP factor on an aal1 session or one whose last code is over `two_step_recheck_days()` (30) days old (`20261212100800`). Every policy and role check uses it; see [security.md](security.md#the-access-gate-app_role) |
+| `two_step_recheck_days()` | integer | 30; mirrored by `TWO_STEP_RECHECK_DAYS` in `types/profile.ts` |
+| `two_step_verified_at()` | bigint | Unix time of this session's latest second-factor check, from the JWT's `amr` claim, or NULL |
 | `caller_role()` | text | `app_role()`, under the name the QR, kitchen and member functions use |
 | `my_access()` | jsonb | the caller's own `role`, `effective_role`, `aal`, `has_verified_factor`; what the app checks after login |
 | `check_stock_for_order(jsonb)` | jsonb | `{shortages: [...]}`, no writes |
