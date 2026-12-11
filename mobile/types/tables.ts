@@ -51,3 +51,25 @@ export const WARN_LINE_MINUTES = 10;
 
 /** Pending requests older than this are expired by the database. */
 export const TABLE_REQUEST_TTL_MINUTES = 10;
+
+/**
+ * Why a table takes QR orders right now (table_open_reason in
+ * 20261211100100_table_open_gate.sql), or null when it does not:
+ *   order   it has an unpaid order
+ *   opened  staff tapped Buka meja in the last 30 minutes
+ *   paid    an order on it was paid in the last 15 minutes
+ */
+export type TableOpenReason = "order" | "opened" | "paid";
+
+/** A table on the cashier's Meja sheet. */
+export type StaffTable = {
+  id: number;
+  label: string;
+  openReason: TableOpenReason | null;
+  /** When an 'opened' or 'paid' table closes itself; null otherwise. */
+  openUntil: Date | null;
+  unpaidOrderIds: number[];
+};
+
+/** Minutes a Buka meja lasts with no order. Mirrors table_open_reason. */
+export const TABLE_OPEN_MINUTES = 30;

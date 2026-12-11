@@ -9,6 +9,7 @@ import * as NavigationBar from 'expo-navigation-bar';
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { useFonts, Nunito_700Bold } from "@expo-google-fonts/nunito";
 import { startTrail } from "../lib/printerTrail";
+import AccessGateScreen from "../components/AccessGateScreen";
 
 function Spinner() {
   return (
@@ -55,7 +56,7 @@ function targetFor(
 
 // app/_layout.tsx
 function RootNavigator() {
-  const { session, profile, loading, profileError, retryProfile, signOut } = useAuth();
+  const { session, profile, gate, loading, profileError, retryProfile, signOut } = useAuth();
   const [ready, setReady] = useState(false);
   const segments = useSegments();
 
@@ -68,9 +69,13 @@ function RootNavigator() {
   // one used to re-fire the redirect and throw the user back to their first
   // screen.
   const hasSession = !!session;
+  //
+  // Null while an access gate is up: the gate screen renders instead of any
+  // route, and redirecting underneath it would only mount screens whose
+  // queries the database is about to refuse.
   const target = useMemo(
-    () => targetFor(hasSession, profile?.role, profileError),
-    [hasSession, profile?.role, profileError]
+    () => (gate ? null : targetFor(hasSession, profile?.role, profileError)),
+    [gate, hasSession, profile?.role, profileError]
   );
 
   // Already somewhere this user belongs: a reload on the web lands on the URL
@@ -150,6 +155,12 @@ function RootNavigator() {
         </TouchableOpacity>
       </View>
     );
+  }
+
+  // Signed in, but the database will not serve this account yet: a new
+  // account nobody has promoted, or two-step verification to enrol in or pass.
+  if (session && profile && gate) {
+    return <AccessGateScreen gate={gate} />;
   }
 
   // Nothing renders until the route matches who is logged in. router.replace

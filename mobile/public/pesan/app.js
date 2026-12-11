@@ -20,6 +20,7 @@
     menu: [],
     cart: {}, // menu id -> { qty, note }
     canOrder: false,
+    tableLabel: "",
     pollTimer: null,
   };
 
@@ -196,6 +197,9 @@
 
   function showCart() {
     $("submit-error").hidden = true;
+    $("confirm-table").hidden = true;
+    $("submit").hidden = false;
+    $("cart-table").textContent = state.tableLabel;
     show("cart");
     renderCart();
   }
@@ -210,10 +214,27 @@
     invalid_items: "Pesanan tidak valid. Periksa jumlahnya (maksimal 20 per menu).",
     too_many_items: "Maksimal 50 item per pesanan.",
     unavailable: "Ada menu yang baru saja habis. Menu sudah diperbarui, periksa lagi pesanan Anda.",
+    table_closed: "Meja belum dibuka. Silakan panggil pelayan untuk membuka meja ini, lalu kirim lagi.",
   };
 
+  // First tap on "Kirim": show which table this goes to and ask. The order
+  // only leaves on "Ya, kirim".
+  function askTable() {
+    $("submit-error").hidden = true;
+    $("confirm-table-label").textContent = state.tableLabel;
+    $("submit").hidden = true;
+    $("confirm-table").hidden = false;
+  }
+
+  function notMyTable() {
+    $("confirm-table").hidden = true;
+    $("submit").hidden = false;
+    $("submit-error").textContent = "Pindai QR yang ada di meja tempat Anda duduk. Pesanan belum dikirim.";
+    $("submit-error").hidden = false;
+  }
+
   function submit() {
-    var button = $("submit");
+    var button = $("confirm-yes");
     button.disabled = true;
     $("submit-error").hidden = true;
 
@@ -228,6 +249,8 @@
       p_customer_name: $("customer-name").value.trim() || null,
     }).then(function (res) {
       button.disabled = false;
+      $("confirm-table").hidden = true;
+      $("submit").hidden = false;
       if (!res || !res.ok) {
         var text = REASONS[res && res.reason] || "Pesanan gagal dikirim. Silakan coba lagi.";
         if (res && res.reason === "closed" && res.opens_at) text += " Buka pukul " + res.opens_at + "–" + res.closes_at + ".";
@@ -244,6 +267,8 @@
       watchStatus(res.request_id);
     }).catch(function () {
       button.disabled = false;
+      $("confirm-table").hidden = true;
+      $("submit").hidden = false;
       $("submit-error").textContent = "Tidak ada koneksi. Periksa internet Anda lalu coba lagi.";
       $("submit-error").hidden = false;
     });
@@ -363,6 +388,7 @@
         return false;
       }
       $("table-label").textContent = res.table_label;
+      state.tableLabel = res.table_label;
       document.title = "Pesan · " + res.table_label;
       state.menu = res.menu || [];
       state.canOrder = !!(res.enabled && res.open);
@@ -377,6 +403,11 @@
       } else if (!res.open) {
         notice.textContent = "Pesan lewat QR buka pukul " + res.opens_at + "–" + res.closes_at + ". Menu tetap bisa dilihat.";
         notice.hidden = false;
+      } else if (res.table_open === false) {
+        // The cart still works: the waiter can open the table while the
+        // customer chooses, and the send says so if they have not.
+        notice.textContent = "Meja ini belum dibuka untuk pesan lewat QR. Silakan panggil pelayan. Menu tetap bisa dipilih.";
+        notice.hidden = false;
       } else {
         notice.hidden = true;
       }
@@ -387,7 +418,9 @@
 
   $("open-cart").addEventListener("click", showCart);
   $("cart-back").addEventListener("click", showMenu);
-  $("submit").addEventListener("click", submit);
+  $("submit").addEventListener("click", askTable);
+  $("confirm-yes").addEventListener("click", submit);
+  $("confirm-no").addEventListener("click", notMyTable);
   $("order-again").addEventListener("click", function () {
     stopPolling();
     try { localStorage.removeItem(storageKey); } catch (e) { /* ignore */ }

@@ -36,6 +36,7 @@
 
     <section id="view-cart" class="view" hidden>
       <button id="cart-back" class="link">&larr; Kembali ke menu</button>
+      <div class="table-banner">Pesanan untuk <strong id="cart-table"></strong></div>
       <h2>Pesanan Anda</h2>
       <div id="cart-lines"></div>
       <label class="field">
@@ -45,6 +46,15 @@
       <div class="total-row"><span>Total (sebelum pajak)</span><strong id="cart-total"></strong></div>
       <div id="submit-error" class="error" hidden></div>
       <button id="submit" class="primary">Kirim ke kasir</button>
+      <!-- Asked once before sending: an order placed from a photo of another
+           table's sticker, or a sticker swapped between tables, goes to the
+           wrong table otherwise. -->
+      <div id="confirm-table" class="confirm-table" hidden>
+        <p>Kirim pesanan untuk meja ini? <strong id="confirm-table-label"></strong></p>
+        <p class="fineprint">Pastikan nomor ini sama dengan meja tempat Anda duduk.</p>
+        <button id="confirm-yes" class="primary">Ya, kirim</button>
+        <button id="confirm-no" class="link">Bukan meja saya</button>
+      </div>
       <p class="fineprint">Pesanan baru diproses setelah diterima kasir.</p>
     </section>
 

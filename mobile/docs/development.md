@@ -111,7 +111,9 @@ The migrations replay onto plain Postgres (17 is what has been used) once the
 Supabase pieces they expect exist. `supabase/tests/stubs.sql` creates them: the
 `anon`/`authenticated`/`service_role` roles, an `extensions` schema with
 `pgcrypto` and `uuid-ossp`, and a stub `auth` schema whose `auth.uid()` reads
-the `request.jwt.claim.sub` setting.
+the `request.jwt.claim.sub` setting, `auth.jwt()` reads `request.jwt.claims`
+(where the session's `aal` lives), and `auth.mfa_factors` holds enrolled
+two-step factors.
 
 ```sh
 initdb -D /tmp/papper-pg -U postgres -A trust --locale=C -E UTF8
@@ -123,10 +125,12 @@ for f in supabase/migrations/*.sql; do
 done
 psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures.sql
 psql -v ON_ERROR_STOP=1 -f supabase/tests/members_test.sql
+psql -v ON_ERROR_STOP=1 -f supabase/tests/security_test.sql
 ```
 
-The last command must end with the notice `all member tests passed`; every
-check raises on failure. The test leaves its menus and members behind, so run it
+The last two must end with the notices `all member tests passed` and `all
+security tests passed` (pending accounts, two-step, Buka meja); every check
+raises on failure. The test leaves its menus and members behind, so run it
 on a fresh database each time, and **never against the hosted project**.
 
 On macOS, if `postgres` refuses to start with a message about being

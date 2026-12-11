@@ -17,7 +17,7 @@ trigger on `auth.users`.
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | uuid PK | FK → `auth.users(id)` ON DELETE CASCADE |
-| `role` | text | `'cashier'` (default), `'admin'`, `'superadmin'`, `'owner'` or `'kitchen'` — see [security.md](security.md#role-model) |
+| `role` | text | `'pending'` (default: no access until promoted), `'cashier'`, `'admin'`, `'superadmin'`, `'owner'` or `'kitchen'` — see [security.md](security.md#role-model) |
 | `name` | text | display name |
 | `pin_hash` | text | bcrypt hash of a 6-digit manager PIN; **not client-readable** |
 
@@ -563,8 +563,27 @@ it; it never writes `orders` itself. Security model:
 ```
 
 **`tables`** — `id`, `label` (unique, case- and space-insensitively), `token`
-(22-character URL-safe random, unique), `is_active`, `created_at`. Tables are
+(22-character URL-safe random, unique), `is_active`, `created_at`; `opened_at`
+/ `opened_by` (last Buka meja) and `closed_at` (last Tutup meja). Tables are
 never deleted; retire one with `is_active = false`.
+
+**Open tables ("Buka meja", `20261211100100`).** `submit_table_order` refuses
+with `table_closed` unless `table_open_reason(table)` says the table is open:
+
+| Reason | When |
+| --- | --- |
+| `order` | it has an unpaid order (`orders.table_id`) created after `closed_at` |
+| `opened` | `opened_at` is within the last 30 minutes |
+| `paid` | an order on it has `paid_at` within the last 15 minutes, after `closed_at` |
+
+Nothing runs to close a table; the rule is evaluated per request. Staff RPCs
+(cashier, admin, superadmin): `open_table(id)` sets `opened_at` and clears
+`closed_at`; `close_table(id)` clears `opened_at` and sets `closed_at`;
+`staff_tables()` lists active tables with `open_reason`, `open_until` and their
+unpaid order ids; `set_order_table(order, table)` links an unpaid order to a
+table (renaming its `seat` to the label, and clearing that table's
+`closed_at`) or, with a null table, unlinks it. `qr_menu` also returns
+`table_open`, so the customer page can say so before a cart is built.
 
 **`qr_settings`** — a single row (`id = true`): `enabled`, `opens_at`,
 `closes_at` (Asia/Jakarta wall clock; `closes_at` earlier than `opens_at` runs
@@ -756,7 +775,10 @@ Failed attempts are recorded deliberately — the lockout counts them.
 
 | Function | Returns | Notes |
 | --- | --- | --- |
-| `handle_new_user()` | trigger | creates a `profiles` row, always as `'cashier'` |
+| `handle_new_user()` | trigger | creates a `profiles` row, always as `'pending'` |
+| `app_role()` | text | the caller's role, or NULL for no session, a `pending` account, or an account with a verified TOTP factor on an aal1 session. Every policy and role check uses it; see [security.md](security.md#the-access-gate-app_role) |
+| `caller_role()` | text | `app_role()`, under the name the QR, kitchen and member functions use |
+| `my_access()` | jsonb | the caller's own `role`, `effective_role`, `aal`, `has_verified_factor`; what the app checks after login |
 | `check_stock_for_order(jsonb)` | jsonb | `{shortages: [...]}`, no writes |
 | `deduct_stock_for_order(int, bool)` | void | decrements stock; `p_force` skips the shortage check |
 | `log_stock_expense()` | trigger | logs an `expenses` row on insert, and on any quantity increase; skipped when `app.stock_correction` is set |
@@ -908,6 +930,12 @@ means `lib/constants.ts` and a new migration that re-creates
 `sales_report_data` from that body, together. Any migration that re-creates
 `sales_report_data` must start from the latest body; otherwise it silently
 drops whatever the one before it added.
+
+The same holds for the definer functions that check the caller's role
+(`owner_orders`, `owner_sales_report`, `owner_purchase_report`, the PIN
+functions, `correct_stock`, `stock_usage_report` and the rest listed in that
+migration): their latest bodies are in `20261211100000_staff_access_gate.sql`,
+which swapped each one's role lookup for `app_role()`. Copy from there.
 
 `owner_sales_report` and `daily_sales_report` are both thin wrappers over
 `sales_report_data`, so the cashier's figures for a day always match the

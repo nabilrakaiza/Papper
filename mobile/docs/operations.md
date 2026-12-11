@@ -19,16 +19,25 @@ order by p.role, p.name;
 
 ### Create an account
 
-Add the user in Dashboard → Authentication → Users. A `profiles` row appears
-automatically as a **cashier**. Signup metadata cannot set a role.
+Open sign-up is off (Dashboard → Authentication → Sign In / Providers →
+"Allow new users to sign up"), so staff accounts are made by hand:
 
-### Promote to admin or superadmin
+1. Dashboard → Authentication → Users → **Add user** → **Create new user**,
+   with their email and a password, and "Auto Confirm User" ticked.
+2. A `profiles` row appears automatically as **pending**: the account can
+   sign in but sees only "Akun belum aktif" and the database gives it nothing.
+   Signup metadata cannot set a role.
+3. Give it a role and a name in the SQL Editor (next section). On the device,
+   **Periksa lagi** then lets them in.
+
+### Promote: give an account its role
 
 ```sql
-update public.profiles set role = 'admin' where id = '<user-uuid>';
--- or
-update public.profiles set role = 'superadmin' where id = '<user-uuid>';
+update public.profiles set role = 'cashier', name = 'Nama' where id = '<user-uuid>';
+-- or 'admin', 'superadmin', 'owner', 'kitchen'
 ```
+
+To take access away without deleting the account, set it back to `pending`.
 
 Only do this for people who genuinely administer the system. The PIN gate
 constrains cashiers, not admins/superadmins — every extra admin is one more
@@ -36,6 +45,29 @@ person who can cancel sales without approval. `superadmin` additionally
 writes to `menus` directly (cost mode, creating/removing menu items) and
 creates new stock item types — see
 [security.md](security.md#role-model).
+
+### Two-step verification (superadmin and owner)
+
+Superadmin and owner accounts must use a 6-digit code from an authenticator
+app on their phone (Google Authenticator, Microsoft Authenticator, 1Password)
+as well as the password. The first time one signs in on the new build, the app
+shows **Aktifkan verifikasi dua langkah**: scan the QR with the phone, type the
+code, done. From then on every new sign-in asks for the code, on the tablet and
+on the web.
+
+The database enforces it, not just the app: once an account has a verified
+factor, a password-only session of it is refused everything (see
+[security.md](security.md#two-step-verification)). Other roles may enrol too,
+but the app only requires it of these two.
+
+**Lost phone / deleted authenticator app.** Dashboard → Authentication → Users
+→ the account → remove its MFA factor (or in the SQL Editor:
+`delete from auth.mfa_factors where user_id = '<user-uuid>';`). The next
+sign-in asks them to enrol again. Do it only once you are sure who is asking.
+
+**Before the superadmin enrols**, every device the superadmin uses must run the
+new build: an old APK cannot ask for the code, so once the factor exists it is
+locked out for that account (cashier and kitchen tablets are unaffected).
 
 ### Remove someone
 
@@ -293,6 +325,17 @@ and expects the line timing columns, so the database goes first.
 
 ### Day to day
 
+- **Buka meja.** A table's QR only takes orders while the table is open. When
+  a group sits down, tap **Meja** at the top of the cashier's Pesanan screen →
+  **Buka** on their table. It stays open as long as it has an unpaid order, and
+  closes by itself 30 minutes after Buka with no order, or 15 minutes after
+  the bill is paid. **Tutup** closes it at once (say, the group left without
+  ordering). A customer at a closed table sees "Meja belum dibuka. Silakan
+  panggil pelayan." and can still browse the menu.
+- **Wrong table, or an order typed at the till:** the pin icon on the order
+  card → pick the right table. The order moves (its seat is renamed) and that
+  table opens for QR. Use it too to link a till order to its table, so the
+  group can add more by QR.
 - **Pause** ordering from the cashier's queue (Pesanan Meja → switch) when the
   kitchen is overwhelmed. The customer page then says to order at the till.
 - **A sticker has been copied or photographed by someone outside:** Meja & QR
@@ -310,6 +353,21 @@ and expects the line timing columns, so the database goes first.
   or tax.
 - **An alarm keeps ringing:** a line has waited 20+ minutes. Serve it (monitor
   or Diantar…), or tap the bell on that device to mute it there.
+
+### Rolling out the security changes (20261211…)
+
+`20261211100000_staff_access_gate.sql` (pending accounts, two-step) and
+`20261211100100_table_open_gate.sql` (Buka meja). Both are safe for the old app
+until two-step is turned on, so:
+
+1. Apply both migrations, after the 20261209 ones. From that moment every QR
+   table is closed until staff open it, which the old app cannot do: apply
+   them together with the new build, or not before the day the tablets update.
+2. Deploy the web build, then install the new APK on every tablet.
+3. Superadmin and owner sign in on the new build and enrol two-step (see
+   [Two-step verification](#two-step-verification-superadmin-and-owner)).
+   Superadmin: only once all of *your* devices run the new build.
+4. Check: a cashier tablet works as before; the owner's web asks for the code.
 
 ### Looking at the queue
 

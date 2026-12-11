@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { Printer, Check, RefreshCw, ChefHat, Receipt, Utensils, Pencil, UtensilsCrossed, ShoppingBag, Undo2, QrCode, Bell, BellOff, Combine } from "lucide-react-native";
+import { Printer, Check, RefreshCw, ChefHat, Receipt, Utensils, Pencil, UtensilsCrossed, ShoppingBag, Undo2, QrCode, Bell, BellOff, Combine, MapPin } from "lucide-react-native";
 import { useOrders } from "../../../context/OrderContext";
 import { usePrinter, PrinterRole } from "../../../context/PrinterContext";
 import { Order } from "../../../types/order";
@@ -31,6 +31,7 @@ import { useTableRequests } from "../../../context/TableRequestContext";
 import TableRequestQueue from "../../../components/TableRequestQueue";
 import ServeSheet from "../../../components/ServeSheet";
 import MergeOrderDialog from "../../../components/MergeOrderDialog";
+import TableStatusSheet from "../../../components/TableStatusSheet";
 import { alarmApplies, orderKitchenSummary, roundStateLabel } from "../../../lib/kitchenStatus";
 import { SLOW_LINE_MINUTES, WARN_LINE_MINUTES } from "../../../types/tables";
 
@@ -50,6 +51,8 @@ type OrderCardProps = {
   onCorrectPress: (order: Order) => void;
   onServePress: (order: Order) => void;
   onMergePress: (order: Order) => void;
+  /** Which table the order is at: fixes a QR order from the wrong table. */
+  onMovePress: (order: Order) => void;
   onMuteLines: (keys: string[]) => void;
   mutedLines: Set<string>;
 };
@@ -143,6 +146,7 @@ function OrderCard({
   onCorrectPress,
   onServePress,
   onMergePress,
+  onMovePress,
   onMuteLines,
   mutedLines,
 }: OrderCardProps) {
@@ -238,6 +242,12 @@ function OrderCard({
           {!isPaid && !correcting && !split && (
             <TouchableOpacity onPress={() => onMergePress(order)}>
               <Combine size={19} color="#8b5cf6" />
+            </TouchableOpacity>
+          )}
+
+          {!isPaid && order.isDineIn && (
+            <TouchableOpacity onPress={() => onMovePress(order)}>
+              <MapPin size={19} color="#0ea5e9" />
             </TouchableOpacity>
           )}
 
@@ -392,7 +402,13 @@ function OrderCard({
 
 export default function CashierHomeScreen() {
   const { orders, loading, error, refetch, markItemsSent, markItemsServed, mergeOrders } = useOrders();
-  const { requests, queueOpen, setQueueOpen, mutedLines, muteLines, settings } = useTableRequests();
+  const { requests, queueOpen, setQueueOpen, mutedLines, muteLines, settings, tables } = useTableRequests();
+
+  // The Meja sheet: open/close tables for QR ordering, or (with an order)
+  // move that order to another table.
+  const [tablesOpen, setTablesOpen] = useState(false);
+  const [moveOrder, setMoveOrder] = useState<Order | null>(null);
+  const openTableCount = tables.filter((t) => t.openReason != null).length;
 
   // The order a just-accepted table request went into, waiting for the order
   // list to catch up so its kitchen ticket can print. A closure over `orders`
@@ -639,6 +655,19 @@ export default function CashierHomeScreen() {
             the native module mishandles. It is also what a cashier reaches for
             when a print seems stuck, which is the worst possible moment. */}
         <View className="flex-row gap-2">
+          {/* Only once tables exist: a cafe not using QR ordering never sees it. */}
+          {tables.length > 0 && (
+            <TouchableOpacity
+              onPress={() => setTablesOpen(true)}
+              className="flex-row items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-green-100"
+            >
+              <QrCode size={13} color="#16a34a" />
+              <Text className="text-xs font-extrabold text-green-700">
+                Meja · {openTableCount} buka
+              </Text>
+            </TouchableOpacity>
+          )}
+
           <TouchableOpacity
             onPress={() => { setPrinterSelectorRole("cashier"); setPrinterSelectorVisible(true); }}
             disabled={printing}
@@ -763,6 +792,7 @@ export default function CashierHomeScreen() {
               onCorrectPress={handleCorrect}
               onServePress={(order) => setServeOrderId(order.id)}
               onMergePress={setMergeSource}
+              onMovePress={setMoveOrder}
               onMuteLines={muteLines}
               mutedLines={mutedLines}
             />
@@ -777,6 +807,7 @@ export default function CashierHomeScreen() {
               onCorrectPress={handleCorrect}
               onServePress={(order) => setServeOrderId(order.id)}
               onMergePress={setMergeSource}
+              onMovePress={setMoveOrder}
               onMuteLines={muteLines}
               mutedLines={mutedLines}
             />
@@ -811,6 +842,16 @@ export default function CashierHomeScreen() {
         orders={orders}
         onMerge={(source, target) => mergeOrders(source.id, target.id)}
         onClose={() => setMergeSource(null)}
+      />
+
+      <TableStatusSheet
+        visible={tablesOpen || moveOrder != null}
+        moveOrder={moveOrder}
+        onClose={() => {
+          setTablesOpen(false);
+          if (moveOrder) refetch();
+          setMoveOrder(null);
+        }}
       />
 
       <TableRequestQueue
