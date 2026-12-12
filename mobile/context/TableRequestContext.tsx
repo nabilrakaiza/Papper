@@ -46,13 +46,14 @@ type TableRequestContextType = {
 const TableRequestContext = createContext<TableRequestContextType>({} as TableRequestContextType);
 
 const REQUEST_SELECT =
-  "id, table_id, customer_name, status, created_at, table_was_open, tables(label), table_request_items(id, menu_id, name, price, quantity, note)";
+  "id, table_id, customer_name, status, created_at, table_was_open, tables(label, table_areas(name)), table_request_items(id, menu_id, name, price, quantity, note)";
 
 function toRequest(r: any): TableRequest {
   return {
     id: r.id,
     tableId: r.table_id,
     tableLabel: r.tables?.label ?? `Meja ${r.table_id}`,
+    tableArea: r.tables?.table_areas?.name ?? null,
     customerName: r.customer_name ?? null,
     // Older rows, from before the column, were all from open tables.
     tableWasOpen: r.table_was_open ?? true,
@@ -84,6 +85,9 @@ function toStaffTable(t: any): StaffTable {
   return {
     id: t.id,
     label: t.label,
+    areaId: t.area_id ?? null,
+    area: t.area ?? null,
+    areaSort: t.area_sort ?? null,
     openReason: t.open_reason ?? null,
     openUntil: t.open_until ? new Date(t.open_until) : null,
     unpaidOrderIds: t.unpaid_order_ids ?? [],

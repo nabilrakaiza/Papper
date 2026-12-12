@@ -102,7 +102,12 @@ function RequestCard({
       <View className="flex-row items-center justify-between">
         <View className="flex-row items-center gap-2">
           <QrCode size={16} color="#f97316" />
-          <Text className="text-base font-black text-gray-800">{request.tableLabel}</Text>
+          <Text className="text-base font-black text-gray-800">
+            {request.tableArea && (
+              <Text className="text-xs font-extrabold text-gray-400">{request.tableArea} · </Text>
+            )}
+            {request.tableLabel}
+          </Text>
           {request.customerName && (
             <Text className="text-sm font-bold text-gray-500">· {request.customerName}</Text>
           )}

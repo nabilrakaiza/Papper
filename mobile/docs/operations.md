@@ -377,8 +377,9 @@ and expects the line timing columns, so the database goes first.
    native, so an update of the JS alone is not enough.
 4. **Tablets** (cashier and kitchen/bar): media volume up (the alarms play on
    the media stream), and battery optimisation off for Papper.
-5. As superadmin: Profil → **Meja & QR pesanan** → add the tables, check the
-   hours, print the stickers.
+5. As superadmin: Profil → **Meja & QR pesanan** → add the areas and tables
+   (see [Setting up tables](#setting-up-tables)), check the hours, print the
+   stickers.
 6. **The kitchen/bar monitor account:** create a user in Supabase → Auth, then
    in the SQL Editor:
 
@@ -390,10 +391,46 @@ and expects the line timing columns, so the database goes first.
    Sign in with it on the kitchen tablet (app only; the web turns it away). It
    can mark menu lines served and nothing else.
 
+### Setting up tables
+
+Tables are grouped by area, in the café's order, and every table list (Order
+Baru, Meja, the pin icon, Gabung meja) follows it. Superadmin, Profil → **Meja
+& QR pesanan**:
+
+1. **Area card:** add each area in turn (Area Bar, Deck Atas, Gazebo Atas,
+   Gazebo Bawah, Area Jurang, Area Lesehan 1, Area Lesehan 2, Cottage). New
+   areas go last; the arrows move one up or down. The pencil renames, the bin
+   deletes an area (its tables move to **Lainnya**, they and their QR stay).
+2. **Tambah meja card:** pick the area, keep **Banyak sekaligus**, and type the
+   prefix and the numbers: `B-`, 01 to 05 makes B-01 … B-05. A leading zero
+   pads every number (`L1-`, 01 to 10 is L1-01 … L1-10); without it, `C`, 1 to
+   3 is C1, C2, C3. The preview shows the codes and which already exist; those
+   are skipped, so adding the same run twice is harmless. One area can take
+   several runs (Area Jurang: `J1-` 01–01, `J2-` 01–01, `J3-` 01–05, `J4-`
+   01–05, `DS-` 01–03). **Satu meja** adds a single code.
+3. **Fix-ups:** open an area's section (tap its name) → on a table, **Area:** to
+   move it to another area, the pencil to rename it, the switch to retire it.
+   Tables from before areas existed are under **Lainnya** until moved.
+4. **Stickers:** **Cetak QR area** on an area's header, or **Cetak QR semua
+   area** for every active table. On the tablet they go to the thermal printer;
+   on the web, to an A4 sheet. Each sticker shows the area's name over the
+   table's code, and the customer's page shows both ("Area Jurang · J3-02").
+
+The café's seating at launch (48 seats): Area Bar B-01…B-05; Deck Atas
+D-01…D-05; Gazebo Atas GA-01…GA-02; Gazebo Bawah GB-01…GB-03; Area Jurang
+J1-01, J2-01, J3-01…J3-05, J4-01…J4-05, DS-01…DS-03; Area Lesehan 1
+L1-01…L1-10; Area Lesehan 2 L2-01…L2-05; Cottage C1…C3. The test stack's
+`seed.sql` has exactly these.
+
 ### Day to day
 
+Finding a table, everywhere the cashier picks one: type its code in the search
+box ("J3" leaves J3-01 … J3-05), or tap an area's chip. Tables in use are
+coloured (amber: has an unpaid order, green: opened, no order yet) and repeated
+at the top under **Sedang dipakai**; the **Dipakai** chip shows only those.
+
 - **Buka meja.** When a group sits down, tap **Meja** at the top of the
-  cashier's Pesanan screen → **Buka** on their table. It stays open as long as
+  cashier's Pesanan screen → tap their table → **Buka meja**. It stays open as long as
   it has an unpaid order, and closes by itself as soon as all its bills are
   paid, or 30 minutes after Buka with no order. Creating an order for that
   table in Order Baru also opens it. **Tutup** closes it at once
@@ -402,12 +439,13 @@ and expects the line timing columns, so the database goes first.
   cek dulu**: check that someone is really sitting there before **Terima**,
   and **Tolak** it otherwise.
 - **Wrong table, or an order typed at the till:** the pin icon on the order
-  card → pick the right table. The order moves (its seat is renamed) and that
+  card → tap the right table → **Pindah ke sini**. The order moves (its seat is renamed) and that
   table opens for QR. If the table was closed, this starts a new visit there,
   so its bill doesn't show the previous group's. The table it left closes at
   once when no other unpaid order is still on it (same as **Tutup**). A
   customer whose phone is still on the old table's page sees "Pesanan Anda
-  sudah dipindah ke Meja 3. Silakan scan QR di Meja 3." with **Tutup**; they
+  sudah dipindah ke Area Bar · B-03. Silakan scan QR di Area Bar · B-03." with
+  **Tutup**; they
   scan the new table's QR to follow the order and add more. Use it too to
   link a till order to its table, so the group can add more by QR.
 - **Pause** ordering from the cashier's queue (Pesanan Meja → switch) when the
@@ -436,6 +474,17 @@ and expects the line timing columns, so the database goes first.
 - **Paying before everything is out:** the payment screen asks before taking
   money for an order with lines not yet sent to the kitchen, or (dine-in) not
   yet served. Print the missing round first if it should still be made.
+
+### Rolling out table areas (20261212120000)
+
+`20261212120000_table_areas.sql`, after the other 20261212 ones. Apply it
+before the new build reaches the tablets: the new app reads `table_areas` and
+the area from `staff_tables`. It is safe for the old app, which ignores the
+new fields, and whose one-label "Tambah" still works (`create_table` keeps its
+`p_label`). Existing tables land in **Lainnya**; then set up the areas and
+tables as in [Setting up tables](#setting-up-tables), and deploy the web build
+so the customer page shows the area. Reprinting the stickers is only needed to
+get the area name on them: the QR codes themselves don't change.
 
 ### Rolling out the tablet-test fixes (20261212…)
 

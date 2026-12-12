@@ -8,22 +8,31 @@
 // The same sheet, given `moveOrder`, picks the table an order belongs to:
 // fixing a QR order placed from the wrong table, or linking an order the
 // cashier typed in so that table can keep ordering by QR.
+//
+// Tables are tiles grouped by area (TablePicker), with search and area chips.
+// Tapping one selects it; the bar at the bottom then opens, closes or moves
+// to it, so a mis-tap on a small tile changes nothing.
 import { useEffect, useState } from "react";
-import { View, Text, Modal, ScrollView, TouchableOpacity, ActivityIndicator } from "react-native";
-import { X, QrCode } from "lucide-react-native";
+import { View, Text, Modal, TouchableOpacity, ActivityIndicator } from "react-native";
+import { X } from "lucide-react-native";
 import { useTableRequests } from "../context/TableRequestContext";
 import { Order } from "../types/order";
 import { StaffTable, TABLE_OPEN_MINUTES } from "../types/tables";
+import { tableDisplayName } from "../lib/tableAreas";
+import TablePicker from "./TablePicker";
 
 function clock(d: Date) {
   return d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
 }
 
 function statusText(t: StaffTable): { text: string; open: boolean } {
-  if (t.openReason === "order") return { text: "Terbuka · ada pesanan belum dibayar", open: true };
+  const orders = t.unpaidOrderIds.length;
+  if (t.openReason === "order") return { text: `Terbuka · ${orders || 1} pesanan belum dibayar`, open: true };
   if (t.openReason === "opened") {
     return { text: t.openUntil ? `Terbuka sampai ${clock(t.openUntil)}` : "Terbuka", open: true };
   }
+  // Closed with Tutup meja while an order was still unpaid.
+  if (orders > 0) return { text: `QR tertutup · ${orders} pesanan belum dibayar`, open: false };
   return { text: "Tertutup", open: false };
 }
 
@@ -38,21 +47,23 @@ export default function TableStatusSheet({
   onClose: () => void;
 }) {
   const { tables, refetchTables, openTable, closeTable, moveOrderToTable } = useTableRequests();
-  const [busyId, setBusyId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (visible) {
       setError(null);
+      setSelectedId(null);
       refetchTables();
     }
   }, [visible, refetchTables]);
 
-  const run = async (tableId: number, action: () => Promise<{ error: string | null }>) => {
-    setBusyId(tableId);
+  const run = async (action: () => Promise<{ error: string | null }>) => {
+    setBusy(true);
     setError(null);
     const { error } = await action();
-    setBusyId(null);
+    setBusy(false);
     if (error) {
       setError(error);
       return false;
@@ -61,11 +72,14 @@ export default function TableStatusSheet({
   };
 
   const moving = moveOrder ?? null;
+  const selected = tables.find((t) => t.id === selectedId) ?? null;
+  const status = selected ? statusText(selected) : null;
+  const isCurrent = selected != null && moving?.tableId === selected.id;
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View className="flex-1 bg-black/40 items-center justify-center px-6">
-        <View className="w-full max-w-md bg-gray-100 rounded-3xl px-5 py-5 max-h-[85%]">
+      <View className="flex-1 bg-black/40 items-center justify-center px-3">
+        <View className="w-full max-w-2xl bg-gray-100 rounded-3xl px-4 py-5 max-h-[92%]">
           <View className="flex-row items-center justify-between mb-1">
             <Text className="text-lg font-black text-gray-900">
               {moving ? "Pindah meja" : "Meja"}
@@ -78,7 +92,7 @@ export default function TableStatusSheet({
           <Text className="text-xs font-bold text-gray-500 mb-3">
             {moving
               ? `Pilih meja untuk #${moving.dailyNumber ?? moving.id} · ${moving.customerName}. Meja itu ikut terbuka untuk pesan lewat QR.`
-              : `Pelanggan hanya bisa pesan lewat QR di meja yang terbuka. Buka meja saat tamu duduk; meja tetap terbuka selama ada pesanan belum dibayar, dan tertutup sendiri saat semua pesanannya lunas atau ${TABLE_OPEN_MINUTES} menit setelah dibuka tanpa pesanan.`}
+              : `Pelanggan hanya bisa pesan lewat QR di meja yang terbuka. Buka meja saat tamu duduk; meja tertutup sendiri saat semua pesanannya lunas, atau ${TABLE_OPEN_MINUTES} menit setelah dibuka tanpa pesanan.`}
           </Text>
 
           {!!error && (
@@ -87,67 +101,65 @@ export default function TableStatusSheet({
             </View>
           )}
 
-          <ScrollView showsVerticalScrollIndicator={false}>
-            {tables.length === 0 && (
-              <Text className="text-sm font-bold text-gray-400 text-center my-8">
-                Belum ada meja. Superadmin menambahkannya di Profil → Meja & QR pesanan.
-              </Text>
-            )}
+          <TablePicker
+            // A fresh search and chip each time the sheet opens.
+            key={visible ? `open-${moving?.id ?? "meja"}` : "closed"}
+            scroll
+            tables={tables}
+            selectedId={selectedId}
+            currentId={moving?.tableId ?? null}
+            onSelect={(t) => {
+              setError(null);
+              setSelectedId(t.id === selectedId ? null : t.id);
+            }}
+          />
 
-            {tables.map((t) => {
-              const status = statusText(t);
-              const busy = busyId === t.id;
-              const current = moving?.tableId === t.id;
-
-              return (
-                <View
-                  key={t.id}
-                  className={`bg-white rounded-2xl px-4 py-3 mb-2 flex-row items-center gap-3 ${
-                    current ? "border-2 border-blue-300" : ""
+          {selected && status && (
+            <View className="bg-white rounded-2xl px-4 py-3 mt-2 flex-row items-center gap-3">
+              <View className="flex-1">
+                <Text className="text-base font-black text-gray-800" numberOfLines={1}>
+                  {tableDisplayName(selected.label, selected.area)}
+                </Text>
+                <Text
+                  numberOfLines={2}
+                  className={`text-xs font-bold ${
+                    isCurrent ? "text-blue-600" : status.open ? "text-green-600" : "text-gray-400"
                   }`}
                 >
-                  <QrCode size={16} color={status.open ? "#22c55e" : "#9ca3af"} />
-                  <View className="flex-1">
-                    <Text className="text-base font-black text-gray-800">{t.label}</Text>
-                    <Text
-                      className={`text-xs font-bold ${status.open ? "text-green-600" : "text-gray-400"}`}
-                    >
-                      {current ? "Meja pesanan ini sekarang" : status.text}
-                    </Text>
-                  </View>
+                  {isCurrent ? "Meja pesanan ini sekarang" : status.text}
+                </Text>
+              </View>
 
-                  {busy ? (
-                    <ActivityIndicator color="#3a7bd5" />
-                  ) : moving ? (
-                    !current && (
-                      <TouchableOpacity
-                        onPress={async () => {
-                          if (await run(t.id, () => moveOrderToTable(moving.id, t.id))) onClose();
-                        }}
-                        className="bg-blue-500 rounded-xl px-4 py-2"
-                      >
-                        <Text className="text-xs font-extrabold text-white">Pindah ke sini</Text>
-                      </TouchableOpacity>
-                    )
-                  ) : status.open ? (
-                    <TouchableOpacity
-                      onPress={() => run(t.id, () => closeTable(t.id))}
-                      className="border-2 border-gray-200 rounded-xl px-4 py-2"
-                    >
-                      <Text className="text-xs font-extrabold text-gray-500">Tutup</Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <TouchableOpacity
-                      onPress={() => run(t.id, () => openTable(t.id))}
-                      className="bg-green-500 rounded-xl px-4 py-2"
-                    >
-                      <Text className="text-xs font-extrabold text-white">Buka</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              );
-            })}
-          </ScrollView>
+              {busy ? (
+                <ActivityIndicator color="#3a7bd5" />
+              ) : moving ? (
+                !isCurrent && (
+                  <TouchableOpacity
+                    onPress={async () => {
+                      if (await run(() => moveOrderToTable(moving.id, selected.id))) onClose();
+                    }}
+                    className="bg-blue-500 rounded-xl px-4 py-2.5"
+                  >
+                    <Text className="text-xs font-extrabold text-white">Pindah ke sini</Text>
+                  </TouchableOpacity>
+                )
+              ) : selected.openReason ? (
+                <TouchableOpacity
+                  onPress={() => run(() => closeTable(selected.id))}
+                  className="border-2 border-gray-200 rounded-xl px-4 py-2.5"
+                >
+                  <Text className="text-xs font-extrabold text-gray-500">Tutup meja</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  onPress={() => run(() => openTable(selected.id))}
+                  className="bg-green-500 rounded-xl px-4 py-2.5"
+                >
+                  <Text className="text-xs font-extrabold text-white">Buka meja</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
         </View>
       </View>
     </Modal>

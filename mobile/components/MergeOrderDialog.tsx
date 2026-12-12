@@ -2,10 +2,16 @@
 // over two tables pays one bill. The database does the move in one
 // transaction (merge_orders) and refuses anything it cannot merge cleanly —
 // a split already being paid, a different discount or tax, a correction.
-import { useState } from "react";
-import { View, Text, Modal, TouchableOpacity, ScrollView, ActivityIndicator } from "react-native";
+//
+// The orders it can merge into are grouped by their table's area, like every
+// other table list, with a search by table code, name or order number.
+import { useMemo, useState } from "react";
+import { View, Text, Modal, TouchableOpacity, ScrollView, ActivityIndicator, TextInput } from "react-native";
+import { Search, X } from "lucide-react-native";
 import { Order } from "../types/order";
 import { isSplit } from "../lib/splitBill";
+import { useTableRequests } from "../context/TableRequestContext";
+import { compareLabels, groupByArea, searchKey } from "../lib/tableAreas";
 
 // Lines not yet sent to the kitchen. merge_orders renumbers the source's
 // rounds to come after the target's, so an unprinted round on the target stops
@@ -29,19 +35,60 @@ export default function MergeOrderDialog({
   onMerge: (source: Order, target: Order) => Promise<{ error: string | null }>;
   onClose: () => void;
 }) {
+  const { tables } = useTableRequests();
   const [target, setTarget] = useState<Order | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
 
-  const candidates = source
-    ? orders.filter(
-        (o) => o.id !== source.id && o.status === "unpaid" && o.reopenSeq === 0 && !isSplit(o)
-      )
-    : [];
+  const candidates = useMemo(
+    () =>
+      source
+        ? orders.filter(
+            (o) => o.id !== source.id && o.status === "unpaid" && o.reopenSeq === 0 && !isSplit(o)
+          )
+        : [],
+    [source, orders]
+  );
+
+  // Each order with its table, so the list can follow the café's areas. An
+  // order on no table (typed seat, takeaway) goes under "Tanpa meja".
+  const groups = useMemo(() => {
+    const key = searchKey(query);
+    const rows = candidates
+      .map((o) => {
+        const t = o.tableId != null ? tables.find((x) => x.id === o.tableId) : undefined;
+        return {
+          order: o,
+          label: t?.label ?? o.seat ?? "",
+          areaId: t ? t.areaId : null,
+          area: t ? t.area : null,
+          areaSort: t ? t.areaSort : null,
+          onTable: t != null,
+        };
+      })
+      .filter(
+        (r) =>
+          !key ||
+          searchKey(`${r.label} ${r.area ?? ""} ${r.order.customerName} ${r.order.dailyNumber ?? r.order.id}`).includes(key)
+      );
+    const byLabel = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
+      compareLabels(a.label, b.label) || (a.order.dailyNumber ?? a.order.id) - (b.order.dailyNumber ?? b.order.id);
+    const onTables = groupByArea(rows.filter((r) => r.onTable), byLabel);
+    const offTables = rows.filter((r) => !r.onTable).sort(byLabel);
+    return offTables.length > 0
+      ? [...onTables, { areaId: -1, name: "Tanpa meja", items: offTables }]
+      : onTables;
+  }, [candidates, tables, query]);
+
+  // The target's area, next to its seat in the confirmation.
+  const areaOf = (o: Order) =>
+    o.tableId != null ? tables.find((x) => x.id === o.tableId)?.area ?? null : null;
 
   const close = () => {
     setTarget(null);
     setError(null);
+    setQuery("");
     onClose();
   };
 
@@ -60,8 +107,8 @@ export default function MergeOrderDialog({
 
   return (
     <Modal visible={source != null} transparent animationType="fade" onRequestClose={close}>
-      <View className="flex-1 bg-black/40 items-center justify-center px-6">
-        <View className="w-full bg-white rounded-3xl px-5 py-5 max-h-[80%]">
+      <View className="flex-1 bg-black/40 items-center justify-center px-4">
+        <View className="w-full max-w-xl bg-white rounded-3xl px-5 py-5 max-h-[85%]">
           <Text className="text-lg font-black text-gray-900">Gabung meja</Text>
 
           {!target ? (
@@ -69,20 +116,51 @@ export default function MergeOrderDialog({
               <Text className="text-xs font-bold text-gray-400 mt-1 mb-3">
                 Pindahkan semua menu {source ? describe(source) : ""} ke pesanan:
               </Text>
-              <ScrollView className="mb-3">
-                {candidates.map((o) => (
-                  <TouchableOpacity
-                    key={o.id}
-                    onPress={() => setTarget(o)}
-                    className="bg-gray-50 rounded-xl px-3 py-3 mb-1.5"
-                  >
-                    <Text className="text-sm font-extrabold text-gray-700">{describe(o)}</Text>
-                  </TouchableOpacity>
+              {candidates.length > 4 && (
+                <View className="flex-row items-center bg-gray-50 rounded-xl px-3 mb-2">
+                  <Search size={16} color="#9ca3af" />
+                  <TextInput
+                    value={query}
+                    onChangeText={setQuery}
+                    placeholder="Cari meja, nama, atau nomor"
+                    placeholderTextColor="#bbb"
+                    autoCorrect={false}
+                    className="flex-1 py-2.5 px-2 text-sm font-bold text-gray-900"
+                  />
+                  {query.length > 0 && (
+                    <TouchableOpacity onPress={() => setQuery("")} hitSlop={10}>
+                      <X size={16} color="#9ca3af" />
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
+              <ScrollView className="mb-3" keyboardShouldPersistTaps="handled">
+                {groups.map((g) => (
+                  <View key={g.areaId ?? "none"} className="mb-2">
+                    <Text className="text-[11px] font-extrabold text-gray-400 uppercase tracking-wider mb-1">
+                      {g.name}
+                    </Text>
+                    {g.items.map(({ order: o }) => (
+                      <TouchableOpacity
+                        key={o.id}
+                        onPress={() => setTarget(o)}
+                        className="bg-gray-50 rounded-xl px-3 py-3 mb-1.5"
+                      >
+                        <Text className="text-sm font-extrabold text-gray-700">{describe(o)}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
                 ))}
-                {candidates.length === 0 && (
+                {candidates.length === 0 ? (
                   <Text className="text-sm font-bold text-gray-300 text-center my-4">
                     Tidak ada pesanan lain yang bisa digabung.
                   </Text>
+                ) : (
+                  groups.length === 0 && (
+                    <Text className="text-sm font-bold text-gray-300 text-center my-4">
+                      Tidak ada pesanan &quot;{query.trim()}&quot;.
+                    </Text>
+                  )
                 )}
               </ScrollView>
               <TouchableOpacity onPress={close} className="bg-gray-100 rounded-2xl py-3 items-center">
@@ -92,7 +170,8 @@ export default function MergeOrderDialog({
           ) : (
             <>
               <Text className="text-sm font-bold text-gray-500 mt-2 leading-5">
-                Semua menu {source ? describe(source) : ""} pindah ke {describe(target)}, lalu
+                Semua menu {source ? describe(source) : ""} pindah ke {describe(target)}
+                {areaOf(target) ? ` (${areaOf(target)})` : ""}, lalu
                 pesanan {source ? `#${source.dailyNumber ?? source.id}` : ""} dihapus. Status dapur,
                 yang sudah diantar, dan stok ikut pindah. Tidak bisa dibatalkan.
               </Text>

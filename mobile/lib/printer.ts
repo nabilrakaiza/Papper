@@ -425,9 +425,12 @@ export async function printReceipt(
 const QR_DOTS = 320;
 const QR_CORRECTION_M = 0;
 
+/** One table's QR sticker: the area's name (if any) over the table's code, then the QR. */
+export type TableQrSticker = { label: string; area?: string | null; url: string };
+
 export async function printTableQrCodes(
   printer: { address: string },
-  tables: { label: string; url: string }[],
+  tables: TableQrSticker[],
 ): Promise<{ error: string | null }> {
   return withPrinter(async () => {
     const run = async (): Promise<{ error: string | null }> => {
@@ -436,11 +439,14 @@ export async function printTableQrCodes(
 
       await connectWithTimeout(printer.address);
       if (FAKE_PRINTER) {
-        console.log(`[printer pura-pura] QR meja\n${tables.map((t) => `${t.label}  ${t.url}`).join('\n')}`);
+        console.log(
+          `[printer pura-pura] QR meja\n${tables.map((t) => `${t.area ? `${t.area} · ` : ''}${t.label}  ${t.url}`).join('\n')}`
+        );
         return { error: null };
       }
       for (const t of tables) {
         await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.CENTER);
+        if (t.area) await BluetoothEscposPrinter.printText(`${t.area}\n`, {});
         await BluetoothEscposPrinter.printText(`${t.label}\n`, { widthtimes: 1, heigthtimes: 1 });
         await BluetoothEscposPrinter.printText('Pindai untuk memesan\n', {});
         await BluetoothEscposPrinter.printQRCode(t.url, QR_DOTS, QR_CORRECTION_M);

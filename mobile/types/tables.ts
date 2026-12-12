@@ -1,10 +1,26 @@
 // QR table ordering and kitchen timing. See docs/database.md#table-qr-ordering.
 
+/**
+ * An area of the café (Area Bar, Deck Atas, ...) that tables are grouped by,
+ * in `sortOrder`. A table with no area is shown under NO_AREA_NAME.
+ */
+export type TableArea = {
+  id: number;
+  name: string;
+  sortOrder: number;
+};
+
+/** Where a table with no area is listed, after every named area. */
+export const NO_AREA_NAME = "Lainnya";
+
 /** A dining table. The QR token is never part of this — only a superadmin reads it. */
 export type DiningTable = {
   id: number;
   label: string;
   isActive: boolean;
+  /** Null: the table is in Lainnya. */
+  areaId: number | null;
+  area: string | null;
 };
 
 /** A table as the superadmin's Meja screen sees it, token included. */
@@ -30,6 +46,8 @@ export type TableRequest = {
   id: number;
   tableId: number;
   tableLabel: string;
+  /** The table's area, or null for Lainnya. */
+  tableArea: string | null;
   customerName: string | null;
   /**
    * False when the customer sent it from a table staff had not opened (Buka
@@ -79,6 +97,11 @@ export type TableOpenReason = "order" | "opened";
 export type StaffTable = {
   id: number;
   label: string;
+  /** Null: the table is in Lainnya. */
+  areaId: number | null;
+  area: string | null;
+  /** The area's place in the café's order; null for Lainnya. */
+  areaSort: number | null;
   openReason: TableOpenReason | null;
   /** When an 'opened' table closes itself; null otherwise. */
   openUntil: Date | null;
