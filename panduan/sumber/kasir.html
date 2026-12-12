@@ -5,6 +5,11 @@
     Tulisan yang diberi kotak seperti <span class="t">Konfirmasi Pesanan</span> adalah tombol
     atau tulisan yang muncul di layar.
   </div>
+  <div class="catatan">
+    <b>Yang baru di versi ini</b>
+    Meja dan area (bab 4), pesanan dari QR meja (bab 6), status dapur dan tombol Diantar (bab 8),
+    pindah dan gabung meja (bab 10), serta member dan promo (bab 13).
+  </div>
 </pengantar>
 
 <h2>Masuk dan keluar</h2>
@@ -20,31 +25,54 @@ Halaman Profil juga menampilkan nama, email, dan peran akun yang sedang dipakai.
   <b>Gagal masuk?</b>
   "Nama pengguna atau kata sandi salah" berarti isiannya keliru, coba ketik ulang.
   "Tidak ada koneksi internet" berarti HP belum tersambung ke jaringan.
+  <b>"Akun belum aktif"</b> berarti akun baru ini belum diberi peran. Minta superadmin mengaktifkannya,
+  lalu tekan <span class="t">Periksa lagi</span>.
 </div>
 
 <h2>Halaman Pesanan</h2>
 <p>Ini halaman utama kasir. Di sini terlihat semua pesanan yang <b>belum dibayar</b> (kartu kuning),
 lalu pesanan yang <b>sudah lunas hari ini</b> (kartu hijau). Halaman ini terbarui sendiri
-setiap ada perubahan dari HP lain.</p>
-<foto id="K-02">Halaman Pesanan: kartu kuning (belum bayar), split bill, koreksi, dan kartu hijau (lunas)</foto>
+setiap ada perubahan dari HP lain, termasuk dari layar dapur.</p>
+<foto id="K-02">Halaman Pesanan: pesanan meja yang menunggu, kartu bawa pulang, dan kartu makan di tempat yang terlambat (garis merah)</foto>
+
+<h3>Bagian atas</h3>
+<ul>
+  <li><span class="t">Meja · 6 buka</span>: berapa meja yang sedang terbuka. Tekan untuk membuka atau menutup meja (bab 4).</li>
+  <li><span class="t">Kasir · …</span> dan <span class="t">Dapur · …</span>: printer yang sedang dipakai (bab 3).
+    Tanda <b>-</b> berarti belum ada printer yang dipilih.</li>
+  <li>Bar oranye <span class="t">2 pesanan meja menunggu</span>: ada pesanan dari QR meja yang belum diterima.
+    Tekan <span class="t">Lihat</span> (bab 6).</li>
+  <li>Bar abu-abu <span class="t">Pesan lewat QR sedang dijeda</span>: pemesanan lewat QR sedang dimatikan.
+    Tekan <span class="t">Atur</span> untuk menyalakannya lagi.</li>
+</ul>
 
 <h3>Arti tombol di setiap kartu</h3>
+<p>Dari kiri ke kanan. Tidak semua tombol muncul di setiap kartu.</p>
 <table>
   <tr><th>Ikon</th><th>Fungsi</th></tr>
-  <tr><td>Sendok-garpu merah</td><td>Cetak struk dapur (untuk dapur dan bar).</td></tr>
+  <tr><td>Sendok-garpu merah</td><td>Cetak struk dapur (bab 7).</td></tr>
   <tr><td>Struk</td><td>Cetak tagihan untuk pelanggan.</td></tr>
-  <tr><td>Pensil kuning</td><td>Ubah pesanan: tambah atau kurangi item. Hanya pada pesanan belum bayar.</td></tr>
-  <tr><td>Centang hijau</td><td>Buka layar pembayaran. Hanya pada pesanan belum bayar.</td></tr>
-  <tr><td>Panah putar</td><td>Koreksi pesanan yang sudah lunas (perlu PIN manager). Hanya pada kartu hijau.</td></tr>
+  <tr><td>Panah putar</td><td>Koreksi pesanan yang sudah lunas, dengan PIN manager (bab 15). Hanya pada kartu hijau.</td></tr>
+  <tr><td>Kotak ungu</td><td>Gabung meja: pindahkan semua menu ke pesanan lain (bab 10). Hanya pada pesanan belum bayar yang belum di-split.</td></tr>
+  <tr><td>Pin biru</td><td>Pindah meja (bab 10). Hanya pada pesanan makan di tempat yang belum bayar.</td></tr>
+  <tr><td>Pensil kuning</td><td>Ubah pesanan: tambah atau kurangi item (bab 9). Hanya pada pesanan belum bayar.</td></tr>
+  <tr><td>Centang hijau</td><td>Buka layar pembayaran (bab 12). Hanya pada pesanan belum bayar.</td></tr>
 </table>
 
 <h3>Tanda lain di kartu</h3>
 <ul>
-  <li><b>Titik waktu</b> di samping nama: sudah berapa lama pesanan menunggu. Hijau di bawah 30 menit,
-    kuning di bawah 1 jam, merah 1 jam atau lebih.</li>
-  <li><b>Di Tempat / Bawa Pulang</b>: cara pesanan diantar.</li>
+  <li><b>Judul kartu</b>: meja lalu nama pelanggan, misalnya <b>GA-01 · Keluarga Andi</b>. Pesanan bawa pulang
+    ditulis <b>Bawa pulang · Dimas</b>.</li>
+  <li><b>Titik waktu</b> di samping nama: berapa lama menu yang sudah dicetak menunggu diantar. Kuning di separuh
+    batas alarm dapur, merah setelah batasnya lewat (bab 8). Pesanan yang belum pernah dicetak memakai umur pesanan:
+    kuning setelah 30 menit, merah setelah 1 jam.</li>
+  <li><b>Garis merah</b> di sekeliling kartu: ada menu yang sudah melewati batas alarm dan belum diantar.</li>
+  <li><b>Di Tempat / Bawa Pulang</b>: cara pesanan diantar. Ikon <b>QR</b> kecil di sebelahnya berarti pesanan
+    terhubung ke meja, jadi pelanggan di meja itu bisa menambah pesanan lewat QR.</li>
   <li><b>#12</b>: nomor pesanan hari itu. Nomor ini mulai dari 1 lagi setiap hari. Pesanan dari hari lain
     ditampilkan dengan tanggalnya, misalnya <b>#12 · 20 Sep</b>.</li>
+  <li><b>Status dapur</b>: <b>Belum dicetak</b>, <b>Diproses 2/4</b> (2 dari 4 menu sudah diantar),
+    <b>Tersaji · menunggu bayar</b>, atau <b>Lunas</b>. Di bawahnya ada satu baris per ronde (bab 8).</li>
   <li><b>2/3 bayar</b>: pada split bill, sudah berapa orang yang membayar.</li>
   <li><b>Koreksi</b> (oranye): pesanan lunas yang sedang dibuka kembali untuk dibetulkan.</li>
 </ul>
@@ -61,7 +89,7 @@ struk pelanggan, dan <b>printer dapur</b> untuk struk dapur. Keduanya boleh prin
   <li>Struk langsung dicetak. Pilihan printer diingat, jadi langkah ini hanya sekali.</li>
 </ol>
 <p>Printer yang sedang dipakai terlihat di kanan atas halaman Pesanan: <b>Kasir · …</b> dan <b>Dapur · …</b>.
-Tanda <b>—</b> berarti belum ada printer yang dipilih.</p>
+Tekan salah satunya untuk mengganti printer.</p>
 <foto id="K-03">Jendela Pilih Printer</foto>
 <div class="catatan">
   <b>Printer tidak muncul?</b>
@@ -69,14 +97,73 @@ Tanda <b>—</b> berarti belum ada printer yang dipilih.</p>
   Papper hanya menampilkan printer yang sudah dipasangkan.
 </div>
 
+<h2>Meja dan area</h2>
+<p>Setiap meja punya kode (misalnya <b>J3-02</b>) dan QR sendiri. Meja dikelompokkan per area, misalnya
+<b>Area Bar</b>, <b>Deck Atas</b>, atau <b>Area Jurang</b>, sesuai urutan di kafe. Semua daftar meja di aplikasi
+mengikuti urutan ini.</p>
+
+<h3>Mencari meja</h3>
+<p>Di mana pun Anda memilih meja (Order Baru, Meja, Pindah meja):</p>
+<ul>
+  <li>Ketik kodenya di kotak cari. Mengetik <b>J3</b> menyisakan J3-01 sampai J3-05.</li>
+  <li>Atau tekan nama area di baris atas untuk hanya melihat meja di area itu.</li>
+  <li>Meja yang sedang dipakai berwarna: <b>kuning</b> berarti ada pesanan belum bayar, <b>hijau</b> berarti sudah
+    dibuka tapi belum ada pesanan. Meja ini juga diulang paling atas di bawah <b>Sedang dipakai</b>, dan tombol
+    <span class="t">Dipakai</span> hanya menampilkan meja-meja itu.</li>
+</ul>
+
+<h3>Buka meja</h3>
+<p>QR di meja hanya menerima pesanan biasa saat meja itu <b>terbuka</b>. Bukalah meja saat tamu duduk.</p>
+<ol class="langkah">
+  <li>Di halaman Pesanan, tekan <span class="t">Meja · … buka</span> di bagian atas.</li>
+  <li>Ketuk meja tamu. Di bawah terlihat statusnya, misalnya <b>Tertutup</b>.</li>
+  <li>Tekan <span class="t">Buka meja</span>.</li>
+</ol>
+<foto id="K-22">Jendela Meja: C2 dipilih, terbuka sampai 12.14, dengan tombol Tutup meja</foto>
+<ul>
+  <li>Meja yang dibuka tanpa pesanan tetap terbuka selama <b>30 menit</b>, lalu tertutup sendiri.</li>
+  <li>Selama masih ada pesanan belum bayar, meja tetap terbuka.</li>
+  <li>Meja <b>tertutup sendiri</b> begitu semua tagihannya lunas, atau saat pesanannya dipindah ke meja lain.</li>
+  <li>Membuat pesanan untuk meja itu di Order Baru juga membuka meja.</li>
+  <li><span class="t">Tutup meja</span> menutupnya saat itu juga, misalnya jika tamu pergi tanpa memesan.</li>
+</ul>
+<div class="catatan">
+  <b>Meja tertutup tetap bisa memesan, tapi dicek dulu.</b>
+  Pelanggan di meja yang belum dibuka tetap bisa mengirim pesanan dari QR. Pesanan itu masuk dengan tanda
+  <b>Meja belum dibuka · cek dulu</b> (bab 6).
+</div>
+
 <h2>Membuat pesanan baru</h2>
 <ol class="langkah">
   <li>Di halaman Pesanan, tekan <span class="t">Tambah order baru</span>.</li>
-  <li>Isi <span class="t">Nama Customer</span> dan <span class="t">Tempat Duduk</span> (misalnya A1).</li>
-  <li>Pilih <span class="t">Makan di Tempat</span> atau <span class="t">Bawa Pulang</span>, lalu tekan <span class="t">Pilih Menu</span>.</li>
+  <li>Di bagian <b>MEJA</b>, pilih salah satu:
+    <ul>
+      <li>ketuk <b>meja</b> tamu dari daftar (cari kodenya atau pilih areanya), atau</li>
+      <li><span class="t">Bawa pulang</span> untuk pesanan dibawa pulang, atau</li>
+      <li><span class="t">Tulis sendiri</span> untuk tempat yang tidak ada di daftar. Isi <span class="t">Tempat Duduk</span>
+        (misalnya Teras) dan pilih <span class="t">Makan di Tempat</span> atau <span class="t">Bawa Pulang</span>.</li>
+    </ul>
+    Meja yang dipilih tampil di kotak hitam. Tekan <span class="t">Ganti meja</span> jika salah.</li>
+  <li>Isi <span class="t">Nama Customer</span> jika perlu. Ini opsional.</li>
+  <li>Jika pelanggan member, isi nomor WhatsApp-nya di <span class="t">Member</span> lalu tekan tombol cari (bab 13).</li>
+  <li>Tekan <span class="t">Pilih Menu</span>.</li>
+</ol>
+<div class="dua">
+  <foto id="K-17">Order Baru: memilih meja per area</foto>
+  <foto id="K-18">Meja yang sudah ada pesanannya</foto>
+</div>
+<div class="catatan">
+  <b>Meja sudah ada pesanan?</b>
+  Jika meja yang dipilih masih punya pesanan belum bayar, muncul <b>"J3-02 sudah ada pesanan"</b> dengan tombol
+  <span class="t">Tambah ke #5 · Budi</span>. Tekan tombol itu supaya satu rombongan tetap satu tagihan. Lanjutkan
+  saja jika memang pesanan terpisah.
+</div>
+
+<h3>Memilih menu</h3>
+<ol class="langkah">
   <li>Pilih kategori di baris atas (geser untuk melihat kategori lain), lalu tekan <b>+</b> pada menu. Tekan <b>+</b> lagi
     untuk menambah jumlah, atau <b>−</b> untuk mengurangi.</li>
-  <li>Setelah menu dipilih, muncul kolom catatan di bawahnya. Tulis catatan jika perlu, misalnya "tidak pedas".</li>
+  <li>Setelah menu dipilih, muncul kolom catatan di bawahnya. Tulis catatan jika perlu, misalnya "less sugar".</li>
   <li>Tekan bar hijau di bawah (<span class="t">… Item ▲ tekan untuk review</span>) untuk memeriksa pesanan dan
     <span class="t">Total</span>-nya.</li>
   <li>Tekan <span class="t">Konfirmasi Pesanan</span>.</li>
@@ -94,16 +181,71 @@ lalu tekan <span class="t">Tambahkan</span>. Item kustom tidak memotong stok.</p
 Tekan <span class="t">Batal</span> untuk mengubah pesanan, atau <span class="t">Lanjutkan saja</span> jika bahannya ternyata ada.</p>
 <div class="catatan">
   <b>Menu tidak muncul?</b>
-  Menu yang ditandai habis di halaman Ketersediaan tidak ditampilkan saat membuat pesanan. Lihat bab 11.
+  Menu yang ditandai habis di halaman Ketersediaan tidak ditampilkan saat membuat pesanan. Lihat bab 16.
 </div>
+
+<h2>Pesanan dari QR meja</h2>
+<p>Pelanggan bisa memesan sendiri dengan memindai QR di mejanya. Pesanan itu <b>tidak langsung ke dapur</b>:
+kasir harus menerimanya dulu.</p>
+
+<h3>Saat ada pesanan masuk</h3>
+<ul>
+  <li>Tablet kasir berbunyi setiap 10 detik sampai antrean dibuka, lalu mengingatkan setiap 2 menit selama
+    masih ada yang menunggu.</li>
+  <li>Bar oranye <span class="t">… pesanan meja menunggu</span> muncul di halaman Pesanan. Tekan
+    <span class="t">Lihat</span> untuk membuka antrean <b>Pesanan Meja</b>.</li>
+</ul>
+<foto id="K-19">Antrean Pesanan Meja: pesanan D-04 dan pesanan dari meja yang belum dibuka</foto>
+
+<h3>Menerima pesanan</h3>
+<ol class="langkah">
+  <li>Periksa meja, nama, item, dan catatannya. Waktu di kanan atas menjadi merah setelah 5 menit menunggu.</li>
+  <li>Di <b>MASUKKAN KE</b>, pilih tujuannya:
+    <ul>
+      <li><span class="t">Pesanan baru</span>: menjadi pesanan sendiri.</li>
+      <li>pesanan meja itu yang sudah ada (misalnya <b>#5 · Budi · J3-02</b>), supaya tagihannya tetap satu.</li>
+      <li><span class="t">Pesanan lain…</span> untuk memilih pesanan lain yang belum bayar.</li>
+    </ul>
+  </li>
+  <li>Tekan <span class="t">Terima &amp; cetak dapur</span>. Pesanan masuk ke kartu dan struk dapurnya langsung dicetak.</li>
+</ol>
+<ul>
+  <li>Jika ada menu yang sedang tidak tersedia, muncul <b>Sedang tidak tersedia: …</b> di kartu.</li>
+  <li>Jika stok bahan mungkin kurang, muncul <b>Stok tidak cukup</b>. Cek ke dapur, lalu
+    <span class="t">Tetap terima</span> atau batalkan.</li>
+</ul>
+<div class="awas">
+  <b>"Meja belum dibuka · cek dulu"</b>
+  Pesanan ini dikirim dari meja yang belum dibuka pelayan. Pastikan memang ada tamu di meja itu sebelum
+  menerima. Jika tidak ada, tolak pesanannya.
+</div>
+
+<h3>Menolak pesanan</h3>
+<ol class="langkah">
+  <li>Tekan <span class="t">Tolak</span>.</li>
+  <li>Pilih alasannya: <span class="t">Menu habis</span>, <span class="t">Dapur penuh, silakan pesan ke kasir</span>,
+    atau <span class="t">Pesanan tidak jelas</span>. Alasan ini ditampilkan di HP pelanggan.</li>
+  <li>Atau tekan <span class="t">Tolak tanpa alasan</span>. <span class="t">Kembali</span> membatalkan penolakan.</li>
+</ol>
+<foto id="K-20">Pilihan alasan saat menolak pesanan meja</foto>
+<ul>
+  <li>Pesanan yang tidak diterima dalam 10 menit kedaluwarsa sendiri. Pelanggan diminta memesan lagi atau ke kasir.</li>
+  <li>Setiap meja paling banyak punya 2 pesanan yang menunggu sekaligus.</li>
+</ul>
+
+<h3>Menjeda pesan lewat QR</h3>
+<p>Saat dapur kewalahan, matikan sakelar <b>Pesan lewat QR aktif</b> di atas antrean. Halaman pelanggan lalu
+meminta mereka memesan ke kasir. Di bawah sakelar tertulis jam buka pemesanan QR, yang diatur superadmin.
+Nyalakan lagi sakelarnya jika dapur sudah lega.</p>
 
 <h2>Mencetak struk dapur</h2>
 <ol class="langkah">
   <li>Di kartu pesanan, tekan ikon <b>sendok-garpu merah</b>.</li>
   <li>Struk dicetak ke printer dapur. Ulangi jika perlu beberapa salinan (misalnya untuk dapur dan bar).</li>
 </ol>
-<p>Struk dapur hanya memuat <b>tambahan terakhir</b>. Jadi setelah pelanggan menambah pesanan, cetak struk dapur
-lagi dan yang tercetak hanya tambahannya.</p>
+<p>Setiap tambahan pesanan menjadi satu <b>ronde</b>. Struk dapur hanya memuat <b>ronde terakhir</b>. Jadi setelah
+pelanggan menambah pesanan, cetak struk dapur lagi dan yang tercetak hanya tambahannya. Pesanan dari QR yang
+diterima langsung tercetak.</p>
 <div class="awas">
   <b>Selalu cetak struk dapur setiap kali menambah pesanan.</b>
   Jika tambahan sebelumnya belum dicetak lalu ada tambahan baru, item yang lama tidak akan pernah masuk struk dapur.
@@ -112,21 +254,86 @@ lagi dan yang tercetak hanya tambahannya.</p>
 </div>
 <foto id="K-06">Contoh struk dapur: item dikelompokkan untuk dapur, bar, dan item kustom</foto>
 
+<h2>Status dapur dan Diantar</h2>
+<p>Dapur dan bar memakai tablet sendiri (layar <b>Dapur &amp; Bar</b>) untuk menandai menu yang sudah diantar.
+Kartu di halaman Pesanan ikut berubah:</p>
+<ul>
+  <li>Satu baris per ronde, misalnya <b>Ronde 1 · Dimasak 4/6 · 23 mnt</b>: 4 dari 6 menu ronde itu sudah diantar,
+    dan menu tertua sudah menunggu 23 menit sejak dicetak.</li>
+  <li><b>Ronde 2 · Belum dicetak</b>: tambahan yang belum dicetak ke dapur.</li>
+  <li>Setelah semua menu diantar, kartu menunjukkan <b>Tersaji · menunggu bayar</b>.</li>
+</ul>
+
+<h3>Alarm pesanan lama</h3>
+<p>Superadmin menentukan batas waktu menunggu (bawaannya 20 menit). Menu yang sudah dicetak tapi belum diantar
+menjadi <b>kuning</b> di separuh waktu, lalu <b>merah dan berbunyi</b> saat waktunya habis, di tablet kasir dan dapur.</p>
+<ul>
+  <li>Antarkan menunya dan tandai sudah diantar, maka alarm berhenti.</li>
+  <li>Atau tekan ikon <b>lonceng</b> di baris ronde untuk mematikan bunyinya di tablet ini saja.</li>
+</ul>
+
+<h3>Menandai menu sudah diantar dari kasir</h3>
+<p>Jika dapur lupa menandai, kasir bisa melakukannya:</p>
+<ol class="langkah">
+  <li>Tekan <span class="t">Diantar…</span> di kartu pesanan.</li>
+  <li>Ketuk menu untuk menandai <b>semua porsinya</b> sudah diantar. Tekan <span class="t">+1</span> untuk menandai
+    <b>satu porsi</b> saja, misalnya saat 3 burger diantar satu per satu (<b>1 dari 3 sudah diantar</b>).</li>
+  <li>Salah ketuk? Ketuk menu itu lagi untuk membatalkannya.</li>
+  <li>Tekan <span class="t">Selesai</span>.</li>
+</ol>
+<foto id="K-21">Jendela Diantar untuk L1-07: satu dari tiga burger sudah diantar</foto>
+
 <h2>Menambah atau mengubah pesanan</h2>
 <ol class="langkah">
   <li>Di kartu pesanan yang belum dibayar, tekan ikon <b>pensil kuning</b>.</li>
   <li>Tambah atau kurangi item seperti saat membuat pesanan.</li>
   <li>Tekan bar hijau di bawah (<span class="t">… Item ▲ review &amp; simpan</span>), periksa pesanan, lalu tekan
     <span class="t">Simpan Order</span>.</li>
-  <li>Jika ada item yang ditambah, cetak struk dapur lagi (bab 5).</li>
+  <li>Jika ada item yang ditambah, cetak struk dapur lagi (bab 7).</li>
 </ol>
-<foto id="K-07">Mengubah pesanan, dengan ringkasan dan tombol Simpan Order</foto>
+<foto id="K-07">Mengubah pesanan: Brownies ditambahkan, dengan ringkasan dan tombol Simpan Order</foto>
 <ul>
   <li>Jika tambahan terakhir belum dicetak, muncul <b>"Tambahan terakhir belum dicetak"</b>. Sebaiknya
     tekan <span class="t">Batal</span>, cetak struk dapur dulu, baru ubah pesanan.</li>
   <li>Mengurangi atau menghapus item <b>tidak mengembalikan stok</b>.</li>
+  <li>Item yang memakai promo member tidak bisa diubah jumlahnya sebelum promonya dihapus (bab 13).</li>
   <li>Pada split bill, jika sudah ada pelanggan yang membayar bagiannya, pesanan tidak bisa diubah lagi.
     Selesaikan dulu pembayaran yang tersisa.</li>
+</ul>
+
+<h2>Pindah meja dan gabung meja</h2>
+
+<h3>Pindah meja</h3>
+<p>Dipakai saat pesanan tercatat di meja yang salah, tamu pindah tempat duduk, atau untuk menghubungkan pesanan
+yang diketik di kasir ke mejanya supaya tamu bisa menambah lewat QR.</p>
+<ol class="langkah">
+  <li>Di kartu pesanan, tekan ikon <b>pin biru</b>.</li>
+  <li>Ketuk meja yang benar.</li>
+  <li>Tekan <span class="t">Pindah ke sini</span>.</li>
+</ol>
+<foto id="K-23">Pindah meja untuk pesanan #7 Sari: D-02 dipilih</foto>
+<ul>
+  <li>Meja tujuan menjadi terbuka. Jika meja itu sebelumnya tertutup, tagihannya mulai baru, jadi pesanan tamu
+    sebelumnya tidak ikut terlihat.</li>
+  <li>Meja yang ditinggalkan langsung tertutup jika tidak ada pesanan belum bayar lain di sana.</li>
+  <li>HP pelanggan yang masih membuka halaman meja lama diberi tahu: <b>"Pesanan Anda sudah dipindah ke …"</b>.
+    Mereka cukup memindai QR meja yang baru.</li>
+</ul>
+
+<h3>Gabung meja</h3>
+<p>Satu rombongan duduk di dua meja tapi ingin satu tagihan.</p>
+<ol class="langkah">
+  <li>Di kartu salah satu meja, tekan ikon <b>kotak ungu</b>.</li>
+  <li>Pilih pesanan tujuan. Daftarnya dikelompokkan per area, dan bisa dicari dengan kode meja, nama, atau nomor.</li>
+  <li>Baca konfirmasinya, lalu tekan <span class="t">Gabungkan</span>.</li>
+</ol>
+<foto id="K-24">Gabung meja: memilih pesanan tujuan untuk #4 Keluarga Andi</foto>
+<ul>
+  <li>Semua menu pindah ke pesanan tujuan, termasuk status dapur, yang sudah diantar, dan stoknya. Pesanan pertama
+    dihapus. <b>Ini tidak bisa dibatalkan.</b></li>
+  <li>Jika ada item yang belum dicetak ke dapur, muncul peringatan dan tombolnya menjadi <span class="t">Tetap Gabungkan</span>.
+    Sebaiknya kembali, cetak dulu struk dapur kedua pesanan, baru gabungkan.</li>
+  <li>Penggabungan ditolak jika split bill sudah mulai dibayar, atau jika diskon atau pajak kedua pesanan berbeda.</li>
 </ul>
 
 <h2>Membatalkan pesanan</h2>
@@ -147,20 +354,100 @@ lagi dan yang tercetak hanya tambahannya.</p>
 <h2>Menerima pembayaran</h2>
 <ol class="langkah">
   <li>Di kartu pesanan, tekan ikon <b>centang hijau</b>.</li>
-  <li>Periksa daftar pesanan. Isi <span class="t">Diskon</span> dalam persen jika ada.</li>
+  <li>Periksa daftar pesanan. Jika pelanggan member, tautkan dan pasang benefitnya (bab 13).</li>
+  <li>Isi <span class="t">Diskon</span> dalam persen jika ada.</li>
   <li><span class="t">Pajak</span> sudah terisi 10%. Ubah hanya jika memang berbeda.</li>
   <li>Pilih <span class="t">Metode Pembayaran</span>: Tunai, QRIS, Debit, atau Transfer Bank.</li>
   <li>Untuk Tunai, isi <span class="t">Jumlah Pembayaran</span> sesuai uang yang diterima. Kembalian
     langsung ditampilkan di bawahnya.</li>
-  <li>Tekan <span class="t">Konfirmasi Pembayaran</span>. Pesanan menjadi lunas (kartu hijau).</li>
+  <li>Tekan <span class="t">Konfirmasi Pembayaran</span>. Pesanan menjadi lunas (kartu hijau) dan mejanya tertutup
+    jika tidak ada tagihan lain di sana.</li>
   <li>Untuk mencetak struk pelanggan, tekan ikon <b>struk</b> di kartu hijau pesanan itu.</li>
 </ol>
-<foto id="K-09">Layar pembayaran: diskon, pajak, metode bayar, dan kembalian</foto>
+<foto id="K-09">Layar pembayaran: promo member, diskon, pajak, metode bayar, dan kembalian</foto>
+
+<h3>Pesanan yang belum semua diproses</h3>
+<p>Jika masih ada item yang belum dikirim ke dapur, atau (untuk makan di tempat) belum diantar, Papper bertanya
+dulu sebelum menerima uang: <b>"Pesanan belum semua diproses"</b>, dengan rincian jumlah itemnya.</p>
+<ul>
+  <li>Tekan <span class="t">Batal</span> jika item itu masih harus dibuat. Cetak dulu struk dapurnya.</li>
+  <li>Tekan <span class="t">Tetap Bayar</span> jika pelanggan memang membayar sekarang, termasuk item itu.</li>
+</ul>
+<foto id="K-28">Pertanyaan sebelum membayar pesanan yang belum semua diproses</foto>
+<p>Tombol <span class="t">Edit Pesanan</span> di layar pembayaran juga bertanya dulu jika ada item yang belum dicetak
+(<b>"Ada item belum dicetak"</b>). Tekan <span class="t">Lanjut Edit</span> hanya jika item itu memang tidak perlu dicetak.</p>
 <div class="catatan">
   <b>"Tidak yakin pembayaran tercatat"</b>
   Pesan ini muncul jika koneksi terputus saat menyimpan. Jangan langsung menagih lagi. Periksa koneksi,
   buka ulang halaman Pesanan, dan lihat apakah pesanan sudah hijau (lunas).
 </div>
+
+<h2>Member dan promo</h2>
+<p>Member mendapat stempel, reward, hadiah ulang tahun, diskon tumbler, dan promo bulanan. Semua benefit dipasang
+di <b>panel member</b> pada layar pembayaran.</p>
+
+<h3>Menautkan member ke pesanan</h3>
+<ol class="langkah">
+  <li>Di layar pembayaran, isi nomor WhatsApp di kotak <span class="t">No. WhatsApp member</span>, lalu tekan
+    tombol cari. Bisa juga sejak Order Baru (bab 5).</li>
+  <li>Panel member terbuka: nama, status (<b>Aktif s/d …</b>, <b>Berakhir</b>, atau <b>Belum aktif</b>), stempel,
+    hadiah ulang tahun, dan promo bulan ini.</li>
+  <li><span class="t">Lepas</span> melepas member dari pesanan.</li>
+</ol>
+<foto id="K-27">Panel member di layar pembayaran, dengan pilihan benefit per item</foto>
+
+<h3>Memasang benefit</h3>
+<p>Di bawah <b>Benefit per item</b>, setiap item yang boleh diberi benefit punya tombolnya sendiri, lengkap dengan
+potongannya. Tekan sekali untuk memasang. Tekan <span class="t">Hapus</span> di item itu untuk melepasnya lagi.</p>
+<table>
+  <tr><th>Tombol</th><th>Kapan muncul</th></tr>
+  <tr><td>Paket member</td><td>Pesanan berisi menu <b>Member Baru</b>. Satu minuman gratis untuk member baru.</td></tr>
+  <tr><td>Reward member</td><td>Stempel sudah penuh (<b>Reward tersedia</b>). Satu minuman atau dessert gratis sampai batas reward.</td></tr>
+  <tr><td>Ultah member</td><td>Dalam periode ulang tahun member (<b>Hadiah ulang tahun bisa dipakai sekarang</b>). Sekali setahun.</td></tr>
+  <tr><td>Diskon tumbler</td><td>Satu minuman per pesanan, hanya jika diisi ke tumbler milik member.</td></tr>
+  <tr><td>Promo … (merah muda)</td><td>Promo member bulan ini yang berlaku untuk item itu sekarang.</td></tr>
+</table>
+<div class="awas">
+  <b>Diskon tumbler hanya untuk minuman yang diisi ke tumbler member.</b>
+  Papper bertanya <b>"Diisi ke tumbler member?"</b>. Tekan <span class="t">Ya, di tumbler</span> hanya jika
+  minumannya benar-benar dituang ke tumbler milik member, bukan ke gelas atau cup dari kafe.
+</div>
+
+<h3>Stempel</h3>
+<p>Member aktif mendapat 1 stempel untuk setiap pesanan lunas di atas batas belanja (setelah diskon dan pajak).
+Stempel diberikan otomatis saat pesanan lunas. Setelah stempel penuh, reward tersedia. Membatalkan pesanan
+mengembalikan stempel yang dipakai reward-nya.</p>
+
+<h3>Promo member bulan ini</h3>
+<ul>
+  <li>Promo dibuat superadmin. Panel member menampilkannya di <b>Promo member bulan ini</b>, dengan hari, jam, dan
+    batas pemakaiannya.</li>
+  <li>Tanda <b>di luar hari/jam promo</b> atau <b>jatah member ini habis</b> berarti promo itu belum bisa dipakai sekarang.</li>
+  <li>Jika berlaku, tombol <span class="t">Promo …</span> muncul di item yang cocok. Hapus promo untuk mengembalikan jatahnya.</li>
+</ul>
+
+<h3>Mendaftarkan member baru</h3>
+<ol class="langkah">
+  <li>Masukkan menu <b>Member Baru</b> ke pesanan, bersama minuman pilihan pelanggan.</li>
+  <li>Tekan ikon <b>tambah orang</b> di sebelah kotak nomor WhatsApp (atau <span class="t">Daftar</span> di Order Baru).</li>
+  <li>Isi <span class="t">Nama</span>, <span class="t">Nomor WhatsApp</span>, dan jika pelanggan mau hadiah ulang tahun,
+    <span class="t">Tanggal lahir</span> (ketuk lalu pilih tanggalnya; <b>X</b> menghapusnya).</li>
+  <li>Bacakan kotak centang <b>WAJIB</b> kepada pelanggan: mereka setuju nama, nomor, dan tanggal lahirnya disimpan
+    untuk keanggotaan. Centang hanya jika setuju. <span class="t">Daftarkan</span> tetap abu-abu sampai kotak ini dicentang.</li>
+  <li>Kotak <b>OPSIONAL</b> (mau menerima promo lewat WhatsApp) adalah pilihan bebas pelanggan. Biarkan kosong
+    kecuali mereka bilang ya.</li>
+  <li>Tekan <span class="t">Daftarkan</span>. Member langsung tertaut ke pesanan.</li>
+  <li>Pasang <span class="t">Paket member</span> pada minumannya, lalu terima pembayaran.</li>
+</ol>
+<foto id="K-29">Jendela Daftar Member dengan persetujuan wajib dan tanggal lahir</foto>
+<ul>
+  <li>Membership baru aktif setelah pesanan berisi Member Baru dibayar, dan berlaku satu tahun.</li>
+  <li>Pesanan berisi Member Baru tidak bisa dibayar sebelum ada member yang tertaut. Tombol bayar bertuliskan
+    <span class="t">Tautkan member dulu</span>.</li>
+  <li><b>Perpanjangan</b>: masukkan menu Member Baru ke pesanan member itu. Jika belum berakhir, satu tahunnya
+    ditambahkan di akhir masa aktif yang sekarang.</li>
+  <li>Pelanggan yang tidak setuju datanya disimpan tidak bisa menjadi member.</li>
+</ul>
 
 <h2>Split bill (bayar terpisah)</h2>
 <p>Satu pesanan bisa dibayar beberapa orang, masing-masing untuk item miliknya.</p>
@@ -183,6 +470,8 @@ lagi dan yang tercetak hanya tambahannya.</p>
   <li>Diskon dan pajak <b>terkunci</b> setelah pembayar pertama membayar, supaya semua dihitung sama.</li>
   <li>Sebelum ada yang membayar, pembagian masih bisa diubah lewat <span class="t">Ubah Pembagian</span>,
     atau dibatalkan dengan <span class="t">Gabungkan Kembali</span>.</li>
+  <li>Jika setelah koreksi seorang pembayar justru harus menerima uang kembali, tombolnya menjadi
+    <span class="t">Kembalikan &amp; Cetak Struk</span>.</li>
   <li>Struk tiap pembayar bisa dicetak ulang dengan <span class="t">Cetak Ulang</span> di kartunya.</li>
 </ul>
 
@@ -194,7 +483,7 @@ Ini perlu PIN manager. Pesanan dari hari apa pun bisa dikoreksi.</p>
     <ul>
       <li><b>Pesanan hari ini</b>: di halaman Pesanan, tekan ikon <b>panah putar</b> di kartu hijau.</li>
       <li><b>Pesanan hari lain</b>: buka tab <span class="t">Penjualan</span>, pilih tanggalnya, ketuk pesanannya,
-        lalu tekan <span class="t">Koreksi</span> (lihat bab 12).</li>
+        lalu tekan <span class="t">Koreksi</span> (lihat bab 17).</li>
     </ul>
   </li>
   <li>Minta manager memasukkan PIN. Layar ubah pesanan langsung terbuka.</li>
@@ -218,7 +507,7 @@ Ini perlu PIN manager. Pesanan dari hari apa pun bisa dikoreksi.</p>
 <p>Item yang dihapus saat koreksi tidak mengembalikan stok.</p>
 
 <h2>Ketersediaan menu</h2>
-<p>Jika sebuah menu habis, tandai di sini supaya tidak bisa dipesan.</p>
+<p>Jika sebuah menu habis, tandai di sini supaya tidak bisa dipesan, baik di kasir maupun lewat QR meja.</p>
 <ol class="langkah">
   <li>Buka tab <span class="t">Ketersediaan</span>.</li>
   <li>Ketuk kategorinya (misalnya <span class="t">Pilihan Juice</span>) untuk membuka daftar menu.</li>
@@ -253,7 +542,7 @@ Ini perlu PIN manager. Pesanan dari hari apa pun bisa dikoreksi.</p>
 Tombol di bawah:</p>
 <ul>
   <li><span class="t">Cetak Struk</span>: cetak ulang struk pelanggan.</li>
-  <li><span class="t">Koreksi</span>: untuk pesanan lunas, dengan PIN manager (bab 10).</li>
+  <li><span class="t">Koreksi</span>: untuk pesanan lunas, dengan PIN manager (bab 15).</li>
   <li><span class="t">Ubah</span> dan <span class="t">Bayar</span>: untuk pesanan yang belum dibayar.</li>
 </ul>
 <foto id="K-15">Rincian pesanan dari hari lain</foto>
@@ -278,4 +567,12 @@ berarti uang keluar dari kasir.</p>
   <tr><td>"Pesanan ini sudah tidak berstatus lunas"</td><td>HP lain sudah membuka atau membatalkan pesanan ini.
     Buka ulang daftar pesanan.</td></tr>
   <tr><td>Menu tidak ada saat memesan</td><td>Menu sedang ditandai habis. Cek tab Ketersediaan.</td></tr>
+  <tr><td>Alarm terus berbunyi</td><td>Ada menu yang menunggu lebih lama dari batas alarm. Antarkan lalu tandai lewat
+    <span class="t">Diantar…</span>, atau tekan ikon lonceng di baris rondenya (bab 8).</td></tr>
+  <tr><td>Tablet berbunyi tiap beberapa detik</td><td>Ada pesanan meja yang menunggu. Tekan <span class="t">Lihat</span>
+    di bar oranye (bab 6).</td></tr>
+  <tr><td>Pelanggan bilang QR tidak bisa memesan</td><td>Cek apakah pemesanan QR sedang dijeda, atau di luar jam buka
+    pemesanan QR. Pesanannya juga bisa diterima di kasir seperti biasa.</td></tr>
+  <tr><td>Alarm tidak terdengar</td><td>Naikkan volume media tablet. Alarm memakai volume media.</td></tr>
+  <tr><td>"Akun belum aktif"</td><td>Minta superadmin mengaktifkan akun, lalu tekan <span class="t">Periksa lagi</span>.</td></tr>
 </table>

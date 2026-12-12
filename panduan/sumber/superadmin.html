@@ -1,3 +1,31 @@
+<h2>Verifikasi dua langkah</h2>
+<p>Akun superadmin dan owner wajib memakai kode 6 angka dari aplikasi autentikator di HP, selain kata sandi. Jadi kata
+sandi saja tidak cukup untuk membuka akun ini.</p>
+
+<h3>Mengaktifkan (sekali)</h3>
+<p>Saat pertama kali masuk, muncul layar <b>Aktifkan verifikasi dua langkah</b>.</p>
+<ol class="langkah">
+  <li>Pasang aplikasi autentikator di HP, misalnya Google Authenticator atau Microsoft Authenticator.</li>
+  <li>Di aplikasi itu, tambah akun lalu pindai kode QR di layar. Jika tidak bisa memindai, ketik kode huruf di bawahnya.</li>
+  <li>Ketik 6 angka yang muncul di aplikasi autentikator, lalu tekan <span class="t">Aktifkan</span>.</li>
+</ol>
+<foto id="S-16">Layar Aktifkan verifikasi dua langkah</foto>
+
+<h3>Setiap kali masuk</h3>
+<ul>
+  <li>Setelah kata sandi, Papper meminta kode 6 angka. Buka aplikasi autentikator dan ketik kode untuk Papper.</li>
+  <li><b>Setiap 30 hari</b> kode diminta lagi, walaupun HP tetap masuk: "Demi keamanan, masukkan kode verifikasi lagi
+    (setiap 30 hari)". Ketik kodenya lalu lanjutkan. Tidak perlu kata sandi.</li>
+  <li>Selama kode belum dimasukkan, akun ini tidak bisa melihat data apa pun. Jika layar tiba-tiba kosong, cari layar kodenya.</li>
+</ul>
+<div class="awas">
+  <b>HP hilang atau aplikasi autentikator terhapus?</b>
+  Akun tidak bisa dibuka tanpa kode. Verifikasi dua langkah akun itu harus dihapus di dasbor Supabase (Authentication,
+  Users, pilih akunnya, hapus faktor MFA), oleh pengembang atau superadmin lain yang memegang akses Supabase. Saat masuk
+  berikutnya, aktifkan lagi. Lakukan hanya jika yakin siapa yang meminta. Hal yang sama berlaku untuk akun owner. Pastikan semua HP dan tablet yang dipakai superadmin sudah memakai versi aplikasi
+  terbaru sebelum mengaktifkan, karena versi lama tidak bisa meminta kode.
+</div>
+
 <h2>PIN persetujuan</h2>
 <p>Kasir tidak bisa membatalkan pesanan atau mengoreksi pesanan yang sudah lunas tanpa persetujuan. Persetujuan itu
 diberikan dengan <b>PIN superadmin</b>, diketik langsung di HP kasir.</p>
@@ -9,7 +37,7 @@ diberikan dengan <b>PIN superadmin</b>, diketik langsung di HP kasir.</p>
 <foto id="S-01">Jendela PIN di HP kasir</foto>
 <ul>
   <li><b>Hanya PIN superadmin yang diterima.</b> PIN akun admin tidak berlaku.</li>
-  <li><b>Setiap superadmin punya PIN sendiri.</b> Nama yang menyetujui tercatat di Otorisasi Manager (bab 8), jadi
+  <li><b>Setiap superadmin punya PIN sendiri.</b> Nama yang menyetujui tercatat di Otorisasi Manager (bab 9), jadi
     jangan memakai PIN orang lain.</li>
   <li><b>PIN salah 5 kali dalam 15 menit</b> mengunci pembatalan dan koreksi sementara. Kunci terbuka sendiri.</li>
   <li><b>PIN tidak bisa dilihat atau diganti dari aplikasi.</b> Untuk membuat atau mengganti PIN, hubungi pengembang.</li>
@@ -61,7 +89,7 @@ Koreksi <b>mengganti data langsung</b>, bukan menambah stok, dan tidak tercatat 
 </div>
 <div class="catatan">
   <b>Salah mengisi tambah stok?</b>
-  Perlu dua langkah: koreksi stoknya di sini, lalu hapus entri pengeluarannya (bab 12). Menghapus entri
+  Perlu dua langkah: koreksi stoknya di sini, lalu hapus entri pengeluarannya (bab 16). Menghapus entri
   pengeluaran saja tidak mengubah stok.
 </div>
 
@@ -99,7 +127,7 @@ terpakai, dan nilainya dalam rupiah (<b>Nilai Stok Terpakai</b>). Pilih periode 
   </li>
   <li>Tekan <span class="t">Buat Menu</span>. Menu langsung muncul di aplikasi kasir.</li>
   <li>Untuk mode Berdasarkan Bahan, buka menu itu lagi dengan ikon pensil, lalu tambahkan bahannya dengan
-    <span class="t">Tambah Bahan</span> (bab 4). Untuk mode Manual, isi <span class="t">HPP Manual</span> di layar yang sama.</li>
+    <span class="t">Tambah Bahan</span> (bab 5). Untuk mode Manual, isi <span class="t">HPP Manual</span> di layar yang sama.</li>
 </ol>
 <foto id="S-05">Formulir Menu Baru</foto>
 
@@ -122,6 +150,40 @@ terpakai, dan nilainya dalam rupiah (<b>Nilai Stok Terpakai</b>). Pilih periode 
   menu itu memang tidak dijual lagi.
 </div>
 
+<h2>Bahan non-stok dan Cek Bulanan</h2>
+
+<h3>Menambah dan mengubah bahan non-stok</h3>
+<ol class="langkah">
+  <li>Di halaman Bahan Non-stok (tab Stok, tombol <span class="t">Non-stok</span>), tekan <span class="t">tambah bahan</span>.</li>
+  <li>Isi <span class="t">Nama</span> (misalnya Kecap Manis) dan <span class="t">Satuan beli</span> (botol, kg, jerigen, batch).</li>
+  <li>Isi <span class="t">Harga per …</span>. Harga ini diperbarui otomatis setiap kali pembelian dicatat.</li>
+  <li>Isi perkiraan <b>berapa porsi per satuan</b>. Papper menghitung <b>Perkiraan biaya per porsi</b>.</li>
+  <li>Tekan <span class="t">Simpan</span>. Lalu tambahkan bahan ini ke resep menu yang memakainya (bab 5).</li>
+</ol>
+<ul>
+  <li>Ikon <b>pensil</b> di kartu mengubah bahan. Mengganti satuan hanya mengganti labelnya, tidak mengonversi angka.</li>
+  <li>Ikon <b>tong sampah</b> menyembunyikan bahan dari daftar dan pilihan resep. Biayanya <b>tetap dihitung</b> di resep
+    yang sudah memakainya; jendela hapus menyebutkan menunya. Ubah resepnya jika bahan itu memang tidak dipakai lagi.</li>
+</ul>
+
+<h3>Cek Bulanan</h3>
+<p>Perkiraan porsi per satuan hanya tebakan. Halaman <span class="t">Cek Bulanan</span> (di kanan atas halaman Bahan
+Non-stok) membandingkan belanja sebenarnya dengan perkiraan HPP.</p>
+<foto id="S-17">Cek Bahan Non-stok bulan ini</foto>
+<ul>
+  <li>Pilih periode: <span class="t">Bulan Ini</span>, <span class="t">Bulan Lalu</span>, atau <span class="t">3 Bulan</span>.</li>
+  <li>Di atas: <b>Belanja sebenarnya</b> dan <b>Perkiraan terpakai (HPP)</b>.</li>
+  <li>Per bahan: berapa yang dibeli, berapa porsi terjual dikali biaya per porsi, dan selisihnya
+    (misalnya <b>Belanja 371% di atas perkiraan</b>), lalu perkiraan porsi menurut periode itu.</li>
+  <li><span class="t">Pakai</span> mengganti perkiraan porsi bahan itu dengan angka dari periode ini. Papper bertanya
+    dulu, karena HPP semua menu yang memakainya ikut berubah, termasuk laporan periode lampau.</li>
+</ul>
+<div class="catatan">
+  <b>Lihat 3 bulan sebelum mengubah perkiraan.</b>
+  Barang yang dibeli di akhir bulan biasanya terpakai bulan berikutnya, jadi satu bulan bisa tampak terlalu tinggi
+  atau terlalu rendah.
+</div>
+
 <h2>Pengeluaran dan perbandingan</h2>
 
 <h3>Menghapus entri pengeluaran</h3>
@@ -132,7 +194,7 @@ terpakai, dan nilainya dalam rupiah (<b>Nilai Stok Terpakai</b>). Pilih periode 
 </ol>
 <div class="awas">
   <b>Penghapusan permanen dan tidak mengubah stok.</b>
-  Jika stoknya juga salah, koreksi stoknya juga (bab 10).
+  Jika stoknya juga salah, koreksi stoknya juga (bab 13).
 </div>
 
 <h3>Perbandingan bulan</h3>
@@ -146,11 +208,140 @@ terpakai, dan nilainya dalam rupiah (<b>Nilai Stok Terpakai</b>). Pilih periode 
 </ul>
 <foto id="S-07">Perbandingan Agustus dan September</foto>
 
+<h2>Meja dan QR pesanan</h2>
+<p>Profil → <span class="t">Meja &amp; QR pesanan</span>. Hanya superadmin yang bisa membuka halaman ini.</p>
+
+<h3>Jam pemesanan QR</h3>
+<p>Kartu kuning <b>Pesan lewat QR</b> di atas: sakelar untuk menyalakan atau mematikan pemesanan lewat QR, dan jam buka
+(WIB). Jam tutup lebih awal dari jam buka berarti lewat tengah malam; jam yang sama berarti 24 jam. Tekan
+<span class="t">Simpan</span>. Kasir juga bisa menjeda pemesanan dari antrean Pesanan Meja.</p>
+
+<h3>Area</h3>
+<p>Urutan area adalah urutan di semua daftar meja kasir.</p>
+<ul>
+  <li>Ketik nama di <span class="t">Nama area, mis. Area Jurang</span> lalu tekan <span class="t">Tambah area</span>.
+    Area baru masuk paling bawah.</li>
+  <li>Panah atas dan bawah memindahkan urutan. <b>Pensil</b> mengganti nama.</li>
+  <li><b>Tong sampah</b> menghapus area. Mejanya tidak terhapus dan QR-nya tetap berlaku; meja itu pindah ke <b>Lainnya</b>.</li>
+</ul>
+<foto id="S-08">Meja &amp; QR: jam pemesanan QR dan daftar area</foto>
+
+<h3>Menambah meja</h3>
+<ol class="langkah">
+  <li>Di kartu <b>Tambah meja</b>, pilih areanya di <b>Ke area</b>.</li>
+  <li>Biarkan <span class="t">Banyak sekaligus</span>, lalu isi <span class="t">Awalan</span> dan nomornya. Contoh:
+    <b>J3-</b> dari <b>01</b> sampai <b>05</b> membuat J3-01 sampai J3-05. Angka nol di depan ikut dipakai; tanpa nol,
+    <b>C</b> dari 1 sampai 3 membuat C1, C2, C3.</li>
+  <li>Periksa pratinjaunya. Kode yang sudah ada dilewati, jadi menambah urutan yang sama dua kali tidak apa-apa.</li>
+  <li>Tekan <span class="t">Tambah</span>. Satu area boleh diisi beberapa kali dengan awalan berbeda.</li>
+</ol>
+<p>Pilih <span class="t">Satu meja</span> untuk menambah satu kode saja.</p>
+<foto id="S-09">Menambah J3-01 sampai J3-05 ke Area Jurang</foto>
+
+<h3>Mengubah meja</h3>
+<p>Ketuk nama area untuk membuka daftar mejanya. Pada setiap meja:</p>
+<ul>
+  <li><b>Area:</b> memindahkan meja ke area lain. <b>Pensil</b> mengganti kodenya.</li>
+  <li>Sakelar <b>Nonaktif</b>: meja tidak dipakai lagi dan QR-nya berhenti berlaku. Riwayat pesanannya tetap ada.</li>
+  <li><span class="t">Ganti QR</span>: QR lama langsung tidak berlaku dan pesanan meja itu yang masih menunggu ditolak.
+    Pakai ini jika stiker QR difoto atau disalin orang yang tidak di meja. Cetak dan tempel QR baru setelahnya.</li>
+</ul>
+
+<h3>Mencetak stiker QR</h3>
+<p>Tekan <span class="t">Cetak QR area</span> di kepala area, atau <span class="t">Cetak QR semua area</span> untuk
+semua meja aktif. Di tablet, stiker dicetak ke printer thermal; di versi web, ke lembar A4. Setiap stiker
+menampilkan nama area di atas kode meja.</p>
+<foto id="S-10">Lembar A4 stiker QR untuk Area Jurang</foto>
+
+<h2>Alarm dapur</h2>
+<p>Profil → <span class="t">Alarm dapur</span>. Menentukan berapa menit menu yang sudah dicetak boleh menunggu sebelum
+diantar.</p>
+<ol class="langkah">
+  <li>Nyalakan <b>Alarm pesanan lama</b>, atau matikan untuk menghilangkan menit, warna, dan bunyi di semua tablet.</li>
+  <li>Isi menit untuk <b>Senin – Jumat</b> dan <b>Sabtu – Minggu</b>. Bawaannya 20 menit.</li>
+  <li>Tekan <span class="t">Simpan</span>. Tablet lain ikut berubah dalam 1 menit.</li>
+</ol>
+<foto id="S-11">Halaman Alarm dapur</foto>
+<p>Menu berubah kuning di separuh waktu, lalu merah dan berbunyi saat waktunya habis, di tablet dapur dan kasir.</p>
+
+<h2>Promo dan pengaturan member</h2>
+<p>Penjualan → <span class="t">Member</span>. Hanya superadmin yang bisa membuat, mengubah, dan mengakhiri promo.
+Promo hanya untuk member aktif. Kasir memasangnya dengan tombol <b>Promo</b> di panel member.</p>
+<foto id="S-12">Daftar member dan bagian Promo member</foto>
+
+<h3>Membuat promo</h3>
+<ol class="langkah">
+  <li>Tekan <span class="t">Promo baru</span>.</li>
+  <li>Pilih <b>Bulan</b> berlakunya.</li>
+  <li>Isi nama promo dan keterangan untuk kasir.</li>
+  <li>Pilih <b>Jenis diskon</b>: <span class="t">Diskon %</span>, <span class="t">Potongan Rp</span>,
+    <span class="t">Harga spesial</span>, atau <span class="t">Beli 1 gratis 1</span> (porsi kedua menu yang sama gratis),
+    lalu isi angkanya.</li>
+  <li>Pilih <b>kategori</b> dan/atau <b>menu tertentu</b> yang ikut promo.</li>
+  <li>Jika perlu, isi batas: berapa kali per member dalam sebulan, berapa kali per pesanan, dan minimal belanja.
+    Kosongkan bila tidak ada batas. Satu kali pakai berarti satu item didiskon, atau satu pasang untuk beli 1 gratis 1.</li>
+  <li>Jika perlu, pilih <b>hari</b> dan <b>jam</b> (WIB). Kosong berarti setiap hari dan sepanjang hari.</li>
+  <li>Tekan <span class="t">Simpan promo</span>.</li>
+</ol>
+<foto id="S-13">Formulir Promo baru: Pastry 15% untuk Januari</foto>
+<ul>
+  <li>Beberapa promo boleh berjalan di bulan yang sama.</li>
+  <li>Sebelum bulannya mulai, promo masih bisa diubah (<span class="t">Ubah</span>) atau dihapus (<span class="t">Hapus</span>).</li>
+  <li><b>Mulai tanggal 1 bulannya, promo terkunci</b> (ikon gembok): tidak bisa diubah atau dihapus. Promo untuk bulan
+    ini langsung terkunci begitu disimpan, dan Papper bertanya dulu.</li>
+</ul>
+
+<h3>Mengakhiri promo lebih awal</h3>
+<ol class="langkah">
+  <li>Pada promo yang sedang berjalan, tekan <span class="t">Akhiri lebih awal...</span>.</li>
+  <li>Tulis alasannya, misalnya "stok biji kopi habis".</li>
+  <li>Tekan <span class="t">Akhiri promo</span>.</li>
+</ol>
+<foto id="S-14">Mengakhiri promo Kopi Desember lebih awal</foto>
+<p>Promo langsung berhenti di kasir. Diskon yang sudah terpasang di pesanan tetap. Ini tidak bisa dibatalkan.
+Siapa yang mengakhiri, kapan, dan alasannya tersimpan di <b>Riwayat</b>, bersama semua promo lama, berapa kali dipakai,
+dan nilai potongannya.</p>
+
+<h3>Pengaturan member</h3>
+<p>Bagian <b>Pengaturan member (superadmin)</b> di bawah halaman:</p>
+<table>
+  <tr><th>Isian</th><th>Arti</th></tr>
+  <tr><td>Batas reward &amp; hadiah ulang tahun</td><td>Harga maksimal menu gratis untuk reward, hadiah ulang tahun, dan paket member.</td></tr>
+  <tr><td>Stempel per reward</td><td>Berapa stempel untuk satu reward.</td></tr>
+  <tr><td>Stempel jika total pesanan di atas</td><td>Batas belanja satu pesanan untuk mendapat stempel.</td></tr>
+  <tr><td>Diskon bawa tumbler</td><td>Potongan untuk minuman yang diisi ke tumbler member.</td></tr>
+  <tr><td>Periode ulang tahun</td><td>Berapa hari sebelum dan sesudah ulang tahun hadiahnya bisa dipakai.</td></tr>
+  <tr><td>Menu "Member Baru"</td><td>Menu yang dijual sebagai membership. Sebelum dipilih, tidak ada pesanan yang bisa memulai membership.</td></tr>
+</table>
+<foto id="S-15">Pengaturan member</foto>
+<p>Tekan <span class="t">Simpan pengaturan</span>. Perubahan berlaku untuk benefit yang dipasang sesudahnya; yang sudah
+diberikan tidak berubah.</p>
+
+<h3>Menghapus data pribadi member</h3>
+<p>Jika member meminta datanya dihapus, buka rincian member itu lalu tekan <span class="t">Hapus data pribadi member…</span>.
+Nama, nomor WhatsApp, dan tanggal lahirnya dihapus permanen. Riwayat stempel dan benefit tetap ada tanpa identitas, jadi
+laporan tidak berubah. Tidak bisa dibatalkan. Superadmin juga satu-satunya yang bisa mengubah tanggal lahir yang sudah terisi.</p>
+
+<h2>Akun staf</h2>
+<p>Akun staf baru dibuat oleh pengembang. Sampai diberi peran (kasir, admin, superadmin, owner, atau dapur), akun itu
+hanya melihat <b>Akun belum aktif</b>.</p>
+<ol class="langkah">
+  <li>Minta pengembang membuat akun dengan email dan kata sandinya, lalu memberi peran dan nama.</li>
+  <li>Minta staf menekan <span class="t">Periksa lagi</span> di HP-nya.</li>
+</ol>
+<ul>
+  <li>Untuk mencabut akses tanpa menghapus akun, minta pengembang mengembalikan perannya ke belum aktif.</li>
+  <li>Berikan peran admin atau superadmin hanya kepada orang yang memang mengelola sistem. Mereka bisa membatalkan
+    penjualan tanpa PIN.</li>
+  <li>Akun dapur hanya bisa dipakai di aplikasi, untuk layar Dapur &amp; Bar.</li>
+</ul>
+
 <h2>Tugas rutin superadmin</h2>
 <h3>Setiap hari</h3>
 <ul>
   <li>Siap memberi PIN saat kasir perlu membatalkan atau mengoreksi pesanan.</li>
   <li>Cek <b>Belum Dibayar</b> di tab Penjualan. Pesanan lama yang masih terbuka perlu ditanyakan ke kasir.</li>
+  <li>Siapkan aplikasi autentikator, karena kode diminta lagi setiap 30 hari.</li>
 </ul>
 <h3>Setiap minggu</h3>
 <ul>
@@ -162,4 +353,7 @@ terpakai, dan nilainya dalam rupiah (<b>Nilai Stok Terpakai</b>). Pilih periode 
 <ul>
   <li>Buka <b>Perbandingan</b> untuk melihat pembelian dan penjualan bulan ini dibanding bulan lalu.</li>
   <li>Buka <b>Pemakaian Stok</b> untuk melihat bahan yang paling banyak terpakai.</li>
+  <li>Buka <b>Cek Bulanan</b> bahan non-stok. Sesuaikan perkiraan porsi jika selisihnya besar selama 3 bulan.</li>
+  <li>Siapkan promo member bulan depan sebelum tanggal 1.</li>
+  <li>Periksa stiker QR di meja. Ganti QR yang rusak atau tersebar.</li>
 </ul>
