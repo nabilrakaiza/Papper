@@ -594,7 +594,10 @@ request. Staff RPCs
 `staff_tables()` lists active tables with `open_reason`, `open_until` and their
 unpaid order ids; `set_order_table(order, table)` links an unpaid order to a
 table (renaming its `seat` to the label, and clearing that table's
-`closed_at`) or, with a null table, unlinks it. `qr_menu` also returns
+`closed_at`; a closed table also gets `opened_at = now()`, a new visit) or,
+with a null table, unlinks it. Since `20261212100900` it and `merge_orders`
+close the table the order left when no unpaid order of that visit remains
+(`close_table_if_empty`). `qr_menu` also returns
 `table_open`, so the customer page can say so before a cart is built.
 
 **`qr_settings`** — a single row (`id = true`): `enabled`, `opens_at`,
@@ -820,7 +823,7 @@ Failed attempts are recorded deliberately — the lockout counts them.
 | `reject_owner_writes()` | trigger | refuses any write by an `owner` account, and by a `kitchen` account outside `mark_items_served`; see [security.md](security.md#role-model) |
 | `qr_menu(text)` | jsonb | **anon.** The table's label, open/paused state and hours, and the active, available menu |
 | `submit_table_order(text, jsonb, text)` | jsonb | **anon.** Queues a request; prices from `menus`; enforces the limits in [security.md](security.md#table-qr-ordering). `{ ok, request_id }` or `{ ok: false, reason }` |
-| `table_request_status(text, uuid)` | jsonb | **anon.** One request's status, items and rejection reason; once accepted, each item's kitchen state (`waiting`, `cooking`, `served`, `changed`) and whether the order is paid. Needs token and `public_id`; returns only that request's own items |
+| `table_request_status(text, uuid)` | jsonb | **anon.** One request's status, items and rejection reason; once accepted, each item's kitchen state (`waiting`, `cooking`, `served`, `changed`) and whether the order is paid. Needs token and `public_id`; returns only that request's own items. `moved` / `moved_to_label` when the cashier has moved the order to another table (the label only, never its token; `20261212100900`) |
 | `accept_table_request(bigint, bigint, boolean)` | jsonb | staff. Merges a request into an order (or a new one) and deducts stock in one transaction; `{ ok, order_id, print_batch, created }` |
 | `reject_table_request(bigint, text)` | jsonb | staff |
 | `set_qr_ordering_enabled(boolean)` | void | staff — the cashier's pause switch |

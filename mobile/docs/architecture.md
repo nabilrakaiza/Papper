@@ -360,6 +360,20 @@ menu and the status it shows **Pesanan meja ini** from `table_bill`: the whole
 table's orders this visit, each item's state and the running total, refreshed
 every 15 seconds while the table is open and hidden once it is closed.
 
+**When an order changes table** (the pin icon, `set_order_table`, or Gabung
+meja, `merge_orders`), the table it left closes as soon as it has no unpaid
+order of this visit, the same way paying the last bill closes it
+(`close_table_if_empty`, `20261212100900`). The new table opens; if it was
+closed, that starts a new visit there (`opened_at`), so `table_bill` doesn't
+show the previous group's paid orders. The phone that ordered from the old
+table keeps polling its own request: `table_request_status` then returns
+`moved` and `moved_to_label`, and the page replaces the items with "Pesanan
+Anda sudah dipindah ke Meja 3. Silakan scan QR di Meja 3." and a **Tutup** that
+forgets the request. It gets the new table's name, never its token. Moved back,
+the items show again; once the order is paid, or after the 3-hour limit, the
+page stops asking as before. Anyone else scanning the old table sees an
+ordinary (now closed) table.
+
 **Orders start from the table.** The cashier's Order Baru first asks where the
 order goes: a table (each tile says Kosong, Dibuka or how many orders it has),
 Bawa pulang, or Tulis sendiri for a seat typed by hand. The name is optional;

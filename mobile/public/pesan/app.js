@@ -318,8 +318,19 @@
   function renderStatus(res) {
     var s = STATUS[res.status] || STATUS.pending;
     var items = res.items || [];
+    // The cashier moved this order to another table (or off tables). Only the
+    // phone that sent the request sees this; the server gives the new table's
+    // name, never its QR. Moved back, it shows as before.
+    var moved = res.status === "accepted" && res.moved && !res.paid;
+    if (moved) {
+      var where = res.moved_to_label;
+      s = where
+        ? ["📍", "Pesanan dipindah", "Pesanan Anda sudah dipindah ke " + where + ". Silakan scan QR di " + where + "."]
+        : ["📍", "Pesanan dipindah", "Pesanan Anda sudah dipindah oleh kasir. Silakan tanya kasir."];
+      items = [];
+    }
 
-    if (res.status === "accepted") {
+    if (res.status === "accepted" && !moved) {
       var p = kitchenProgress(items);
       if (res.paid) {
         s = ["💚", "Lunas, terima kasih!", "Pesanan ini sudah dibayar. Sampai jumpa lagi."];
@@ -346,7 +357,8 @@
       lines.appendChild(el("div", { className: "status-line" }, [left, el("div", { text: rupiah(i.price * i.quantity) })]));
     });
 
-    $("order-again").hidden = res.status === "pending";
+    $("order-again").hidden = res.status === "pending" || moved;
+    $("moved-close").hidden = !moved;
     show("status");
   }
 
@@ -498,6 +510,12 @@
   $("confirm-yes").addEventListener("click", submit);
   $("confirm-no").addEventListener("click", notMyTable);
   $("order-again").addEventListener("click", function () {
+    stopPolling();
+    try { localStorage.removeItem(storageKey); } catch (e) { /* ignore */ }
+    loadMenu();
+  });
+  // Forget the moved order and show this table's page as anyone would see it.
+  $("moved-close").addEventListener("click", function () {
     stopPolling();
     try { localStorage.removeItem(storageKey); } catch (e) { /* ignore */ }
     loadMenu();

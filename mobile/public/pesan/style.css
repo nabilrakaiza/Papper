@@ -87,3 +87,6 @@ h2 { margin: 10px 0 12px; }
 .bill-order { margin-top: 8px; }
 .bill-order-head { display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; color: #6b7280; padding: 6px 4px 0; }
 .k-changed { background: #fee2e2; color: #b91c1c; text-decoration: line-through; }
+
+/* "Tutup" under the moved-order notice. */
+#moved-close { display: block; margin: 12px auto 0; }

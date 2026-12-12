@@ -2,8 +2,9 @@
 -- gate (20261211100100), the kitchen alarm setting (20261212100100), the
 -- membership menu kept off the QR menu (20261212100200), closed-table orders
 -- flagged for checking (20261212100300), partial serving (20261212100400),
--- the table's bill on the QR page (20261212100500) and the 30-day two-step
--- re-check (20261212100800).
+-- the table's bill on the QR page (20261212100500), the 30-day two-step
+-- re-check (20261212100800) and an order moving to another table
+-- (20261212100900).
 --
 -- Run like members_test.sql: against a throwaway local Postgres holding every
 -- migration, the Supabase stubs and the staff accounts from fixtures.sql. It
@@ -570,6 +571,138 @@ set role anon;
 select s_ok((public.table_bill((select token from s_t3)) ->> 'open')::boolean = false
             and public.table_bill((select token from s_t3)) -> 'orders' is null,
   'after paying in full: no bill for the next group');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- 9. An order moves to another table
+-- ---------------------------------------------------------------------------
+
+insert into tables (label) values ('S Meja 4'), ('S Meja 5'), ('S Meja 6');
+create temporary table s_mv as
+  select (select id from tables where label = 'S Meja 4') t4, (select token from tables where label = 'S Meja 4') tok4,
+         (select id from tables where label = 'S Meja 5') t5, (select token from tables where label = 'S Meja 5') tok5,
+         (select id from tables where label = 'S Meja 6') t6,
+         null::uuid req, null::bigint ord;
+grant select, update on s_mv to anon, authenticated;
+
+-- Meja 5's previous group paid 10 minutes ago and the table closed.
+insert into orders (customer_name, seat, discount, tax, is_dine_in, table_id)
+values ('S Sebelumnya', 'S Meja 5', 0, 10, true, (select t5 from s_mv));
+select set_config('app.pin_verified', 'true', false);
+update orders set status = 'paid' where customer_name = 'S Sebelumnya';
+select set_config('app.pin_verified', '', false);
+set session_replication_role = replica;
+update orders set paid_at = now() - interval '10 minutes' where customer_name = 'S Sebelumnya';
+set session_replication_role = origin;
+select s_ok(public.table_open_reason((select t5 from s_mv)) is null, 'move: Meja 5 starts closed');
+
+-- A group at Meja 4 orders by QR; the cashier accepts.
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select public.open_table((select t4 from s_mv));
+reset role;
+select s_as(null);
+set role anon;
+update s_mv set req = (public.submit_table_order((select tok4 from s_mv),
+  jsonb_build_array(jsonb_build_object('menu_id', (select kopi from s_ctx), 'quantity', 1)), 'S Pindah') ->> 'request_id')::uuid;
+reset role;
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+update s_mv set ord = (public.accept_table_request(
+  (select id from table_requests where public_id = (select req from s_mv)), null, true) ->> 'order_id')::bigint;
+reset role;
+select s_ok((select ord from s_mv) is not null, 'move: the request became an order');
+
+select s_as(null);
+set role anon;
+select s_ok((public.table_request_status((select tok4 from s_mv), (select req from s_mv)) ->> 'moved')::boolean = false,
+  'move: not moved yet');
+reset role;
+
+-- The cashier moves it to Meja 5: Meja 4 closes, Meja 5 opens.
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select s_ok((public.set_order_table((select ord from s_mv), (select t5 from s_mv)) ->> 'ok')::boolean, 'move: Meja 4 -> Meja 5');
+reset role;
+select s_ok(public.table_open_reason((select t4 from s_mv)) is null, 'move: the only order left, old table closed');
+select s_ok((select closed_at is not null and opened_at is null from tables where id = (select t4 from s_mv)),
+  'move: old table closed like Tutup meja (Buka meja cleared)');
+select s_ok(public.table_open_reason((select t5 from s_mv)) = 'order', 'move: new table open');
+select s_as(null);
+set role anon;
+select s_ok(jsonb_array_length(public.table_bill((select tok5 from s_mv)) -> 'orders') = 1
+            and public.table_bill((select tok5 from s_mv)) -> 'orders' -> 0 ->> 'customer_name' = 'S Pindah',
+  'move: new table''s bill has the moved order, not the previous group''s');
+reset role;
+
+-- The phone still on Meja 4's page learns where it went, and nothing more.
+select s_as(null);
+set role anon;
+create temporary table s_mvst as
+  select public.table_request_status((select tok4 from s_mv), (select req from s_mv)) as r;
+select s_ok((select (r ->> 'moved')::boolean from s_mvst), 'move: old page told the order moved');
+select s_ok((select r ->> 'moved_to_label' from s_mvst) = 'S Meja 5', 'move: with the new table''s label');
+select s_ok(position((select tok5 from s_mv) in (select r::text from s_mvst)) = 0, 'move: never the new table''s token');
+select s_ok((public.table_bill((select tok4 from s_mv)) ->> 'open')::boolean = false
+            and public.table_bill((select tok4 from s_mv)) -> 'orders' is null,
+  'move: old table''s bill shows nothing');
+reset role;
+
+-- Moved back: Meja 4 opens again, Meja 5 closes, the notice goes away.
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select public.set_order_table((select ord from s_mv), (select t4 from s_mv));
+reset role;
+select s_ok(public.table_open_reason((select t4 from s_mv)) = 'order'
+            and public.table_open_reason((select t5 from s_mv)) is null, 'moved back: Meja 4 open, Meja 5 closed');
+select s_as(null);
+set role anon;
+select s_ok((public.table_request_status((select tok4 from s_mv), (select req from s_mv)) ->> 'moved')::boolean = false,
+  'moved back: notice gone');
+reset role;
+
+-- Two orders at Meja 4, one moves: Meja 4 stays open for the other.
+insert into orders (customer_name, seat, discount, tax, is_dine_in, table_id)
+values ('S Tetap', 'S Meja 4', 0, 10, true, (select t4 from s_mv));
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select public.set_order_table((select ord from s_mv), (select t5 from s_mv));
+reset role;
+select s_ok(public.table_open_reason((select t4 from s_mv)) = 'order', 'move one of two: old table stays open');
+
+-- Gabung meja: Meja 6's only order merged into the one at Meja 5.
+insert into orders (customer_name, seat, discount, tax, is_dine_in, table_id)
+values ('S Gabung', 'S Meja 6', 0, 10, true, (select t6 from s_mv));
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select public.open_table((select t6 from s_mv));
+select s_ok((public.merge_orders((select max(id) from orders where customer_name = 'S Gabung'), (select ord from s_mv)) ->> 'ok')::boolean,
+  'merge: Meja 6 into Meja 5');
+reset role;
+select s_ok(public.table_open_reason((select t6 from s_mv)) is null, 'merge: the source''s table closes');
+select s_ok(public.table_open_reason((select t5 from s_mv)) = 'order', 'merge: the target''s table stays open');
+
+-- Merging two orders on the same table leaves it open.
+insert into orders (customer_name, seat, discount, tax, is_dine_in, table_id)
+values ('S Satu Meja', 'S Meja 4', 0, 10, true, (select t4 from s_mv));
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select public.merge_orders((select max(id) from orders where customer_name = 'S Satu Meja'),
+                           (select max(id) from orders where customer_name = 'S Tetap'));
+reset role;
+select s_ok(public.table_open_reason((select t4 from s_mv)) = 'order', 'merge on the same table: stays open');
+
+-- Taking the order off tables altogether (Bawa pulang) closes Meja 5 too.
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select public.set_order_table((select ord from s_mv), null);
+reset role;
+select s_ok(public.table_open_reason((select t5 from s_mv)) is null, 'unlinked from its table: the table closes');
+select s_as(null);
+set role anon;
+select s_ok((public.table_request_status((select tok4 from s_mv), (select req from s_mv)) ->> 'moved')::boolean
+            and public.table_request_status((select tok4 from s_mv), (select req from s_mv)) ->> 'moved_to_label' is null,
+  'unlinked: old page told it moved, no label');
 reset role;
 
 do $$ begin raise notice 'all security tests passed'; end $$;

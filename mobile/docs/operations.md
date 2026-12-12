@@ -370,8 +370,13 @@ and expects the line timing columns, so the database goes first.
   and **Tolak** it otherwise.
 - **Wrong table, or an order typed at the till:** the pin icon on the order
   card → pick the right table. The order moves (its seat is renamed) and that
-  table opens for QR. Use it too to link a till order to its table, so the
-  group can add more by QR.
+  table opens for QR. If the table was closed, this starts a new visit there,
+  so its bill doesn't show the previous group's. The table it left closes at
+  once when no other unpaid order is still on it (same as **Tutup**). A
+  customer whose phone is still on the old table's page sees "Pesanan Anda
+  sudah dipindah ke Meja 3. Silakan scan QR di Meja 3." with **Tutup**; they
+  scan the new table's QR to follow the order and add more. Use it too to
+  link a till order to its table, so the group can add more by QR.
 - **Pause** ordering from the cashier's queue (Pesanan Meja → switch) when the
   kitchen is overwhelmed. The customer page then says to order at the till.
 - **A sticker has been copied or photographed by someone outside:** Meja & QR
@@ -386,7 +391,9 @@ and expects the line timing columns, so the database goes first.
   other table's order → **Gabungkan**. Everything moves to that order and the
   first one disappears; the bill is then paid once. It is refused once a split
   bill has started being paid, or when the two orders have different discount
-  or tax.
+  or tax. The first order's table closes when nothing unpaid is left on it,
+  and a phone that ordered from it by QR is told which table the order is at
+  now.
 - **An alarm keeps ringing:** a line has waited past the alarm time. Serve it
   (monitor or Diantar…), or tap the bell on that device to mute it there.
 - **Changing the alarm time** (superadmin): Profil → **Alarm dapur**. Minutes
@@ -405,9 +412,12 @@ and expects the line timing columns, so the database goes first.
 `20261212100300_qr_closed_table_needs_check.sql`,
 `20261212100400_partial_serving.sql`, `20261212100500_table_bill.sql`,
 `20261212100600_close_table_when_paid.sql`,
-`20261212100700_member_data_consent.sql` and
-`20261212100800_two_step_recheck.sql`, after the 20261211 ones, in that
-order. From `100600` on, paying a table's last bill closes the table.
+`20261212100700_member_data_consent.sql`,
+`20261212100800_two_step_recheck.sql` and
+`20261212100900_order_moves_table.sql`, after the 20261211 ones, in that
+order. From `100600` on, paying a table's last bill closes the table, and
+from `100900` on, moving an order away closes the table it left (the customer
+page's "dipindah" notice needs the web build deployed too).
 `100700` makes the data-consent box required, so **the old app can no longer
 register members** once it is applied (it shows "Permintaan ditolak."); apply
 it when the new build goes onto the tablets. `100800` asks superadmin and
