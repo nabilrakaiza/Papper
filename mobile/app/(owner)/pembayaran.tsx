@@ -32,7 +32,7 @@ export default function Pembayaran() {
         <StatTile label="Pembayaran" value={count(payers)} hint="Tagihan terpisah dihitung per pembayar" />
         <StatTile
           label="Metode terbanyak"
-          value={top ? methodLabel(top.method) : "—"}
+          value={top ? methodLabel(top.method) : "-"}
           hint={top && collected > 0 ? `${percent(top.amount / collected)} dari total diterima` : undefined}
         />
       </View>
@@ -59,7 +59,7 @@ export default function Pembayaran() {
                 <Text className="w-28 text-right text-sm font-bold text-gray-700" style={num}>{count(p.count)}</Text>
                 <Text className="w-40 text-right text-sm font-bold text-gray-900" style={num}>{rupiah(p.amount)}</Text>
                 <Text className="w-24 text-right text-sm font-bold text-gray-700" style={num}>
-                  {collected > 0 ? percent(p.amount / collected) : "—"}
+                  {collected > 0 ? percent(p.amount / collected) : "-"}
                 </Text>
                 <Text className="w-36 text-right text-sm font-bold text-gray-700" style={num}>
                   {rupiah(p.count > 0 ? p.amount / p.count : 0)}
@@ -72,7 +72,7 @@ export default function Pembayaran() {
 
       {unrecorded && (
         <Notice>
-          {count(unrecorded.count)} pesanan lunas ({rupiah(unrecorded.amount)}) tidak mencatat metode bayar —
+          {count(unrecorded.count)} pesanan lunas ({rupiah(unrecorded.amount)}) tidak mencatat metode bayar,
           kemungkinan ditutup sebelum pencatatan metode bayar ada.
         </Notice>
       )}

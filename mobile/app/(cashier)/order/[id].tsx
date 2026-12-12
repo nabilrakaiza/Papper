@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
-import { ChevronLeft, ChevronRight, Plus, Minus } from "lucide-react-native";
+import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useOrders } from "../../../context/OrderContext";
 import { itemsSubtotal } from "../../../lib/constants";
 import { CATEGORIES } from "../../../data/menu";
@@ -20,6 +20,7 @@ import { CustomItemDraft, MenuCategory, OrderItem } from "../../../types/order";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import PinOverrideModal from "@/components/PinOverrideModal";
 import { CustomItemSheet, CustomItemList } from "@/components/CustomItemSheet";
+import { QtyStepper } from "@/components/QtyStepper";
 import {
   amountCollected,
   defaultPayerLabel,
@@ -363,7 +364,7 @@ export default function EditOrderScreen() {
       // request may still have reached the database before the throw. Telling
       // the cashier it failed is how the same items get added twice.
       setError(
-        "Tidak yakin perubahan tersimpan — periksa koneksi, lalu muat ulang daftar pesanan sebelum menyimpan lagi."
+        "Tidak yakin perubahan tersimpan. Periksa koneksi, lalu muat ulang daftar pesanan sebelum menyimpan lagi."
       );
     } finally {
       setSaving(false);
@@ -542,7 +543,7 @@ export default function EditOrderScreen() {
                 className="bg-yellow-100 rounded-2xl px-4 py-4 mb-3 shadow-sm"
               >
                 <View className="flex-row items-center justify-between">
-                  <View className="flex-1">
+                  <View className="flex-1 pr-3">
                     <Text className="text-sm font-bold text-gray-900">{item.name}</Text>
                     <Text className="text-xs font-bold text-gray-400 mt-0.5">
                       {formatRupiah(item.price)}
@@ -550,25 +551,12 @@ export default function EditOrderScreen() {
                     </Text>
                   </View>
 
-                  <View className="flex-row items-center gap-3">
-                    {qty > 0 && (
-                      <>
-                        <TouchableOpacity
-                          onPress={() => decrement(item.id, activePayer)}
-                        >
-                          <Minus size={18} color="#555" />
-                        </TouchableOpacity>
-                        <Text className="text-sm font-extrabold text-gray-900 w-5 text-center">
-                          {qty}
-                        </Text>
-                      </>
-                    )}
-                    <TouchableOpacity
-                      onPress={() => increment(item.id, activePayer)}
-                    >
-                      <Plus size={18} color="#555" />
-                    </TouchableOpacity>
-                  </View>
+                  <QtyStepper
+                    value={qty}
+                    hideWhenZero
+                    onDecrement={() => decrement(item.id, activePayer)}
+                    onIncrement={() => increment(item.id, activePayer)}
+                  />
                 </View>
 
                 {qty > 0 && (
@@ -759,7 +747,7 @@ export default function EditOrderScreen() {
           message={
             amountTaken > 0
               ? `Pesanan ini sudah menerima pembayaran ${formatRupiah(amountTaken)}.\n\n` +
-                "Pembatalan bisa dilakukan, tetapi semua uang harus dikembalikan ke customer secara langsung — aplikasi tidak mengembalikannya otomatis.\n\n" +
+                "Pembatalan bisa dilakukan, tetapi semua uang harus dikembalikan ke customer secara langsung. Aplikasi tidak mengembalikannya otomatis.\n\n" +
                 "Stok bahan yang sudah terpakai tidak dikembalikan."
               : "Apakah anda yakin untuk menghapus order ini? aksi ini tidak bisa dibatalkan"
           }

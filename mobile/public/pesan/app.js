@@ -1,8 +1,9 @@
 // The customer's QR ordering page.
 //
 // Reads the table token from ?t=, shows that table's menu, and sends the cart
-// to the cashier's queue. Everything goes through three Supabase RPCs as the
-// anonymous role — qr_menu, submit_table_order, table_request_status — which
+// to the cashier's queue. Everything goes through four Supabase RPCs as the
+// anonymous role — qr_menu, submit_table_order, table_request_status,
+// table_bill — which
 // check the token themselves and take prices from the menu, never from here.
 // Nothing this page sends is trusted; see docs/security.md#table-qr-ordering.
 //
@@ -15,6 +16,7 @@
   var token = new URLSearchParams(window.location.search).get("t") || "";
   var storageKey = "papper_pesan_" + token;
   var POLL_MS = 5000;
+  var BILL_POLL_MS = 15000;
 
   var state = {
     menu: [],
@@ -22,6 +24,9 @@
     canOrder: false,
     tableLabel: "",
     pollTimer: null,
+    billTimer: null,
+    billAt: 0,
+    view: "loading",
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -48,6 +53,11 @@
       $("view-" + v).hidden = v !== view;
     });
     $("cart-bar").hidden = view !== "menu" || cartCount() === 0 || !state.canOrder;
+    state.view = view;
+    // The status view re-renders on every poll; ask for the bill at most every
+    // few seconds, not each time.
+    if (view !== "menu" && view !== "status") $("table-bill").hidden = true;
+    else if (Date.now() - state.billAt > 4000) refreshBill();
     window.scrollTo(0, 0);
   }
 
@@ -308,8 +318,19 @@
   function renderStatus(res) {
     var s = STATUS[res.status] || STATUS.pending;
     var items = res.items || [];
+    // The cashier moved this order to another table (or off tables). Only the
+    // phone that sent the request sees this; the server gives the new table's
+    // name, never its QR. Moved back, it shows as before.
+    var moved = res.status === "accepted" && res.moved && !res.paid;
+    if (moved) {
+      var where = res.moved_to_label;
+      s = where
+        ? ["📍", "Pesanan dipindah", "Pesanan Anda sudah dipindah ke " + where + ". Silakan scan QR di " + where + "."]
+        : ["📍", "Pesanan dipindah", "Pesanan Anda sudah dipindah oleh kasir. Silakan tanya kasir."];
+      items = [];
+    }
 
-    if (res.status === "accepted") {
+    if (res.status === "accepted" && !moved) {
       var p = kitchenProgress(items);
       if (res.paid) {
         s = ["💚", "Lunas, terima kasih!", "Pesanan ini sudah dibayar. Sampai jumpa lagi."];
@@ -336,7 +357,8 @@
       lines.appendChild(el("div", { className: "status-line" }, [left, el("div", { text: rupiah(i.price * i.quantity) })]));
     });
 
-    $("order-again").hidden = res.status === "pending";
+    $("order-again").hidden = res.status === "pending" || moved;
+    $("moved-close").hidden = !moved;
     show("status");
   }
 
@@ -379,6 +401,69 @@
     tick();
   }
 
+  // --- the table's bill ------------------------------------------------------
+
+  // table_bill answers only while the table is open, and only with this
+  // visit's orders. A line partly out reads "1/2 diantar".
+  function renderBill(res) {
+    var box = $("table-bill");
+    var orders = (res && res.ok && res.open && res.orders) || [];
+    if (!orders.length || (state.view !== "menu" && state.view !== "status")) {
+      box.hidden = true;
+      $("bill-jump").hidden = true;
+      return;
+    }
+    var list = $("bill-orders");
+    list.textContent = "";
+    var total = 0;
+    orders.forEach(function (o) {
+      var due = o.status === "paid" ? 0 : Math.max(0, (o.total || 0) - (o.paid_amount || 0));
+      total += due;
+      var head = (o.number ? "#" + o.number + " · " : "") + (o.customer_name || "");
+      var kids = [el("div", { className: "bill-order-head" }, [
+        el("span", { text: head }),
+        el("span", { text: o.status === "paid" ? "Lunas" : rupiah(o.total || 0) }),
+      ])];
+      (o.lines || []).forEach(function (l) {
+        var k = KITCHEN[l.state];
+        var badge = k ? k[0] : "";
+        if (l.state === "cooking" && l.served_qty > 0) badge = l.served_qty + "/" + l.quantity + " diantar";
+        var sub = [];
+        if (l.note) sub.push(el("small", { text: "Catatan: " + l.note }));
+        if (k) sub.push(el("span", { className: "k-badge " + k[1], text: badge }));
+        kids.push(el("div", { className: "status-line" }, [
+          el("div", { text: l.quantity + "× " + l.name }, sub),
+          el("div", { text: rupiah(l.amount) }),
+        ]));
+      });
+      list.appendChild(el("div", { className: "bill-order" }, kids));
+    });
+    $("bill-total").textContent = rupiah(total);
+    box.hidden = false;
+    $("bill-jump").textContent = "Pesanan meja ini · " + rupiah(total) + " ↓";
+    $("bill-jump").hidden = state.view !== "menu";
+  }
+
+  function refreshBill() {
+    if (state.billTimer) { clearTimeout(state.billTimer); state.billTimer = null; }
+    if (state.view !== "menu" && state.view !== "status") return;
+    state.billAt = Date.now();
+    rpc("table_bill", { p_token: token })
+      .then(function (res) {
+        renderBill(res);
+        // Keep it current while the table is open; a closed table has
+        // nothing to show until someone orders again.
+        if (res && res.ok && res.open && !document.hidden) state.billTimer = setTimeout(refreshBill, BILL_POLL_MS);
+      })
+      .catch(function () {
+        state.billTimer = setTimeout(refreshBill, BILL_POLL_MS * 2);
+      });
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) refreshBill();
+  });
+
   // --- start ---------------------------------------------------------------
 
   function loadMenu(keepView) {
@@ -404,9 +489,9 @@
         notice.textContent = "Pesan lewat QR buka pukul " + res.opens_at + "–" + res.closes_at + ". Menu tetap bisa dilihat.";
         notice.hidden = false;
       } else if (res.table_open === false) {
-        // The cart still works: the waiter can open the table while the
-        // customer chooses, and the send says so if they have not.
-        notice.textContent = "Meja ini belum dibuka untuk pesan lewat QR. Silakan panggil pelayan. Menu tetap bisa dipilih.";
+        // Ordering still works: the request reaches the cashier marked as
+        // from an unopened table, and is checked before it is accepted.
+        notice.textContent = "Meja ini belum dibuka pelayan. Anda tetap bisa memesan. Kasir akan mengecek dulu sebelum pesanan diproses.";
         notice.hidden = false;
       } else {
         notice.hidden = true;
@@ -417,11 +502,20 @@
   }
 
   $("open-cart").addEventListener("click", showCart);
+  $("bill-jump").addEventListener("click", function () {
+    $("table-bill").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
   $("cart-back").addEventListener("click", showMenu);
   $("submit").addEventListener("click", askTable);
   $("confirm-yes").addEventListener("click", submit);
   $("confirm-no").addEventListener("click", notMyTable);
   $("order-again").addEventListener("click", function () {
+    stopPolling();
+    try { localStorage.removeItem(storageKey); } catch (e) { /* ignore */ }
+    loadMenu();
+  });
+  // Forget the moved order and show this table's page as anyone would see it.
+  $("moved-close").addEventListener("click", function () {
     stopPolling();
     try { localStorage.removeItem(storageKey); } catch (e) { /* ignore */ }
     loadMenu();

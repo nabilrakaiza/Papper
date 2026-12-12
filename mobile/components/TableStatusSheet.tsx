@@ -1,9 +1,9 @@
 // "Meja": which tables take QR orders right now, with Buka / Tutup per table.
 //
 // A table's QR only takes orders while it is open (table_open_reason in
-// 20261211100100_table_open_gate.sql): after Buka meja for 30 minutes, for as
-// long as it has an unpaid order, and for 15 minutes after its last payment.
-// So the waiter taps Buka when seating a group; most tables close themselves.
+// 20261212100600_close_table_when_paid.sql): after Buka meja for 30 minutes,
+// and for as long as it has an unpaid order. Paying the last bill closes it.
+// So the waiter taps Buka when seating a group; tables close themselves.
 //
 // The same sheet, given `moveOrder`, picks the table an order belongs to:
 // fixing a QR order placed from the wrong table, or linking an order the
@@ -23,9 +23,6 @@ function statusText(t: StaffTable): { text: string; open: boolean } {
   if (t.openReason === "order") return { text: "Terbuka · ada pesanan belum dibayar", open: true };
   if (t.openReason === "opened") {
     return { text: t.openUntil ? `Terbuka sampai ${clock(t.openUntil)}` : "Terbuka", open: true };
-  }
-  if (t.openReason === "paid") {
-    return { text: t.openUntil ? `Sudah bayar · terbuka sampai ${clock(t.openUntil)}` : "Sudah bayar", open: true };
   }
   return { text: "Tertutup", open: false };
 }
@@ -81,7 +78,7 @@ export default function TableStatusSheet({
           <Text className="text-xs font-bold text-gray-500 mb-3">
             {moving
               ? `Pilih meja untuk #${moving.dailyNumber ?? moving.id} · ${moving.customerName}. Meja itu ikut terbuka untuk pesan lewat QR.`
-              : `Pelanggan hanya bisa pesan lewat QR di meja yang terbuka. Buka meja saat tamu duduk; meja tetap terbuka selama ada pesanan belum dibayar, dan tertutup sendiri ${TABLE_OPEN_MINUTES} menit setelah dibuka tanpa pesanan atau 15 menit setelah dibayar.`}
+              : `Pelanggan hanya bisa pesan lewat QR di meja yang terbuka. Buka meja saat tamu duduk; meja tetap terbuka selama ada pesanan belum dibayar, dan tertutup sendiri saat semua pesanannya lunas atau ${TABLE_OPEN_MINUTES} menit setelah dibuka tanpa pesanan.`}
           </Text>
 
           {!!error && (

@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { Check } from "lucide-react-native";
 import { registerMember } from "../../lib/members";
+import { BirthdayField } from "./BirthdayField";
 
 type Props = {
   visible: boolean;
@@ -36,14 +37,16 @@ export function parseBirthday(input: string): string | null | undefined {
 }
 
 /**
- * The short form at the till: name, WhatsApp number, birthday, and consent to
- * promotional messages. Registering does not make anyone a member yet — the
- * membership year starts when an order carrying "Member Baru" is paid.
+ * The short form at the till: name, WhatsApp number, birthday, the customer's
+ * agreement to store that data (required) and consent to promotional messages
+ * (optional). Registering does not make anyone a member yet: the membership
+ * year starts when an order carrying "Member Baru" is paid.
  */
 export function RegisterMemberSheet({ visible, initialPhone, onRegistered, onClose }: Props) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [birthday, setBirthday] = useState("");
+  const [birthday, setBirthday] = useState<string | null>(null);
+  const [dataConsent, setDataConsent] = useState(false);
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -52,7 +55,8 @@ export function RegisterMemberSheet({ visible, initialPhone, onRegistered, onClo
     if (visible) {
       setPhone(initialPhone ?? "");
       setName("");
-      setBirthday("");
+      setBirthday(null);
+      setDataConsent(false);
       setConsent(false);
       setError("");
     }
@@ -60,8 +64,7 @@ export function RegisterMemberSheet({ visible, initialPhone, onRegistered, onClo
 
   const handleSave = async () => {
     if (!name.trim()) return setError("Nama wajib diisi");
-    const parsed = parseBirthday(birthday);
-    if (parsed === undefined) return setError("Tanggal lahir: tulis seperti 31-12-1990");
+    if (!dataConsent) return setError("Centang persetujuan penyimpanan data dulu.");
 
     setSaving(true);
     setError("");
@@ -69,7 +72,8 @@ export function RegisterMemberSheet({ visible, initialPhone, onRegistered, onClo
       const { memberId, error: saveError } = await registerMember({
         name: name.trim(),
         phone,
-        birthday: parsed,
+        birthday,
+        dataConsent,
         consent,
       });
       if (saveError || memberId === null) {
@@ -117,35 +121,25 @@ export function RegisterMemberSheet({ visible, initialPhone, onRegistered, onClo
               />
 
               <Text className={label}>Tanggal Lahir (opsional)</Text>
-              <TextInput
-                className={input}
-                placeholder="31-12-1990"
-                placeholderTextColor="#ccc"
-                keyboardType="numbers-and-punctuation"
-                value={birthday}
-                onChangeText={setBirthday}
-              />
+              <BirthdayField value={birthday} onChange={setBirthday} />
               <Text className="text-[11px] font-bold text-gray-400 -mt-3 mb-4">
                 Untuk hadiah ulang tahun. Setelah tersimpan hanya superadmin yang bisa mengubahnya.
               </Text>
 
-              {/* UU PDP: consent is separate, unticked by default, and says what it is for. */}
-              <TouchableOpacity
-                onPress={() => setConsent((c) => !c)}
-                className="flex-row items-start gap-3 bg-gray-50 rounded-xl px-3 py-3 mb-4"
-              >
-                <View
-                  className={`w-5 h-5 rounded-md border-2 items-center justify-center mt-0.5 ${
-                    consent ? "bg-green-500 border-green-500" : "border-gray-300 bg-white"
-                  }`}
-                >
-                  {consent && <Check size={12} color="white" />}
-                </View>
-                <Text className="flex-1 text-xs font-bold text-gray-600">
-                  Pelanggan setuju menerima info promo member lewat WhatsApp. Bisa dibatalkan kapan saja.
-                  Data hanya dipakai untuk membership dan tidak dibagikan ke pihak lain.
-                </Text>
-              </TouchableOpacity>
+              {/* UU PDP: two separate boxes, both unticked by default, each saying what it is
+                  for. Storing the data is required to join; promo messages stay optional. */}
+              <ConsentBox
+                checked={dataConsent}
+                onToggle={() => setDataConsent((c) => !c)}
+                text="Pelanggan setuju data nama, nomor WhatsApp dan tanggal lahir disimpan untuk keanggotaan member. Data tidak dibagikan ke pihak lain."
+                tag="Wajib"
+              />
+              <ConsentBox
+                checked={consent}
+                onToggle={() => setConsent((c) => !c)}
+                text="Pelanggan setuju menerima info promo member lewat WhatsApp. Bisa dibatalkan kapan saja."
+                tag="Opsional"
+              />
 
               {!!error && <Text className="text-xs font-bold text-red-500 mb-3">{error}</Text>}
 
@@ -159,8 +153,10 @@ export function RegisterMemberSheet({ visible, initialPhone, onRegistered, onClo
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={handleSave}
-                  disabled={saving}
-                  className={`flex-1 rounded-2xl py-3 items-center ${saving ? "bg-gray-400" : "bg-violet-600"}`}
+                  disabled={saving || !dataConsent}
+                  className={`flex-1 rounded-2xl py-3 items-center ${
+                    saving || !dataConsent ? "bg-gray-300" : "bg-violet-600"
+                  }`}
                 >
                   {saving ? (
                     <ActivityIndicator size="small" color="white" />
@@ -174,5 +170,38 @@ export function RegisterMemberSheet({ visible, initialPhone, onRegistered, onClo
         </View>
       </KeyboardAvoidingView>
     </Modal>
+  );
+}
+
+function ConsentBox({
+  checked,
+  onToggle,
+  text,
+  tag,
+}: {
+  checked: boolean;
+  onToggle: () => void;
+  text: string;
+  tag: string;
+}) {
+  return (
+    <TouchableOpacity
+      onPress={onToggle}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked }}
+      className="flex-row items-start gap-3 bg-gray-50 rounded-xl px-3 py-3 mb-3"
+    >
+      <View
+        className={`w-5 h-5 rounded-md border-2 items-center justify-center mt-0.5 ${
+          checked ? "bg-green-500 border-green-500" : "border-gray-300 bg-white"
+        }`}
+      >
+        {checked && <Check size={12} color="white" />}
+      </View>
+      <View className="flex-1">
+        <Text className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest mb-0.5">{tag}</Text>
+        <Text className="text-xs font-bold text-gray-600">{text}</Text>
+      </View>
+    </TouchableOpacity>
   );
 }

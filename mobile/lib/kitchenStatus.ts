@@ -11,7 +11,7 @@
 // kitchen, exactly as the ticket prints it, and mark_items_served serves it as
 // one. See docs/architecture.md#kitchen-status.
 import { Order, OrderItem } from "../types/order";
-import { SLOW_LINE_MINUTES, WARN_LINE_MINUTES } from "../types/tables";
+import { SLOW_LINE_MINUTES } from "../types/tables";
 
 export type LineState = "unprinted" | "cooking" | "served";
 
@@ -22,6 +22,8 @@ export type KitchenLine = {
   name: string;
   note?: string;
   quantity: number;
+  /** Units already out: all of them once served, some while cooking. */
+  servedQty: number;
   /** Every row behind this line; mark_items_served takes any of them. */
   itemIds: number[];
   state: LineState;
@@ -29,9 +31,9 @@ export type KitchenLine = {
   servedAt: Date | null;
   /** Whole minutes since printed, on this device's clock. 0 if unknown. */
   minutes: number;
-  /** Yellow: waiting WARN_LINE_MINUTES or more. */
+  /** Yellow: waiting half of today's alarm time or more. */
   warn: boolean;
-  /** Red, and rings: waiting SLOW_LINE_MINUTES or more. */
+  /** Red, and rings: waiting today's alarm time or more. */
   overdue: boolean;
 };
 
@@ -63,7 +65,49 @@ export type OrderKitchenSummary = {
 
 export const roundLabel = (printBatch: number) => `Ronde ${printBatch}`;
 
+/**
+ * The superadmin's alarm setting (kitchen_settings), as last fetched by
+ * hooks/useKitchenSettings.ts. Held here rather than threaded through every
+ * screen because the monitor, the cashier cards and the alarm all colour lines
+ * through this file; they re-render on their own timers and the order
+ * polling, so a change shows within half a minute. Starts at the built-in
+ * defaults so nothing is uncoloured before the first fetch.
+ */
+export type AlarmRule = { enabled: boolean; weekdayMinutes: number; weekendMinutes: number };
+
+let alarmRule: AlarmRule = {
+  enabled: true,
+  weekdayMinutes: SLOW_LINE_MINUTES,
+  weekendMinutes: SLOW_LINE_MINUTES,
+};
+
+export function setAlarmRule(rule: AlarmRule) {
+  alarmRule = rule;
+}
+
+/** Saturday or Sunday in Asia/Jakarta (UTC+7, no daylight saving). */
+export function isJakartaWeekend(now: number = Date.now()): boolean {
+  const day = new Date(now + 7 * 3_600_000).getUTCDay();
+  return day === 0 || day === 6;
+}
+
+/**
+ * Today's yellow and red marks in minutes, or null when the superadmin has
+ * turned the timer off. Yellow is half the alarm time, as 10 was of 20.
+ */
+export function lineThresholds(now: number = Date.now()): { warn: number; slow: number } | null {
+  if (!alarmRule.enabled) return null;
+  const slow = isJakartaWeekend(now) ? alarmRule.weekendMinutes : alarmRule.weekdayMinutes;
+  return { warn: Math.floor(slow / 2), slow };
+}
+
 const live = (i: OrderItem) => !i.isCancelled && i.quantity > 0;
+
+/** Units of a row that have reached the table. */
+function unitsOut(i: OrderItem): number {
+  if (i.servedAt) return i.quantity;
+  return Math.min(Math.max(i.servedQty ?? 0, 0), i.quantity);
+}
 
 function itemState(i: OrderItem): LineState {
   if (!i.isSent) return "unprinted";
@@ -90,6 +134,7 @@ export function kitchenLines(order: Order, now: number = Date.now()): KitchenLin
         name: i.name,
         note: i.note,
         quantity: i.quantity,
+        servedQty: unitsOut(i),
         itemIds: i.id != null ? [i.id] : [],
         state,
         sentAt: i.sentAt ?? null,
@@ -102,6 +147,7 @@ export function kitchenLines(order: Order, now: number = Date.now()): KitchenLin
     }
 
     existing.quantity += i.quantity;
+    existing.servedQty += unitsOut(i);
     if (i.id != null) existing.itemIds.push(i.id);
     // The least advanced row decides: one unprinted piece means the line has
     // not all gone to the kitchen.
@@ -115,8 +161,9 @@ export function kitchenLines(order: Order, now: number = Date.now()): KitchenLin
   for (const l of lines) {
     if (l.state === "cooking" && l.sentAt) {
       l.minutes = Math.max(0, Math.floor((now - l.sentAt.getTime()) / 60000));
-      l.warn = l.minutes >= WARN_LINE_MINUTES;
-      l.overdue = l.minutes >= SLOW_LINE_MINUTES;
+      const limits = lineThresholds(now);
+      l.warn = limits !== null && l.minutes >= limits.warn;
+      l.overdue = limits !== null && l.minutes >= limits.slow;
     }
     if (l.state !== "served") l.servedAt = null;
   }
@@ -136,7 +183,7 @@ function roundsOf(lines: KitchenLine[]): RoundStatus[] {
     .sort(([a], [b]) => a - b)
     .map(([printBatch, ls]) => {
       const totalQty = ls.reduce((s, l) => s + l.quantity, 0);
-      const servedQty = ls.filter((l) => l.state === "served").reduce((s, l) => s + l.quantity, 0);
+      const servedQty = ls.reduce((s, l) => s + l.servedQty, 0);
       const waiting = ls.filter((l) => l.state === "cooking" && l.sentAt);
       const state: LineState = ls.some((l) => l.state === "unprinted")
         ? "unprinted"
@@ -168,9 +215,12 @@ export function orderKitchenSummary(order: Order, now: number = Date.now()): Ord
   const sum = (f: (l: KitchenLine) => boolean) => lines.filter(f).reduce((s, l) => s + l.quantity, 0);
 
   const totalQty = sum(() => true);
-  const servedQty = sum((l) => l.state === "served");
+  const servedQty = lines.reduce((s, l) => s + l.servedQty, 0);
   const unprintedQty = sum((l) => l.state === "unprinted");
-  const cookingQty = sum((l) => l.state === "cooking");
+  // Units still in the kitchen: a line with one of two out has one cooking.
+  const cookingQty = lines
+    .filter((l) => l.state === "cooking")
+    .reduce((s, l) => s + l.quantity - l.servedQty, 0);
   const waiting = lines.filter((l) => l.state === "cooking" && l.sentAt);
 
   let label: string;
@@ -229,4 +279,35 @@ export function waitingLines(order: Order, now: number = Date.now()): KitchenLin
 /** Does the kitchen still owe this order anything it has been given? */
 export function kitchenOwes(order: Order): boolean {
   return order.items.some((i) => live(i) && i.isSent && !i.servedAt);
+}
+
+/**
+ * What has not reached the table yet, for the "pay anyway?" question on the
+ * payment screen: lines never printed (the kitchen does not know about them)
+ * and, for a dine-in order, lines printed but not marked served. A takeaway
+ * usually pays before its food is ready, so its cooking lines are normal and
+ * are not counted.
+ */
+export function notYetServed(
+  items: OrderItem[],
+  isDineIn: boolean
+): { unprinted: number; unserved: number } {
+  let unprinted = 0;
+  let unserved = 0;
+  for (const i of items) {
+    if (!live(i)) continue;
+    const state = itemState(i);
+    if (state === "unprinted") unprinted += i.quantity;
+    else if (state === "cooking" && isDineIn) unserved += i.quantity - unitsOut(i);
+  }
+  return { unprinted, unserved };
+}
+
+/** The question itself, or null when there is nothing to ask. */
+export function payAnywayMessage(pending: { unprinted: number; unserved: number }): string | null {
+  const parts: string[] = [];
+  if (pending.unprinted > 0) parts.push(`${pending.unprinted} item belum dikirim ke dapur (belum dicetak)`);
+  if (pending.unserved > 0) parts.push(`${pending.unserved} item belum diantar`);
+  if (parts.length === 0) return null;
+  return `${parts.join(" dan ")}. Tetap bayar, termasuk item ini?`;
 }

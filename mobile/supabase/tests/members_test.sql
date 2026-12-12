@@ -1,4 +1,5 @@
--- Rule tests for the member system (20261209180000, 20261209180100).
+-- Rule tests for the member system (20261209180000, 20261209180100,
+-- 20261212100700).
 --
 -- Run against a throwaway local Postgres holding every migration and the
 -- Supabase stubs described in docs/development.md (#testing-migrations-locally), and the
@@ -115,13 +116,20 @@ set role authenticated;
 do $$
 declare r jsonb; m bigint;
 begin
-  r := register_member('Ani', '0812-3456-7890', date '1990-01-01', true);
+  r := register_member('Tanpa izin', '0812-3456-7890', null, true);
+  perform t_ok(r->>'reason' = 'no_data_consent', 'no data consent: refused (old app call)');
+  r := register_member('Tanpa izin', '0812-3456-7890', null, true, false);
+  perform t_ok(r->>'reason' = 'no_data_consent', 'data consent unticked: refused');
+  perform t_ok(not exists (select 1 from members where name = 'Tanpa izin'), 'nothing stored without data consent');
+  r := register_member('Ani', '0812-3456-7890', date '1990-01-01', true, true);
   perform t_ok((r->>'ok')::boolean, 'register a member');
   m := (r->>'member_id')::bigint;
   perform t_ok((select phone from members where id = m) = '6281234567890', 'phone normalised to 62...');
-  r := register_member('Ani lagi', '+62 812 3456 7890', null, false);
+  perform t_ok((select data_consent_at is not null and consent_at is not null from members where id = m),
+               'data consent and promo consent both recorded');
+  r := register_member('Ani lagi', '+62 812 3456 7890', null, false, true);
   perform t_ok(r->>'reason' = 'phone_taken' and (r->>'member_id')::bigint = m, 'same number in another format is refused');
-  perform t_ok(register_member('X', '123', null, false)->>'reason' = 'invalid_phone', 'short number refused');
+  perform t_ok(register_member('X', '123', null, false, true)->>'reason' = 'invalid_phone', 'short number refused');
   perform t_ok(t_card(m)->>'status' = 'pending', 'unpaid member is pending');
   perform t_raises('insert into members (name, phone) values (''Hack'', ''6281111111111'')', 'direct insert into members refused');
 end $$;
@@ -277,8 +285,8 @@ declare
   today date := (now() at time zone 'Asia/Jakarta')::date;
   b bigint; late bigint; o bigint; r jsonb;
 begin
-  b    := (register_member('Budi', '081200000001', make_date(1991, extract(month from today - 7)::int, extract(day from today - 7)::int), false)->>'member_id')::bigint;
-  late := (register_member('Cici', '081200000002', make_date(1991, extract(month from today + 8)::int, extract(day from today + 8)::int), false)->>'member_id')::bigint;
+  b    := (register_member('Budi', '081200000001', make_date(1991, extract(month from today - 7)::int, extract(day from today - 7)::int), false, true)->>'member_id')::bigint;
+  late := (register_member('Cici', '081200000002', make_date(1991, extract(month from today + 8)::int, extract(day from today + 8)::int), false, true)->>'member_id')::bigint;
 
   o := t_order(b, array['T Member Baru']); perform t_pay(o);
   o := t_order(late, array['T Member Baru']); perform t_pay(o);
@@ -566,7 +574,7 @@ end $$;
 do $$
 declare d bigint; o bigint;
 begin
-  d := (register_member('Dedi', '081200000009', null, false)->>'member_id')::bigint;
+  d := (register_member('Dedi', '081200000009', null, false, true)->>'member_id')::bigint;
   o := t_order(d, array['T Kopi']);
   perform t_ok(t_promo_apply(o, 'T Kopi', 'P harga')->>'reason' = 'not_active', 'pending member gets no promo');
   o := t_order(null, array['T Kopi']);
@@ -620,7 +628,7 @@ set role authenticated;
 do $$
 declare r jsonb;
 begin
-  perform t_raises('select register_member(''O'', ''081299999999'', null, false)', 'owner cannot register');
+  perform t_raises('select register_member(''O'', ''081299999999'', null, false, true)', 'owner cannot register');
   perform t_raises('select member_card(1)', 'owner cannot read a member card');
   perform t_ok(caller_role() = 'owner', 'acting as the owner');
   perform t_ok((select count(*) from members) = 0, 'owner sees no member rows');
@@ -658,6 +666,17 @@ begin
   update member_settings set reward_cap = 35000;
   perform t_ok((select reward_cap from member_settings) = 35000, 'superadmin can change the cap');
   update member_settings set reward_cap = 40000;
+end $$;
+
+-- Erasing a member clears both consents along with the data.
+do $$
+declare m bigint;
+begin
+  m := (register_member('Hapus Saya', '081277777777', date '1995-05-05', true, true)->>'member_id')::bigint;
+  perform t_ok((erase_member(m)->>'ok')::boolean, 'superadmin erases a member');
+  perform t_ok((select phone is null and birthday is null and data_consent_at is null
+                       and consent_at is null and not promo_consent from members where id = m),
+               'erased: data and both consents cleared');
 end $$;
 
 reset role;

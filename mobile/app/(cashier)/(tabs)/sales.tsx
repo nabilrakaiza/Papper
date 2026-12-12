@@ -302,7 +302,7 @@ function OtherDayCorrections({ rows }: { rows: CorrectionRow[] }) {
   return (
     <Section
       title="Koreksi Pesanan Hari Lain"
-      subtitle="Uang yang diterima atau dikembalikan pada tanggal ini untuk pesanan dari hari lain. Tidak termasuk dalam angka di atas — laporan mencatatnya pada tanggal pesanan."
+      subtitle="Uang yang diterima atau dikembalikan pada tanggal ini untuk pesanan dari hari lain. Tidak termasuk dalam angka di atas. Laporan mencatatnya pada tanggal pesanan."
     >
       {rows.map((r) => (
         <TouchableOpacity
@@ -571,7 +571,7 @@ export default function CashierSalesScreen() {
             : // PostgREST's "no such function": this build is running against a
               // database the daily_sales_report migration has not reached yet.
               rpcError.code === "PGRST202"
-              ? "Rincian penjualan belum tersedia — database belum diperbarui."
+              ? "Rincian penjualan belum tersedia, database belum diperbarui."
               : "Gagal memuat rincian penjualan."
         );
         return;

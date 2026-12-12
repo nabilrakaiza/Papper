@@ -169,6 +169,7 @@ export type MemberRefusal =
   | "invalid_birthday"
   | "phone_taken"
   | "birthday_locked"
+  | "no_data_consent"
   | "promo_inactive"
   | "outside_window"
   | "min_spend"

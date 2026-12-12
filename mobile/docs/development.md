@@ -70,8 +70,10 @@ download link and QR code you can install directly. `production` produces an
 
 Two things to know:
 
-**EAS builds from git, not your working directory.** Uncommitted changes are
-silently excluded. Commit before building.
+**EAS uploads what git would see.** With the eas-cli in use (16.x, no
+`requireCommit` in `eas.json`) uncommitted and untracked files are included,
+but anything gitignored is left out. Committing first still makes it clear
+which code a build came from.
 
 **`.env` is not uploaded**, because it is gitignored. The Supabase variables must
 exist as EAS environment variables in the `preview` environment, which
@@ -90,6 +92,57 @@ npx eas-cli env:push preview --path .env
 If they already exist as *secret*, that push fails — EAS will not downgrade a
 secret to plaintext. Secrets still work at build time; either leave them, or
 `env:delete` both and push again.
+
+## Test stack and the Papper Test app
+
+For trying changes before they reach the live project, `scripts/test-stack.sh`
+runs Supabase in Docker on the Mac with the sample data in `supabase/seed.sql`
+and one account per role (`up`, `web`, `reset`, `accounts`, `down`). Its URLs
+and test accounts live in `.env.test.local`, which is gitignored.
+
+- **Start it from a checkout under your home folder.** Docker runs inside
+  Colima, which shares only `~` with its VM. From `/private/tmp` or another
+  disk, the database container's bind-mounted `pgsodium_root.key` arrives as an
+  empty directory and Postgres stops with "invalid secret key". `up` and
+  `reset` refuse to run elsewhere.
+- **`reset`** wipes the test data: `supabase stop --no-backup` (drops the data
+  volumes), `supabase start` (replays every migration and `seed.sql`), then the
+  test accounts. It doesn't use `supabase db reset`, which CLI 2.111 fails with
+  `LegacyDbBootstrapError` ("Could not find the supabase-go binary"). The keys
+  stay the same, because the CLI keeps them in `supabase/.temp`, so Papper Test
+  doesn't need a rebuild.
+- **`accounts`** only (re)creates the test accounts and sets their roles, for
+  when the data is fine but an account is missing.
+
+The cashier and kitchen screens need the Android app, and the normal APK can't
+use the test stack: it is built against the live project, and release builds
+refuse plain `http`. The `test` profile in `eas.json` builds **Papper Test**
+instead:
+
+```sh
+npx eas-cli build --platform android --profile test
+```
+
+It sets `APP_VARIANT=test`, which `app.config.js` turns into a separate app
+(`com.yourname.papper.test`, "Papper Test", a TEST band on the icon) that allows
+plain `http`. It installs next to the real Papper. Its Supabase and QR URLs are
+in the profile's `env` and point at the Mac's Wi-Fi address, so rebuild it if
+that address changes (`test-stack.sh up` warns when it does). The key there is
+the local stack's demo key, not a live one.
+
+The Supabase settings go in as `EXPO_PUBLIC_TEST_SUPABASE_URL` and
+`EXPO_PUBLIC_TEST_SUPABASE_ANON_KEY`, which `lib/supabase.ts` prefers when set.
+They can't reuse the usual names: every EAS environment (development, preview,
+production) holds the live project's values as secrets, every build gets one of
+those environments, and EAS doesn't document whether the profile's `env` or the
+secret wins.
+
+The profile also sets `EXPO_PUBLIC_FAKE_PRINTER=1`, so Papper Test needs no
+printer: the printer picker offers one pretend printer ("Printer pura-pura
+(uji)") and every print succeeds at once, with the would-be ticket written to
+the log (`adb logcat`). This matters because a kitchen ticket only counts as
+sent once it prints; without a printer nothing would reach the kitchen screen.
+Real builds don't set it.
 
 ## Scripts
 
@@ -163,5 +216,6 @@ npm ci --include=dev --dry-run
 - NativeWind (Tailwind classes on React Native components)
 - Path alias `@/` → project root
 - User-facing strings are Indonesian; code and comments are English
+- No em dash (—) in any text the app or the customer page shows: use a period, comma or colon in a sentence, and `-` for an empty value. Ranges keep the en dash (`Senin – Jumat`)
 - Money is integer Rupiah everywhere — no floats, no minor units
 - Shared numbers live in `lib/constants.ts` (`DEFAULT_TAX_PCT`, `ADDITIONAL_COGS_PERCENT`) along with `orderTotal()`

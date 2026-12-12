@@ -85,6 +85,8 @@ export default function AdminTabLayout() {
 
       {/* Tables and their QR codes, superadmin only, reached from Profil. */}
       <Tabs.Screen name="tables" options={{ href: null }} />
+      {/* The kitchen alarm's minutes, superadmin only, reached from Profil. */}
+      <Tabs.Screen name="kitchen-alarm" options={{ href: null }} />
       {/* Members, stamps and the monthly promo, reached from Penjualan. */}
       <Tabs.Screen name="members" options={{ href: null }} />
     </Tabs>

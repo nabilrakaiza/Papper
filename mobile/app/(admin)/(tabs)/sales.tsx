@@ -325,7 +325,7 @@ export default function AdminSalesScreen() {
     // largest share and nets correction rows out, as the code below does.
     const methodTotals = new Map<string, { count: number; total: number }>();
     for (const p of report.payments) {
-      methodTotals.set(p.method ?? "—", { count: p.count, total: p.amount });
+      methodTotals.set(p.method ?? "-", { count: p.count, total: p.amount });
     }
 
     const hasSales = report.summary.transactions > 0;
@@ -416,7 +416,7 @@ export default function AdminSalesScreen() {
     const methodTotals = new Map<string, { count: number; total: number }>();
 
     const addToMethod = (method: string | null, amount: number) => {
-      const key = method ?? "—";
+      const key = method ?? "-";
       const entry = methodTotals.get(key) ?? { count: 0, total: 0 };
       entry.count += 1;
       entry.total += amount;
@@ -785,9 +785,9 @@ export default function AdminSalesScreen() {
               })
             )}
 
-            {byMethod.some((m) => m.method === "—") && (
+            {byMethod.some((m) => m.method === "-") && (
               <Text className="text-[11px] font-bold text-amber-600 leading-4 mt-1">
-                Sebagian pesanan lunas tidak mencatat metode bayar — kemungkinan
+                Sebagian pesanan lunas tidak mencatat metode bayar, kemungkinan
                 ditutup sebelum fitur ini ada.
               </Text>
             )}

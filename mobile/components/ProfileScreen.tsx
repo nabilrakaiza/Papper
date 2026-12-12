@@ -7,13 +7,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../context/AuthContext";
 import { router } from "expo-router";
-import { User, Mail, Shield, LogOut, QrCode } from "lucide-react-native";
+import { User, Mail, Shield, LogOut, QrCode, BellRing } from "lucide-react-native";
 
 export default function ProfileScreen() {
   // Read straight from AuthContext rather than re-querying profiles.
   //
   // The old fetch destructured only `{ data }` and ignored the error, so a
-  // failed query produced role "—", which fell through the roleLabel ternary to
+  // failed query produced role "-", which fell through the roleLabel ternary to
   // "Kasir" — an admin was shown, confidently, as a cashier on their own
   // profile. It also had `if (!session) return` ahead of setLoading(false) and
   // no catch, so either a null session or a thrown request left the tab
@@ -33,7 +33,7 @@ export default function ProfileScreen() {
       ? "Kasir"
       : profile?.role === "owner"
       ? "Owner"
-      : "—";
+      : "-";
 
   const roleColor =
     profile?.role === "admin" || profile?.role === "superadmin"
@@ -77,7 +77,7 @@ export default function ProfileScreen() {
                   Email
                 </Text>
                 <Text className="text-sm font-bold text-gray-800">
-                  {session?.user.email ?? "—"}
+                  {session?.user.email ?? "-"}
                 </Text>
               </View>
             </View>
@@ -105,6 +105,15 @@ export default function ProfileScreen() {
             >
               <QrCode size={18} color="#3a7bd5" />
               <Text className="text-sm font-extrabold text-blue-600">Meja & QR pesanan</Text>
+            </TouchableOpacity>
+          )}
+          {profile?.role === "superadmin" && (
+            <TouchableOpacity
+              onPress={() => router.push("/(admin)/(tabs)/kitchen-alarm")}
+              className="w-full bg-white rounded-2xl py-4 mb-3 flex-row items-center justify-center gap-2"
+            >
+              <BellRing size={18} color="#3a7bd5" />
+              <Text className="text-sm font-extrabold text-blue-600">Alarm dapur</Text>
             </TouchableOpacity>
           )}
 

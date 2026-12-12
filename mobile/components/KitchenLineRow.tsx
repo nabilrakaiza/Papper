@@ -3,7 +3,7 @@
 // cashier's "Diantar…" sheet so both read the same.
 import { View, Text, TouchableOpacity } from "react-native";
 import { Bell, BellOff, CircleCheck, Circle } from "lucide-react-native";
-import { KitchenLine } from "../lib/kitchenStatus";
+import { KitchenLine, lineThresholds } from "../lib/kitchenStatus";
 
 export default function KitchenLineRow({
   line,
@@ -12,6 +12,7 @@ export default function KitchenLineRow({
   large = false,
   onToggle,
   onMute,
+  onServeOne,
 }: {
   line: KitchenLine;
   muted: boolean;
@@ -20,9 +21,13 @@ export default function KitchenLineRow({
   large?: boolean;
   onToggle: (line: KitchenLine) => void;
   onMute: (line: KitchenLine) => void;
+  /** Send one more unit of a multi-unit line, the rest still cooking. */
+  onServeOne?: (line: KitchenLine) => void;
 }) {
   const served = line.state === "served";
   const unprinted = line.state === "unprinted";
+  const partly = line.state === "cooking" && line.servedQty > 0;
+  const canServeOne = !!onServeOne && line.state === "cooking" && line.quantity - line.servedQty > 1;
 
   const tone = served
     ? "bg-gray-50"
@@ -62,9 +67,28 @@ export default function KitchenLineRow({
         {unprinted && (
           <Text className="text-[11px] font-bold text-gray-400">Belum dicetak kasir</Text>
         )}
+        {partly && (
+          <Text className={`${large ? "text-sm" : "text-xs"} font-extrabold text-green-600`}>
+            {line.servedQty} dari {line.quantity} sudah diantar
+          </Text>
+        )}
       </View>
 
-      {line.state === "cooking" && line.sentAt && (
+      {/* One more of a multi-unit line: two Es Teh, one is ready. Tapping
+          the row itself still sends all that is left. */}
+      {canServeOne && (
+        <TouchableOpacity
+          onPress={() => onServeOne?.(line)}
+          disabled={busy}
+          hitSlop={6}
+          className={`ml-2 rounded-lg bg-green-100 ${large ? "px-3 py-2" : "px-2 py-1"}`}
+        >
+          <Text className={`${large ? "text-sm" : "text-xs"} font-extrabold text-green-700`}>+1</Text>
+        </TouchableOpacity>
+      )}
+
+      {/* No minutes at all when the superadmin has turned the timer off. */}
+      {line.state === "cooking" && line.sentAt && lineThresholds() !== null && (
         <Text
           className={`${large ? "text-base" : "text-xs"} font-extrabold ml-2 ${
             line.overdue ? "text-red-600" : line.warn ? "text-yellow-600" : "text-gray-500"

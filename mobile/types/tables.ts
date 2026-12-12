@@ -31,6 +31,12 @@ export type TableRequest = {
   tableId: number;
   tableLabel: string;
   customerName: string | null;
+  /**
+   * False when the customer sent it from a table staff had not opened (Buka
+   * meja): it still arrives, but the cashier should check the customer is
+   * really there before accepting.
+   */
+  tableWasOpen: boolean;
   status: TableRequestStatus;
   createdAt: Date;
   items: TableRequestItem[];
@@ -43,30 +49,38 @@ export type QrSettings = {
   closesAt: string;
 };
 
-/** Minutes a printed line may wait unserved before it turns red and rings. */
+/**
+ * Default minutes a printed line may wait unserved before it turns red and
+ * rings. The live value is the superadmin's, per weekday and weekend, in
+ * kitchen_settings; this is only used until it has been fetched.
+ */
 export const SLOW_LINE_MINUTES = 20;
 
-/** Minutes after which a waiting line turns yellow. */
-export const WARN_LINE_MINUTES = 10;
+/** The superadmin's alarm setting (kitchen_settings). */
+export type KitchenSettings = {
+  alarmEnabled: boolean;
+  weekdayMinutes: number;
+  weekendMinutes: number;
+};
 
 /** Pending requests older than this are expired by the database. */
 export const TABLE_REQUEST_TTL_MINUTES = 10;
 
 /**
- * Why a table takes QR orders right now (table_open_reason in
- * 20261211100100_table_open_gate.sql), or null when it does not:
+ * Why a table takes QR orders right now (table_open_reason, latest in
+ * 20261212100600_close_table_when_paid.sql), or null when it does not:
  *   order   it has an unpaid order
  *   opened  staff tapped Buka meja in the last 30 minutes
- *   paid    an order on it was paid in the last 15 minutes
+ * Paying the last unpaid order closes the table.
  */
-export type TableOpenReason = "order" | "opened" | "paid";
+export type TableOpenReason = "order" | "opened";
 
 /** A table on the cashier's Meja sheet. */
 export type StaffTable = {
   id: number;
   label: string;
   openReason: TableOpenReason | null;
-  /** When an 'opened' or 'paid' table closes itself; null otherwise. */
+  /** When an 'opened' table closes itself; null otherwise. */
   openUntil: Date | null;
   unpaidOrderIds: number[];
 };
