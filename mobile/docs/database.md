@@ -254,7 +254,7 @@ hold no privileges on it. Only the `SECURITY DEFINER` trigger function touches i
 | `served_at`, `served_by` | timestamptz, uuid | when it reached the table, and who tapped it. Set only by `mark_items_served` and `set_line_served_units` |
 | `served_qty` | integer | units of the row already out, `quantity` once `served_at` is set; for "1 of 2 diantar". Same two functions only (`20261212100400`) |
 | `discount_amount` | integer | NOT NULL, default 0 — rupiah off the **whole row** (not per unit), `0 ≤ discount_amount ≤ price × quantity`. Only the member-benefit RPCs can set it. See [Line discounts](#line-discounts) |
-| `discount_kind` | text | NULL, or `'tumbler'`, `'reward'`, `'birthday'`, `'welcome'` — why the row is discounted. NULL exactly when `discount_amount` is 0 |
+| `discount_kind` | text | NULL, or `'tumbler'`, `'reward'`, `'birthday'`, `'welcome'`, `'promo'` — why the row is discounted. NULL exactly when `discount_amount` is 0 |
 
 `stock_deducted_qty` has to survive an edit. The screens keep it on lines they
 carry over and leave it at 0 on lines they add, so `deduct_stock_for_order` only
@@ -642,8 +642,8 @@ discount. All of it is enforced here; the app only displays it. Added in
 | `members` | `name`, `phone` (normalised to `62…` digits, unique), `birthday` (nullable), `promo_consent`, `consent_at` (promo consent), `data_consent_at` (agreement to store the data, required at registration since `20261212100700`; null for earlier members), `created_by`, `created_at`, `updated_at`, `erased_at`. Staff read it; writes only through RPCs |
 | `member_periods` | one row per paid membership order: `member_id`, `order_id` (unique), `starts_at`, `ends_at`. A member is active while `now()` falls in one of them |
 | `member_stamps` | one row per qualifying paid order: `member_id`, `order_id` (unique), `order_total`, `earned_at` |
-| `member_redemptions` | one row per benefit applied: `member_id`, `kind`, `order_id`, `order_item_id` (unique, → `order_items` ON DELETE CASCADE), `amount`, `stamps_used`, `period_order_id`, `created_by` |
-| `member_promos` | one per month (`month` is the 1st): `title`, `description`. Admin and superadmin write it |
+| `member_redemptions` | one row per benefit applied: `member_id`, `kind`, `order_id`, `order_item_id` (unique, → `order_items` ON DELETE CASCADE), `amount`, `stamps_used`, `period_order_id`, `promo_id` (→ `member_promos`, set exactly when `kind = 'promo'`), `uses` (units a promo discounted, 1 for every other kind), `created_by` |
+| `member_promos` | the member promos, several per month; see [Member promos](#member-promos). Staff and owner read; only a superadmin writes, within the calendar lock |
 
 **Status.** `active` while a period covers now; `expired` once the last
 period's `ends_at` has passed; `pending` when registered but no membership
@@ -694,6 +694,75 @@ indexes on `member_redemptions` back the "one per" rules.
 **Erasure.** `erase_member` (superadmin) blanks the name, phone and birthday,
 withdraws consent and sets `erased_at`. The stamps, periods and redemptions
 stay, attached to an anonymous row, so past reports don't move.
+
+#### Member promos
+
+Structured promos replaced the free-text "promo of the month" in
+`20261212110000_member_promo_rules.sql`. A superadmin plans them; the cashier
+applies one with a tap; the database prices it.
+
+`member_promos` columns:
+
+| Column | Meaning |
+| --- | --- |
+| `month` | the 1st of the month the promo runs in (Asia/Jakarta). No longer unique: several promos may share a month |
+| `title`, `description` | name and a note for the cashier |
+| `discount_type`, `discount_value` | `percent` (1–100 % off each unit), `amount` (rupiah off each unit, capped at the price), `price` (each unit sold at this price; refused when not below the menu price), `bogo` (every second unit of the same line `discount_value` % off, 100 = free) |
+| `menu_ids`, `categories` | what it covers: these menus and/or every menu in these categories (at least one) |
+| `per_member_limit` | uses per member; a promo belongs to one month, so this is per member per month. NULL = no limit |
+| `per_order_limit` | uses per order. NULL = no limit |
+| `min_spend` | the order's Σ `price × quantity` before member discounts, membership line left out, must be at least this. NULL = none |
+| `days`, `time_from`, `time_to` | ISO weekdays (1 = Monday) and a daily window, Jakarta time; `time_to` is exclusive (`24:00` allowed). NULL = always |
+| `legacy` | a free-text row from before this migration: no rules, never priced |
+| `created_by`/`created_at`, `updated_by`/`updated_at` | stamped by the trigger |
+| `ended_at`, `ended_by`, `end_reason` | an early end; who and when are stamped by the trigger |
+
+**A use** is one discounted unit, or one pair for `bogo`. A line of 3 under a
+"1 per order" promo gets one unit off; under a `bogo` promo a line of 3 is one
+pair. Amounts are per unit, rounded half up to the rupiah, times the uses.
+
+**The calendar lock** (`guard_member_promo`, before insert/update/delete):
+
+- a promo for a month that has not started can be created, edited and
+  deleted, but not ended;
+- creating one for a past month is refused; creating one for the current month
+  is allowed, and it is locked from then on;
+- once its month has started, every column is frozen. The only change left is
+  setting `end_reason` (3–300 characters) on a promo that is running and not
+  yet ended: the trigger stamps `ended_at = now()` and `ended_by = auth.uid()`.
+  It cannot be deleted;
+- a promo whose month is over, or that was ended, cannot change at all.
+
+`legacy` rows follow the same rules (the existing ones are all this month or
+older). Nobody can insert a new legacy row.
+
+**When a promo applies** (`member_promo_compute`): not legacy, not ended, its
+month is this month, the member is active, now is inside its days and hours,
+the line is a covered menu item with no benefit on it yet, the minimum spend
+is met, and the per-order and per-member uses (counted from
+`member_redemptions`, open orders included) leave at least one. Refusal
+reasons: `promo_inactive`, `not_active`, `outside_window`, `already_applied`,
+`not_eligible`, `min_spend`, `needs_two`, `order_limit`, `member_limit`.
+
+**Applying** is `apply_member_promo(item_id, promo_id)`: it takes the same
+locks and checks as `apply_member_benefit` (order unpaid, payer not paid,
+member linked and not erased), writes `discount_kind = 'promo'` under
+`app.member_benefit`, and records a redemption with the promo and its uses.
+`remove_member_benefit` takes it off like any benefit; deleting the line or
+cancelling the order deletes the redemption, which gives the uses back.
+
+**Keeping it honest afterwards.** `guard_line_discount` freezes a promo line's
+`quantity` (remove the promo first). A deferred constraint trigger,
+`member_promo_min_spend`, checks at commit that an unpaid order still meets
+the minimum spend of every promo on it after a line is deleted or its
+quantity, price or menu changes; it is deferred because `save_order_items`
+deletes lines before inserting their replacements.
+
+**The old free-text rows** were kept and marked `legacy`. A legacy note for the
+current month still reaches the cashier as text (`member_card().promo`) until
+the month ends or a superadmin ends it; the old app reads the same key. The
+old app can no longer save promos: writes are superadmin-only and `month` is
+not unique any more.
 
 ### `expenses`
 Written by the `log_stock_expense` trigger for restocks and by
@@ -848,11 +917,19 @@ Failed attempts are recorded deliberately — the lockout counts them.
 | `update_member(bigint, text, text, date, bool)` | jsonb | staff; a set birthday can only be changed by a superadmin (`birthday_locked`) |
 | `erase_member(bigint)` | jsonb | superadmin; anonymises a member for a deletion request |
 | `apply_member_benefit(bigint, text)`, `remove_member_benefit(bigint)` | jsonb | staff; the only writers of `discount_amount`. Reasons: `not_found`, `order_closed`, `payer_paid`, `no_member`, `already_applied`, `not_eligible`, `no_membership_line`, `already_used`, `not_active`, `not_enough_stamps`, `not_birthday` |
-| `member_card(bigint)` | jsonb | staff; status, expiry, stamps, whether a reward or birthday treat is available, this month's promo |
+| `member_card(bigint)` | jsonb | staff; status, expiry, stamps, whether a reward or birthday treat is available; `promos`: this month's running promos with `in_window`, `used` and `left` for this member; `promo`: a legacy free-text note for this month, if any |
 | `member_directory(text, text)` | jsonb | staff; search by name or phone, filter `active`/`expiring` (within 30 days)/`expired`/`pending`/`consent` |
-| `member_history(bigint)` | jsonb | staff; periods, stamps and redemptions |
+| `member_history(bigint)` | jsonb | staff; periods, stamps and redemptions (promo ones carry `promo_title`) |
+| `jakarta_month(timestamptz)` | date | the 1st of the month in Asia/Jakarta |
+| `member_promo_running(member_promos, timestamptz)`, `member_promo_in_window(member_promos, timestamptz)` | boolean | is the promo live this month; is the moment inside its days and hours |
+| `member_promo_order_spend(bigint)`, `member_promo_compute(bigint, bigint)` | | internal: the minimum-spend base, and the eligibility check and price behind applying and quoting; no API role may execute them |
+| `apply_member_promo(bigint, bigint)` | jsonb | staff; puts a promo on a line. `{ok, amount, uses}` or `{ok:false, reason}`; see [Member promos](#member-promos) |
+| `member_promo_quote(bigint)` | jsonb | staff; for an open order, `options` (every line × running promo the database would accept now, with amount and uses) and `applied` (promo lines and their promo) |
+| `end_member_promo(bigint, text)` | jsonb | superadmin; ends a running promo early with a reason (the trigger records who and when) |
+| `member_promo_log()` | jsonb | staff and owner; every promo, newest month first, with its rules, state (`planned`, `running`, `finished`, `ended`), and `uses`/`lines`/`amount` on paid orders plus `open_uses` on unpaid ones. No member data |
+| `guard_member_promo()`, `check_member_promo_min_spend()` | trigger | the calendar lock, and the deferred minimum-spend check |
 | `member_promo_export()` | jsonb | admin and superadmin; name and phone of members who consented to promotions |
-| `owner_member_report(date, date)` | jsonb | `owner` and `superadmin`; counts and money only, no names or numbers |
+| `owner_member_report(date, date)` | jsonb | `owner` and `superadmin`; counts and money only, no names or numbers. `benefits` includes `promo`; `promos` lists each promo's uses and rupiah on orders paid in the range |
 
 All are `SECURITY DEFINER` with a pinned `search_path`. Any function calling
 pgcrypto uses `extensions.crypt(...)` explicitly — a bare `crypt()` fails, see
@@ -975,6 +1052,8 @@ merged; carry both into whichever migration sorts last.
 | `enforce_cancel_via_rpc` | `orders` | `prevent_direct_cancel` |
 | `enforce_items_locked_after_payment` | `order_items` | `prevent_locked_order_item_change` |
 | `guard_line_discount` | `order_items` | `guard_line_discount` |
+| `member_promo_min_spend` | `order_items` (constraint trigger, after update of quantity/price/menu_id or delete, deferred) | `check_member_promo_min_spend` |
+| `guard_member_promo` | `member_promos` (before insert, update, delete) | `guard_member_promo` |
 | `member_order_status_change` | `orders` | `member_order_status_change` (AFTER) |
 | `guard_order_member` | `orders` | `guard_order_member` |
 | `enforce_payments_locked_after_payment` | `order_payments` | `prevent_locked_order_payment_change` |

@@ -335,7 +335,7 @@ where the account has it.
 | `member_settings` | staff read; only `superadmin` updates, and only the setting columns |
 | `members` | `cashier`, `admin`, `superadmin` read (not `owner`); writes only through `register_member` / `update_member` / `erase_member` |
 | `member_periods`, `member_stamps`, `member_redemptions` | no client access; written by triggers and `apply_member_benefit`, read through the member RPCs |
-| `member_promos` | staff and `owner` read; `admin` and `superadmin` write |
+| `member_promos` | staff and `owner` read; only `superadmin` inserts, updates and deletes, and the `guard_member_promo` trigger narrows that to the calendar rules (see [Members](#members)) |
 
 `toggle_menu_availability(p_menu_id)` is a `SECURITY DEFINER` RPC any
 authenticated staff account can call — it exists because `cashier` needs to
@@ -480,6 +480,18 @@ money: the till proposes, the database decides.
   superadmin can change it (`update_member` returns `birthday_locked`).
 - **`orders.member_id` is frozen** once the order is paid, and while it carries
   a benefit, by the `guard_order_member` trigger.
+- **Promos are priced by the database.** `apply_member_promo` checks the
+  member, the window and the limits and computes the amount itself; the app
+  only shows what `member_promo_quote` offers. Uses are reserved on apply and
+  counted under the member lock, like rewards. A promo line's quantity is
+  frozen, and a deferred trigger refuses an edit that takes an order below a
+  promo's minimum spend.
+- **A running promo can't be rewritten.** Only a superadmin writes
+  `member_promos`, and the `guard_member_promo` trigger freezes a promo once its
+  month starts (for every session, the SQL editor included): the only change
+  left is ending it early with a reason, and the trigger, not the client,
+  records who and when. Started promos can't be deleted, so the log of what
+  was given away stays complete.
 
 ### Personal data (UU PDP)
 

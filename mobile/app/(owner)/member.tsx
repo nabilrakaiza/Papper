@@ -5,9 +5,10 @@ import { describeError, useOwnerReport } from "@/context/OwnerReportContext";
 import { BarList, Card, ErrorBanner, Loading, Notice, StatTile } from "@/components/owner/ui";
 import { count, rupiah } from "@/components/owner/format";
 import { BENEFIT_LABEL } from "@/lib/memberBenefits";
+import { discountLabel } from "@/lib/memberPromos";
 import type { MemberReport } from "@/types/owner";
 
-const KINDS = ["reward", "birthday", "welcome", "tumbler"] as const;
+const KINDS = ["reward", "birthday", "welcome", "tumbler", "promo"] as const;
 
 /**
  * The owner's view of the member scheme: how many members, who is about to
@@ -45,6 +46,8 @@ export default function Member() {
   if (!report) return error ? <ErrorBanner message={error} onRetry={() => setRetry((r) => r + 1)} /> : <Loading />;
 
   const { members, sales: memberSales, benefits, member_orders } = report;
+  // Older databases (before the promo migration) send no `promos`.
+  const promos = report.promos ?? [];
   const given = KINDS.reduce((s, k) => s + (benefits[k]?.amount ?? 0), 0);
   const collected = sales?.summary.collected ?? 0;
 
@@ -86,6 +89,22 @@ export default function Member() {
           <Text className="text-sm font-bold text-gray-400 py-2">Belum ada benefit dipakai pada periode ini.</Text>
         ) : (
           <BarList rows={rows} />
+        )}
+      </Card>
+
+      <Card title="Promo member" subtitle="Biaya tiap promo pada pesanan lunas dalam periode ini">
+        {promos.length === 0 ? (
+          <Text className="text-sm font-bold text-gray-400 py-2">Belum ada promo dipakai pada periode ini.</Text>
+        ) : (
+          <BarList
+            rows={promos.map((p) => ({
+              key: String(p.id),
+              label: p.title,
+              value: p.amount,
+              valueLabel: rupiah(p.amount),
+              detail: `${discountLabel(p.discount_type, p.discount_value)} · ${count(p.uses)} kali`,
+            }))}
+          />
         )}
       </Card>
 

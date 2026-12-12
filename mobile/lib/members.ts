@@ -14,6 +14,8 @@ import {
   MemberPromo,
   MemberRefusal,
   MemberSettings,
+  PromoDraft,
+  PromoQuote,
 } from "../types/member";
 
 type Result<T> = { data: T; error: null } | { data: null; error: string };
@@ -36,6 +38,12 @@ const REFUSAL_TEXT: Record<MemberRefusal, string> = {
   phone_taken: "Nomor ini sudah terdaftar sebagai member.",
   birthday_locked: "Tanggal lahir hanya bisa diubah superadmin.",
   no_data_consent: "Pelanggan harus setuju datanya disimpan.",
+  promo_inactive: "Promo ini sedang tidak berjalan.",
+  outside_window: "Di luar hari atau jam promo.",
+  min_spend: "Belanja belum mencapai minimum promo.",
+  needs_two: "Beli 1 gratis 1 butuh minimal 2 item yang sama di baris ini.",
+  order_limit: "Batas promo per pesanan sudah tercapai.",
+  member_limit: "Jatah promo member ini bulan ini sudah habis.",
 };
 
 export function refusalText(reason: string | undefined): string {
@@ -260,31 +268,85 @@ export async function removeMemberBenefit(itemId: number): Promise<string | null
 }
 
 // ---------------------------------------------------------------------------
-// Promos
+// Promos (supabase/migrations/20261212110000_member_promo_rules.sql)
 // ---------------------------------------------------------------------------
 
-export async function fetchPromos(): Promise<Result<MemberPromo[]>> {
-  const { data, error } = await supabase
-    .from("member_promos")
-    .select("id, month, title, description")
-    .order("month", { ascending: false })
-    .limit(24);
+/** The promo planner's errors: the trigger's own sentences, or the constraint in words. */
+function promoFailure(error: { message?: string; code?: string } | null): string {
+  if (error?.code === "23514" && error.message?.includes("member_promos_rules_check")) {
+    return "Aturan promo tidak lengkap atau tidak valid. Periksa diskon, cakupan dan jam.";
+  }
+  if (error?.code === "42501" && error.message?.includes("row-level security")) {
+    return "Hanya superadmin yang bisa membuat, mengubah atau menghapus promo.";
+  }
+  if (error?.code === "23514" && error.message?.includes("member_promos_end_check")) {
+    return "Alasan mengakhiri promo 3 sampai 300 huruf.";
+  }
+  return failure(error);
+}
+
+/** Every promo with what it gave, newest month first. */
+export async function fetchPromoLog(): Promise<Result<MemberPromo[]>> {
+  const { data, error } = await supabase.rpc("member_promo_log");
   if (error) return { data: null, error: failure(error) };
   return { data: (data ?? []) as MemberPromo[], error: null };
 }
 
-/** Create or replace the promo for a month ("YYYY-MM-01"). */
-export async function savePromo(month: string, title: string, description: string): Promise<string | null> {
-  const { error } = await supabase
-    .from("member_promos")
-    .upsert(
-      { month, title: title.trim(), description: description.trim() || null, updated_at: new Date().toISOString() },
-      { onConflict: "month" }
-    );
-  return error ? failure(error) : null;
+function promoRow(d: PromoDraft) {
+  return {
+    month: d.month,
+    title: d.title.trim(),
+    description: d.description?.trim() || null,
+    discount_type: d.discount_type,
+    discount_value: d.discount_value,
+    menu_ids: d.menu_ids,
+    categories: d.categories,
+    per_member_limit: d.per_member_limit,
+    per_order_limit: d.per_order_limit,
+    min_spend: d.min_spend,
+    days: d.days,
+    time_from: d.time_from,
+    time_to: d.time_to,
+  };
 }
 
+/** Superadmin: plan a promo. A promo for the current month is locked once saved. */
+export async function createPromo(draft: PromoDraft): Promise<string | null> {
+  const { error } = await supabase.from("member_promos").insert(promoRow(draft));
+  return error ? promoFailure(error) : null;
+}
+
+/** Superadmin: change a promo whose month has not started. */
+export async function updatePromo(id: number, draft: PromoDraft): Promise<string | null> {
+  const { error } = await supabase.from("member_promos").update(promoRow(draft)).eq("id", id);
+  return error ? promoFailure(error) : null;
+}
+
+/** Superadmin: delete a promo whose month has not started. */
 export async function deletePromo(id: number): Promise<string | null> {
   const { error } = await supabase.from("member_promos").delete().eq("id", id);
-  return error ? failure(error) : null;
+  return error ? promoFailure(error) : null;
+}
+
+/** Superadmin: end a running promo early. The database records who and when. */
+export async function endPromo(id: number, reason: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc("end_member_promo", { p_promo_id: id, p_reason: reason });
+  if (error) return promoFailure(error);
+  return data?.ok ? null : refusalText(data?.reason);
+}
+
+/** Which promo buttons an open order gets, priced by the database. */
+export async function fetchPromoQuote(orderId: number): Promise<Result<PromoQuote>> {
+  const { data, error } = await supabase.rpc("member_promo_quote", { p_order_id: orderId });
+  if (error || !data) return { data: null, error: failure(error) };
+  return { data: data as PromoQuote, error: null };
+}
+
+export async function applyMemberPromo(itemId: number, promoId: number): Promise<string | null> {
+  const { data, error } = await supabase.rpc("apply_member_promo", {
+    p_item_id: itemId,
+    p_promo_id: promoId,
+  });
+  if (error) return failure(error);
+  return data?.ok ? null : refusalText(data?.reason);
 }

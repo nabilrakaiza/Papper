@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
-import { Cake, Gift, Megaphone, Star, X } from "lucide-react-native";
+import { Cake, Gift, Megaphone, Star, Tag, X } from "lucide-react-native";
 import { Order, OrderItem, MemberBenefitKind } from "../../types/order";
-import { MemberCard, MemberSettings } from "../../types/member";
+import { MemberCard, MemberSettings, PromoQuote } from "../../types/member";
 import {
   applyMemberBenefit,
+  applyMemberPromo,
   fetchMemberCard,
+  fetchPromoQuote,
   formatPhone,
   removeMemberBenefit,
   setOrderMember,
 } from "../../lib/members";
 import { BENEFIT_LABEL } from "../../lib/memberBenefits";
+import { discountLabel, limitsLabel, windowLabel } from "../../lib/memberPromos";
 import { paymentFor } from "../../lib/splitBill";
 import ConfirmDialog from "../ConfirmDialog";
 import { MemberLookup } from "./MemberLookup";
@@ -55,8 +58,8 @@ type Props = {
 
 /**
  * The member block on the payment screen: link a member by WhatsApp number,
- * see their status, stamps, birthday and this month's promo, and put a benefit
- * on an eligible line. Every check is the database's; the buttons shown here
+ * see their status, stamps, birthday and this month's promos, and put a
+ * benefit or a promo on an eligible line. Every check is the database's; the buttons shown here
  * are only the ones likely to be accepted.
  */
 export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
@@ -66,28 +69,40 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
   const [error, setError] = useState("");
   // The line waiting on "is it going into their tumbler?" before the discount.
   const [tumblerItem, setTumblerItem] = useState<OrderItem | null>(null);
+  // The promo buttons, priced by the database for this order as it stands.
+  const [quote, setQuote] = useState<PromoQuote | null>(null);
 
-  // Reload the card whenever what it depends on changes: the member, and the
-  // benefits on this order (a reward applied here spends the stamps it shows).
-  const benefitSignature = order.items.map((i) => `${i.id}:${i.discountKind ?? ""}`).join(",");
+  // Reload the card and the promo quote whenever what they depend on changes:
+  // the member, and the lines and benefits on this order (a reward applied here
+  // spends the stamps it shows; a quantity or a new line changes what a promo
+  // gives and whether a minimum spend is met).
+  const benefitSignature = order.items
+    .map((i) => `${i.id}:${i.quantity}:${i.price}:${i.discountKind ?? ""}`)
+    .join(",");
 
   useEffect(() => {
     let cancelled = false;
     if (!order.memberId) {
       setCard(null);
+      setQuote(null);
       return;
     }
     setLoading(true);
-    fetchMemberCard(order.memberId).then(({ data, error: e }) => {
+    Promise.all([
+      fetchMemberCard(order.memberId),
+      order.status === "unpaid" ? fetchPromoQuote(order.id) : Promise.resolve({ data: null, error: null }),
+    ]).then(([c, q]) => {
       if (cancelled) return;
       setLoading(false);
-      if (e) setError(e);
-      else setCard(data);
+      if (c.error) setError(c.error);
+      else setCard(c.data);
+      // A database without the promo migration has no quote: no promo buttons.
+      setQuote(q.data);
     });
     return () => {
       cancelled = true;
     };
-  }, [order.memberId, benefitSignature]);
+  }, [order.id, order.status, order.memberId, benefitSignature]);
 
   if (!settings) return null;
 
@@ -132,7 +147,16 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
       ? Math.min(i.price, settings.tumbler_discount)
       : Math.min(i.price, settings.reward_cap);
 
-  const lines = order.items.filter((i) => i.discountKind || optionsFor(i).length > 0);
+  /** The promos the database would accept on this line now, with the amount. */
+  const promosFor = (i: OrderItem) =>
+    !card || card.status !== "active" || i.discountKind || lineLocked(i)
+      ? []
+      : (quote?.options ?? []).filter((o) => o.item_id === i.id);
+  const appliedPromo = (i: OrderItem) => quote?.applied.find((a) => a.item_id === i.id);
+
+  const lines = order.items.filter(
+    (i) => i.discountKind || optionsFor(i).length > 0 || promosFor(i).length > 0
+  );
 
   const statusBadge = card && (
     <View
@@ -245,7 +269,37 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
             </View>
           )}
 
-          {/* This month's promo: shown as text, applied by hand. */}
+          {/* This month's promos: applied per line below, priced by the database. */}
+          {card.status === "active" && (card.promos ?? []).length > 0 && (
+            <View className="bg-white rounded-2xl px-3 py-2.5 mt-3">
+              <View className="flex-row items-center gap-1.5 mb-1">
+                <Tag size={13} color="#7c3aed" />
+                <Text className="text-xs font-extrabold text-violet-800">Promo member bulan ini</Text>
+              </View>
+              {(card.promos ?? []).map((p) => {
+                const note = !p.in_window
+                  ? "di luar hari/jam promo"
+                  : p.left === 0
+                    ? "jatah member ini habis"
+                    : p.left !== null
+                      ? `sisa ${p.left}x untuk member ini`
+                      : "";
+                return (
+                  <View key={p.id} className="mt-1">
+                    <Text className={`text-xs font-extrabold ${p.in_window && p.left !== 0 ? "text-gray-800" : "text-gray-400"}`}>
+                      {p.title} · {discountLabel(p.discount_type, p.discount_value)}
+                      {note ? <Text className="text-[11px] font-bold text-amber-600"> · {note}</Text> : null}
+                    </Text>
+                    <Text className="text-[11px] font-bold text-gray-400">
+                      {[windowLabel(p), ...limitsLabel(p)].join(" · ")}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          )}
+
+          {/* A free-text promo from the old editor: shown as text, applied by hand. */}
           {card.promo && card.status === "active" && (
             <View className="bg-white rounded-2xl px-3 py-2.5 mt-3">
               <View className="flex-row items-center gap-1.5">
@@ -273,8 +327,11 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
                   </Text>
                   {i.discountKind ? (
                     <View className="flex-row items-center justify-between mt-1">
-                      <Text className="text-xs font-extrabold text-violet-700">
-                        ✓ {BENEFIT_LABEL[i.discountKind]} −{rupiah(i.discountAmount ?? 0)}
+                      <Text className="text-xs font-extrabold text-violet-700 flex-1 pr-2">
+                        ✓ {i.discountKind === "promo" && appliedPromo(i)
+                          ? `Promo ${appliedPromo(i)!.title}`
+                          : BENEFIT_LABEL[i.discountKind]}{" "}
+                        −{rupiah(i.discountAmount ?? 0)}
                       </Text>
                       {!lineLocked(i) && order.status === "unpaid" && (
                         <TouchableOpacity onPress={() => run(() => removeMemberBenefit(i.id!))} disabled={frozen}>
@@ -299,6 +356,22 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
                         >
                           <Text className={`text-xs font-extrabold ${frozen ? "text-gray-400" : "text-violet-700"}`}>
                             {BENEFIT_LABEL[kind]} −{rupiah(amountFor(i, kind))}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                      {promosFor(i).map((o) => (
+                        <TouchableOpacity
+                          key={`promo-${o.promo_id}`}
+                          onPress={() => run(() => applyMemberPromo(i.id!, o.promo_id))}
+                          disabled={frozen}
+                          className={`flex-row items-center gap-1 rounded-xl px-3 py-1.5 border-2 ${
+                            frozen ? "border-gray-200 bg-gray-100" : "border-pink-300 bg-pink-50"
+                          }`}
+                        >
+                          <Tag size={11} color={frozen ? "#9ca3af" : "#db2777"} />
+                          <Text className={`text-xs font-extrabold ${frozen ? "text-gray-400" : "text-pink-700"}`}>
+                            Promo {o.title} −{rupiah(o.amount)}
+                            {o.uses > 1 ? ` (${o.uses}x)` : ""}
                           </Text>
                         </TouchableOpacity>
                       ))}

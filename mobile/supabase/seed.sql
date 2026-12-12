@@ -215,8 +215,14 @@ begin
   end loop;
 end $$;
 
-insert into public.member_promos (month, title, description)
-values (date_trunc('month', current_date)::date, 'Promo Desember', 'Diskon 20% semua Milkshake untuk member');
+-- Structured member promos: one running this month, one planned for next month.
+insert into public.member_promos (month, title, description, discount_type, discount_value, categories)
+values (date_trunc('month', current_date)::date, 'Milkshake 20%', 'Diskon 20% semua Milkshake untuk member', 'percent', 20, array['Milkshake']);
+insert into public.member_promos (month, title, description, discount_type, discount_value, categories,
+                                  days, time_from, time_to, per_member_limit)
+values ((date_trunc('month', current_date) + interval '1 month')::date, 'Kopi beli 1 gratis 1',
+        'Hari kerja jam 14.00-17.00, sekali per member per bulan', 'bogo', 100, array['Coffee'],
+        array[1, 2, 3, 4, 5]::smallint[], '14:00', '17:00', 1);
 
 -- Daily numbers for the member orders above (the trigger was off).
 update public.orders o

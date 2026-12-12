@@ -67,7 +67,7 @@ app/
     sales.tsx              revenue over time, top-selling menu; superadmin: any date range, via owner_sales_report
     non-stock.tsx          bahan non-stok (seasoning, sauces, oil), reached from Stok; record purchases; superadmin: create/edit/remove
     non-stock-check.tsx    superadmin: monthly spend vs estimated use per bahan non-stok, apply a better estimate
-    members.tsx            hidden tab reached from Penjualan: member list and history, promo of the month, consenting-member export; superadmin: member settings, erase
+    members.tsx            hidden tab reached from Penjualan: member list and history, the promo planner and log (`components/member/PromoPlanner.tsx`), consenting-member export; superadmin: member settings, promos, erase
     purchase.tsx           expense history
     cogs/index.tsx         menu list with cost of goods; superadmin: create/remove menus
     cogs/[id].tsx          per-item recipe editor; id === 'new' is the create-menu form; name, price, category and cost mode are superadmin-only
@@ -300,13 +300,19 @@ displays them and calls the RPCs in `lib/members.ts`.
        │                                        │
        ▼                                        ▼
   payment/[id] ── MemberPanel ── apply_member_benefit(item, kind)
-       │            (status, stamps,     → order_items.discount_amount
-       │             birthday, promo)    → member_redemptions
+       │            (status, stamps,     apply_member_promo(item, promo)
+       │             birthday, promos)   → order_items.discount_amount
+       │                                 → member_redemptions
        ▼
   order paid ── trigger ──▶ member_periods (membership line)
                             member_stamps  (total > Rp 100.000)
 ```
 
+- Promos: the superadmin plans them in `PromoPlanner` (direct writes to
+  `member_promos`, locked by a trigger once the month starts; ending early is
+  `end_member_promo`). The panel asks `member_promo_quote(order)` which promo
+  buttons to show and for how much, so the app never prices a promo itself;
+  `lib/memberPromos.ts` only puts the rules into words.
 - A member is linked by phone number, from new-order or the payment screen.
   `RegisterMemberSheet` signs up a new one, with an explicit, unticked consent
   box for promotional messages.

@@ -10,6 +10,7 @@ export const BENEFIT_LABEL: Record<MemberBenefitKind, string> = {
   reward: "Reward member",
   birthday: "Ultah member",
   welcome: "Paket member",
+  promo: "Promo member",
 };
 
 /** One line under a discounted item: "Reward member" or "Reward member + Diskon tumbler". */
