@@ -14,12 +14,40 @@
 <ol class="langkah">
   <li>Buka alamat web Papper di browser.</li>
   <li>Isi <span class="t">Nama Pengguna</span> dan <span class="t">Kata Sandi</span> akun owner.</li>
-  <li>Tekan <span class="t">Masuk</span>. Halaman <b>Ringkasan</b> terbuka.</li>
+  <li>Masukkan kode 6 angka dari aplikasi autentikator di HP (bab 2), lalu tekan <span class="t">Lanjut</span>.</li>
+  <li>Halaman <b>Ringkasan</b> terbuka.</li>
 </ol>
 <p>Menu ada di sisi kiri: <span class="t">Ringkasan</span>, <span class="t">Menu</span>, <span class="t">Pembayaran</span>,
-<span class="t">Pesanan</span>, dan <span class="t">Pembelian</span>. Untuk keluar, tekan <span class="t">Keluar</span> di bawah
+<span class="t">Pesanan</span>, <span class="t">Pembelian</span>, dan <span class="t">Member</span>. Untuk keluar, tekan <span class="t">Keluar</span> di bawah
 nama Anda di sisi kiri.</p>
 <foto id="O-01" lebar="lebar">Tampilan dasbor owner dengan menu di sisi kiri</foto>
+
+<h2>Verifikasi dua langkah</h2>
+<p>Akun owner wajib memakai kode 6 angka dari aplikasi autentikator di HP, selain kata sandi. Jadi kata sandi saja
+tidak cukup untuk membuka laporan.</p>
+
+<h3>Mengaktifkan (sekali)</h3>
+<ol class="langkah">
+  <li>Pasang aplikasi autentikator di HP, misalnya Google Authenticator atau Microsoft Authenticator.</li>
+  <li>Saat pertama kali masuk, muncul <b>Aktifkan verifikasi dua langkah</b> dengan kode QR.</li>
+  <li>Di aplikasi autentikator, tambah akun lalu pindai kode QR itu. Jika tidak bisa memindai, ketik kode huruf di bawahnya.</li>
+  <li>Ketik 6 angka dari aplikasi autentikator, lalu tekan <span class="t">Aktifkan</span>.</li>
+</ol>
+
+<h3>Setiap kali masuk</h3>
+<p>Setelah kata sandi, Papper meminta kode. Buka aplikasi autentikator, ketik 6 angka untuk Papper, lalu tekan
+<span class="t">Lanjut</span>. Kode berganti setiap 30 detik, jadi ketik kode yang sedang tampil.</p>
+<foto id="O-09" lebar="lebar">Layar kode verifikasi dua langkah</foto>
+<ul>
+  <li><b>Setiap 30 hari</b> kode diminta lagi walaupun browser tetap masuk ("Demi keamanan, masukkan kode verifikasi lagi").
+    Ketik kodenya lalu lanjutkan.</li>
+  <li>Jika laporan tiba-tiba kosong, cari layar kodenya.</li>
+</ul>
+<div class="awas">
+  <b>HP hilang atau aplikasi autentikator terhapus?</b>
+  Laporan tidak bisa dibuka tanpa kode. Minta superadmin menghapus verifikasi dua langkah akun owner, lalu aktifkan
+  lagi saat masuk berikutnya.
+</div>
 
 <h2>Memilih periode</h2>
 <p>Semua halaman memakai periode yang sama, dipilih dari tombol tanggal di bagian atas. Periode tetap sama saat
@@ -101,7 +129,7 @@ dan <b>Per jam</b> (jam berapa yang paling ramai).</p>
 </ul>
 
 <h2>Pembelian</h2>
-<p>Belanja bahan, dari setiap penambahan stok yang dicatat admin.</p>
+<p>Belanja bahan, dari setiap penambahan stok dan pembelian bahan non-stok (bumbu, saus, minyak) yang dicatat admin.</p>
 <ul>
   <li><b>Total pembelian</b> dan <b>Jumlah pembelian</b>.</li>
   <li><b>Pembelian ÷ penjualan bersih</b>: berapa persen dari penjualan yang dipakai untuk belanja bahan.</li>
@@ -114,10 +142,32 @@ dan <b>Per jam</b> (jam berapa yang paling ramai).</p>
 <p>Pembelian dihitung menurut tanggal pembelian, bukan tanggal dicatat. Angka ini hanya belanja bahan, belum termasuk
 biaya lain seperti gaji, sewa, atau listrik.</p>
 
+<h2>Member</h2>
+<p>Ringkasan program member pada periode yang dipilih. Halaman ini hanya menampilkan jumlah. Nama dan nomor member
+hanya bisa dilihat staf di aplikasi, sesuai UU PDP.</p>
+<foto id="O-08" lebar="lebar">Halaman Member untuk bulan lalu</foto>
+<table>
+  <tr><th>Angka</th><th>Arti</th></tr>
+  <tr><td>Member aktif</td><td>Member yang masih aktif sekarang, dari semua yang terdaftar.</td></tr>
+  <tr><td>Segera berakhir</td><td>Member aktif yang berakhir dalam 30 hari.</td></tr>
+  <tr><td>Member baru / perpanjang</td><td>Membership baru dan perpanjangan yang dibayar dalam periode ini.</td></tr>
+  <tr><td>Stempel diberikan</td><td>Dari pesanan lunas di atas batas belanja.</td></tr>
+  <tr><td>Belanja member</td><td>Total pesanan member, dan persennya dari total uang diterima.</td></tr>
+  <tr><td>Nilai benefit diberikan</td><td>Potongan reward, hadiah ulang tahun, paket member, tumbler, dan promo, dipotong
+    dari harga item sebelum diskon persen dan pajak.</td></tr>
+</table>
+<ul>
+  <li><b>Benefit yang dipakai</b>: rincian per jenis benefit pada pesanan lunas.</li>
+  <li><b>Promo member</b>: biaya setiap promo bulanan pada pesanan lunas, untuk menilai promo mana yang sepadan.</li>
+  <li><b>Status member saat ini</b>: aktif, berakhir, belum aktif (belum bayar), dan yang setuju menerima promo.</li>
+</ul>
+
 <h2>Jika ada masalah</h2>
 <table>
   <tr><th>Masalah</th><th>Yang harus dilakukan</th></tr>
   <tr><td>"Akun owner hanya dapat digunakan di versi web"</td><td>Buka Papper di browser, bukan di aplikasi HP.</td></tr>
+  <tr><td>Diminta kode padahal sudah masuk</td><td>Kode diminta ulang setiap 30 hari. Ketik kode dari aplikasi autentikator.</td></tr>
+  <tr><td>Kode ditolak</td><td>Pastikan jam di HP benar (atur otomatis), lalu ketik kode yang sedang tampil.</td></tr>
   <tr><td>Angka tidak muncul atau gagal dimuat</td><td>Periksa koneksi internet, lalu muat ulang halaman browser.</td></tr>
   <tr><td>Angka hari ini berbeda dari kasir</td><td>Laporan hanya menghitung pesanan lunas. Pesanan yang masih terbuka
     baru masuk setelah dibayar.</td></tr>

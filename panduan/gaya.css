@@ -149,3 +149,5 @@ figcaption b { color: var(--teks); }
 
 .dua { display: flex; gap: 6mm; justify-content: center; align-items: flex-start; }
 .dua figure.foto { margin-left: 0; margin-right: 0; }
+/* Smaller phone photos, for a short guide that should stay a few pages. */
+.dua.kecil figure.hp img { max-height: 95mm; }

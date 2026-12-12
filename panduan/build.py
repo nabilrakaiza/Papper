@@ -40,6 +40,9 @@ GUIDES = {
     "superadmin": ("Panduan Superadmin", "Aplikasi di HP / tablet, atau versi web",
                    "Panduan-Superadmin.pdf", "admin", "superadmin"),
     "owner": ("Panduan Owner", "Versi web, dibuka di browser komputer", "Panduan-Owner.pdf", "owner", None),
+    "dapur": ("Panduan Dapur", "Aplikasi di tablet dapur dan bar", "Panduan-Dapur.pdf", "dapur", None),
+    "pelanggan": ("Panduan Pelanggan", "Pesan lewat QR di meja, dari HP pelanggan",
+                  "Panduan-Pelanggan.pdf", "pelanggan", None),
 }
 
 BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli",
@@ -133,10 +136,12 @@ def build(key: str) -> list[str]:
 
 # Who takes each photo, by the letter its code starts with.
 SUMBER_FOTO = {
-    "K": "akun kasir, aplikasi di HP",
+    "K": "akun kasir, aplikasi di HP (K-17 dan seterusnya, serta K-02, K-04, K-07, K-09: lebar tablet)",
     "A": "akun admin atau superadmin, aplikasi di HP (dipakai di Panduan Admin dan Superadmin)",
     "S": "akun superadmin, aplikasi di HP (S-01 diambil di HP kasir)",
     "O": "akun owner, versi web di komputer (tangkapan layar lebar)",
+    "D": "akun dapur, tablet dapur mendatar (tangkapan layar lebar)",
+    "P": "halaman pesan QR di HP pelanggan",
 }
 
 

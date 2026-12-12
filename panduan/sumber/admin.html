@@ -12,9 +12,16 @@
   </div></hanya>
   <hanya peran="superadmin"><div class="catatan">
     <b>Superadmin dan admin</b>
-    Superadmin memakai halaman yang sama dengan admin. Bab 1 sampai 8 berlaku untuk keduanya. Fitur yang hanya dimiliki
-    superadmin ada di bab 9 sampai 13, termasuk PIN persetujuan untuk kasir.
+    Superadmin memakai halaman yang sama dengan admin. Bab 1 sampai 10 berlaku untuk keduanya. Fitur yang hanya dimiliki
+    superadmin ada di bab 11 sampai 21, termasuk verifikasi dua langkah, PIN persetujuan untuk kasir, meja dan QR,
+    dan promo member.
   </div></hanya>
+  <div class="catatan">
+    <b>Yang baru di versi ini</b>
+    Bahan non-stok (bab 4) dan halaman Member (bab 10).<hanya peran="superadmin"> Untuk superadmin: verifikasi dua
+    langkah (bab 11), Cek Bulanan bahan non-stok (bab 15), Meja &amp; QR (bab 17), Alarm dapur (bab 18), promo dan
+    pengaturan member (bab 19), dan akun staf baru (bab 20).</hanya>
+  </div>
 </pengantar>
 
 <h2>Masuk dan keluar</h2>
@@ -27,6 +34,13 @@
 <p>Menu utama ada di bagian bawah: <span class="t">Stok</span>, <span class="t">HPP</span>, <span class="t">Pembelian</span>,
 <span class="t">Penjualan</span>, dan <span class="t">Profil</span>. Untuk keluar, buka <span class="t">Profil</span> lalu tekan
 <span class="t">Keluar</span>.</p>
+<hanya peran="superadmin"><p>Akun superadmin juga harus memasukkan kode dari aplikasi autentikator di HP. Lihat bab 11.</p></hanya>
+<div class="catatan">
+  <b>"Akun belum aktif"</b>
+  Akun baru belum bisa membuka apa pun sampai diberi peran.<hanya peran="admin"> Minta superadmin mengaktifkannya,</hanya><hanya peran="superadmin"> Lihat bab 20 untuk mengaktifkannya,</hanya>
+  lalu tekan <span class="t">Periksa lagi</span>. Akun dapur hanya bisa dipakai di aplikasi, tidak di versi web.
+</div>
+<foto id="A-14">Akun yang belum diberi peran</foto>
 
 <h2>Stok</h2>
 <p>Tab <span class="t">Stok</span> menampilkan semua bahan beserta sisanya. Stok otomatis berkurang setiap kasir
@@ -36,6 +50,8 @@ membuat atau menambah pesanan, sesuai resep di HPP.</p>
   <li>Ketik di kolom <span class="t">Cari stok...</span> untuk mencari bahan.</li>
   <li><b>⚠ Stok menipis</b>: bahan hampir habis, segera beli.</li>
   <li><b>⚠ Stok habis</b>: bahan sudah habis. Kasir akan mendapat peringatan stok saat memesan menu yang memakainya.</li>
+  <li><span class="t">Non-stok</span> di kanan atas membuka daftar bahan non-stok (bab 4).<hanya peran="superadmin">
+    <span class="t">Pemakaian</span> menampilkan bahan yang terpakai (bab 13).</hanya></li>
 </ul>
 <div class="catatan">
   <b>Stok tidak kembali saat pesanan dikurangi</b>
@@ -70,18 +86,45 @@ membuat atau menambah pesanan, sesuai resep di HPP.</p>
 </div></hanya>
 <hanya peran="superadmin"><div class="catatan">
   <b>Bahan belum ada di daftar?</b>
-  Buat dulu jenis bahannya. Lihat bab 10.
+  Buat dulu jenis bahannya. Lihat bab 13.
 </div>
 <div class="awas">
   <b>Periksa jumlah dan harga sebelum menyimpan.</b>
-  Salah ketik akan masuk ke stok dan ke catatan pengeluaran. Jika terlanjur, koreksi stoknya (bab 10) dan hapus
-  entri pengeluarannya (bab 12).
+  Salah ketik akan masuk ke stok dan ke catatan pengeluaran. Jika terlanjur, koreksi stoknya (bab 13) dan hapus
+  entri pengeluarannya (bab 16).
 </div></hanya>
+
+<h2>Bahan non-stok</h2>
+<p>Bumbu, saus, minyak, dan bahan lain yang tidak dihitung per porsi. Stoknya <b>tidak dilacak</b> dan tidak dikurangi
+saat penjualan, tetapi <b>biaya per porsinya masuk HPP</b> menu yang memakainya. Buka dari tab
+<span class="t">Stok</span>, tombol <span class="t">Non-stok</span> di kanan atas.</p>
+<foto id="A-10">Halaman Bahan Non-stok</foto>
+<p>Setiap kartu menampilkan:</p>
+<ul>
+  <li><b>Harga</b>: harga per satuan beli (misalnya per botol atau per batch), dari pembelian terbaru.</li>
+  <li><b>Cukup untuk</b>: perkiraan berapa porsi dari satu satuan.</li>
+  <li><b>Biaya per porsi</b>: harga dibagi jumlah porsi. Angka inilah yang masuk HPP.</li>
+</ul>
+
+<h3>Mencatat pembelian</h3>
+<ol class="langkah">
+  <li>Tekan <span class="t">Catat Pembelian</span> di kartu bahan.</li>
+  <li>Isi <span class="t">Jumlah</span>, <span class="t">Harga per …</span>, dan <span class="t">Tanggal Beli</span>.</li>
+  <li>Periksa <b>Total</b>, lalu tekan <span class="t">Simpan</span>.</li>
+</ol>
+<foto id="A-13">Mencatat pembelian bahan non-stok</foto>
+<p>Pembelian ini masuk ke tab Pembelian dengan tanda <b>NON-STOK</b>. Harga bahan ikut berubah hanya jika pembelian
+itu yang paling baru, jadi nota lama yang baru dicatat tidak menggeser harga sekarang.</p>
+<hanya peran="admin"><div class="catatan">
+  <b>Bahan baru atau perkiraan porsi yang salah?</b>
+  Hanya superadmin yang bisa menambah, mengubah, dan menghapus bahan non-stok.
+</div></hanya>
+<hanya peran="superadmin"><p>Menambah, mengubah, dan memeriksa bahan non-stok dijelaskan di bab 15.</p></hanya>
 
 <h2>HPP menu</h2>
 <p>HPP (harga pokok penjualan) adalah biaya untuk membuat satu porsi. Tab <span class="t">HPP</span> menampilkan setiap menu
 dengan <b>Harga Jual</b>, <b>HPP</b>, dan <b>Laba Kotor</b>. HPP dihitung dari biaya bahan menurut resep dan harga stok
-terbaru, ditambah <b>Tambahan 10%</b> untuk biaya lain-lain. Rinciannya terlihat saat kartu menu dibuka.</p>
+terbaru, ditambah biaya per porsi bahan non-stok, lalu ditambah <b>Tambahan 10%</b> untuk biaya lain-lain. Rinciannya terlihat saat kartu menu dibuka.</p>
 <foto id="A-04">Halaman HPP dengan rincian bahan satu menu dibuka</foto>
 <p>Tekan <span class="t">▼ tampilkan detail</span> di kartu menu untuk melihat bahan dan biayanya. Label
 <b>"… % margin"</b> di pojok kartu menunjukkan laba kotor dibagi harga jual, dengan warna:</p>
@@ -97,6 +140,8 @@ terbaru, ditambah <b>Tambahan 10%</b> untuk biaya lain-lain. Rinciannya terlihat
 <ol class="langkah">
   <li>Tekan ikon <b>pensil</b> di kanan atas kartu menu. Layar <b>Edit HPP</b> terbuka.</li>
   <li>Tekan <span class="t">Tambah Bahan</span> untuk menambah bahan, lalu isi jumlah per porsi.</li>
+  <li>Untuk bumbu atau saus, tekan <span class="t">Tambah Bahan Non-stok</span> lalu isi berapa porsinya
+    (misalnya 2 untuk menu yang memakai saus dua kali lipat).</li>
   <li>Ubah jumlah bahan yang sudah ada, atau tekan ikon <b>tong sampah</b> untuk menghapus bahan yang tidak dipakai.</li>
   <li>Periksa <span class="t">Total HPP</span>, lalu tekan <span class="t">Simpan Perubahan</span>.</li>
 </ol>
@@ -106,7 +151,8 @@ Resep ini juga yang dipakai untuk memotong stok saat ada pesanan, jadi pastikan 
 <div class="catatan">
   <b>Mode HPP</b>
   Ada dua mode: <b>Berdasarkan Bahan</b> (dihitung dari resep) dan <b>Manual</b> (angka HPP diisi langsung).
-  <hanya peran="admin">Hanya superadmin yang bisa mengubah mode.</hanya><hanya peran="superadmin">Cara mengubahnya ada di bab 11.</hanya>
+  Bahan non-stok hanya dihitung pada mode Berdasarkan Bahan.
+  <hanya peran="admin">Hanya superadmin yang bisa mengubah mode.</hanya><hanya peran="superadmin">Cara mengubahnya ada di bab 14.</hanya>
 </div>
 
 <h2>Pengeluaran (tab Pembelian)</h2>
@@ -119,7 +165,7 @@ tambah stok.</p>
     <b>Tanggal Input Sistem</b>.</li>
 </ol>
 <foto id="A-06">Halaman Pengeluaran dengan satu entri dibuka</foto>
-<p>Tanda <b>SUSULAN</b> berarti pembelian itu dicatat setelah tanggal pembeliannya, misalnya pembelian kemarin
+<p>Tanda <b>NON-STOK</b> berarti pembelian bahan non-stok (bab 4). Tanda <b>SUSULAN</b> berarti pembelian itu dicatat setelah tanggal pembeliannya, misalnya pembelian kemarin
 yang baru dimasukkan hari ini.</p>
 
 <h2>Penjualan</h2>
@@ -132,8 +178,8 @@ yang baru dimasukkan hari ini.</p>
   <li><b>Belum Dibayar</b>: pesanan yang masih terbuka, dari hari apa pun. Ketuk untuk melihat rinciannya.</li>
 </ul>
 <foto id="A-07">Halaman Penjualan</foto>
-<p>Di halaman ini juga ada dua tautan: <span class="t">Rincian Pesanan</span> (bab 7) dan
-<span class="t">Otorisasi Manager</span> (bab 8).</p>
+<p>Di halaman ini juga ada tiga tautan: <span class="t">Rincian Pesanan</span> (bab 8),
+<span class="t">Otorisasi Manager</span> (bab 9), dan <span class="t">Member</span> (bab 10).</p>
 
 <h2>Rincian Pesanan</h2>
 <p>Untuk menelusuri setiap pesanan beserta itemnya.</p>
@@ -164,6 +210,44 @@ jika ada angka penjualan yang berubah dan perlu ditelusuri.</p>
 <p>Banyak percobaan <b>Gagal</b> berarti ada yang mencoba PIN berkali-kali. Setelah 5 kali salah dalam 15 menit,
 pembatalan dan koreksi terkunci sementara.</p>
 
+<h2>Member</h2>
+<p>Daftar member, yang segera berakhir, stempel, dan promo bulanan. Di tab <span class="t">Penjualan</span>, ketuk
+<span class="t">Member</span>.</p>
+<foto id="A-11">Halaman Member</foto>
+<ul>
+  <li>Saring daftar: <span class="t">Semua</span>, <span class="t">Aktif</span>, <span class="t">Segera berakhir</span>,
+    <span class="t">Berakhir</span>, <span class="t">Belum aktif</span>, atau <span class="t">Setuju promo</span>.
+    Cari dengan nama atau nomor.</li>
+  <li>Setiap baris menampilkan nomor WhatsApp, jumlah stempel, <b>promo ✓</b> jika setuju menerima promo, status,
+    dan tanggal berakhirnya.</li>
+  <li><b>Belum aktif</b> berarti sudah didaftarkan tapi pesanan Member Baru-nya belum dibayar.</li>
+</ul>
+
+<h3>Rincian member</h3>
+<p>Ketuk nama member untuk membuka rinciannya: masa membership dan pesanan yang memulainya, riwayat stempel, dan
+benefit yang sudah dipakai.</p>
+<foto id="A-12">Rincian member: membership, stempel, dan benefit</foto>
+<ul>
+  <li><span class="t">WhatsApp</span> membuka chat dengan member itu.</li>
+  <li><span class="t">Cabut persetujuan promo</span> jika member tidak mau lagi menerima pesan promo
+    (atau <span class="t">Catat setuju promo</span> jika mereka setuju belakangan).</li>
+  <li>Tanggal lahir bisa diisi jika belum ada.<hanya peran="admin"> Mengubah tanggal lahir yang sudah ada hanya bisa
+    dilakukan superadmin.</hanya></li>
+</ul>
+
+<h3>Pesan promo</h3>
+<p><span class="t">Ekspor member setuju promo</span> membagikan file CSV berisi nomor member yang setuju menerima promo,
+untuk daftar siaran WhatsApp Business. Member yang tidak setuju tidak ikut terekspor.</p>
+<div class="awas">
+  <b>Kirim promo hanya ke member yang setuju.</b>
+  Pakai file ekspor atau tanda <b>promo ✓</b>. Jangan mengirim promo ke member lain.
+</div>
+
+<h3>Promo member</h3>
+<p>Bagian <b>Promo member</b> menampilkan promo yang sedang berjalan, yang direncanakan, dan riwayatnya, beserta
+berapa kali dipakai dan nilai potongannya.<hanya peran="admin"> Admin hanya bisa melihat. Promo dibuat dan diakhiri
+oleh superadmin.</hanya><hanya peran="superadmin"> Cara membuat dan mengakhiri promo ada di bab 19.</hanya></p>
+
 <sisipan/>
 
 <h2>Jika ada masalah</h2>
@@ -174,10 +258,14 @@ pembatalan dan koreksi terkunci sementara.</p>
   <tr><td>Salah mengisi tambah stok</td><td>Minta superadmin mengoreksi stok dan menghapus entri pengeluarannya.</td></tr>
   <tr><td>Bahan tidak ada di daftar</td><td>Minta superadmin membuat item stok baru.</td></tr>
   <tr><td>Perlu menu baru</td><td>Minta superadmin membuat menu baru di tab HPP.</td></tr>
+  <tr><td>Perlu meja baru atau QR baru</td><td>Minta superadmin. Meja &amp; QR hanya untuk superadmin.</td></tr>
   </hanya>
   <hanya peran="superadmin">
-  <tr><td>Salah mengisi tambah stok</td><td>Koreksi stoknya (bab 10), lalu hapus entri pengeluarannya (bab 12).</td></tr>
-  <tr><td>Kasir terkunci saat minta PIN</td><td>PIN salah 5 kali dalam 15 menit. Tunggu sampai kunci terbuka; lihat bab 9.</td></tr>
+  <tr><td>Salah mengisi tambah stok</td><td>Koreksi stoknya (bab 13), lalu hapus entri pengeluarannya (bab 16).</td></tr>
+  <tr><td>Kasir terkunci saat minta PIN</td><td>PIN salah 5 kali dalam 15 menit. Tunggu sampai kunci terbuka; lihat bab 12.</td></tr>
+  <tr><td>Layar tiba-tiba kosong</td><td>Cari layar kode verifikasi. Masukkan kode dari aplikasi autentikator (bab 11).</td></tr>
+  <tr><td>HP dengan aplikasi autentikator hilang</td><td>Hubungi pengembang untuk menghapus verifikasi dua langkah akun ini (bab 11).</td></tr>
+  <tr><td>Stiker QR difoto atau disalin orang luar</td><td>Meja &amp; QR, <span class="t">Ganti QR</span> pada meja itu (bab 17).</td></tr>
   <tr><td>Lupa PIN</td><td>PIN tidak bisa dilihat atau diganti dari aplikasi. Hubungi pengembang untuk mengaturnya ulang.</td></tr>
   </hanya>
   <tr><td>Stok tidak berkurang</td><td>Periksa resep menu di HPP. Item kustom dari kasir memang tidak memotong stok.</td></tr>

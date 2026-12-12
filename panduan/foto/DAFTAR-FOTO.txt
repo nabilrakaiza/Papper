@@ -15,17 +15,26 @@ A: akun admin atau superadmin, aplikasi di HP (dipakai di Panduan Admin dan Supe
   [x] A-07  Halaman Penjualan
   [x] A-08  Rincian Pesanan: pesanan split bill dibuka
   [x] A-09  Halaman Otorisasi Manager
+  [x] A-10  Halaman Bahan Non-stok
+  [x] A-11  Halaman Member
+  [x] A-12  Rincian member: membership, stempel, dan benefit
+  [x] A-13  Mencatat pembelian bahan non-stok
+  [x] A-14  Akun yang belum diberi peran
 
-K: akun kasir, aplikasi di HP
+D: akun dapur, tablet dapur mendatar (tangkapan layar lebar)
+  [x] D-01  Layar Dapur &amp; Bar: tiga pesanan terlambat (garis merah) dan dua pesanan yang belum dicetak kasir
+  [x] D-02  Setelah menekan +1 pada Beef Burger: 2 dari 3 sudah diantar, dengan tombol Batalkan
+
+K: akun kasir, aplikasi di HP (K-17 dan seterusnya, serta K-02, K-04, K-07, K-09: lebar tablet)
   [x] K-01  Layar masuk
-  [x] K-02  Halaman Pesanan: kartu kuning (belum bayar), split bill, koreksi, dan kartu hijau (lunas)
+  [x] K-02  Halaman Pesanan: pesanan meja yang menunggu, kartu bawa pulang, dan kartu makan di tempat yang terlambat (garis merah)
   [x] K-03  Jendela Pilih Printer
   [x] K-04  Memilih menu, dengan ringkasan pesanan terbuka
   [x] K-05  Jendela Item Kustom
   [x] K-06  Contoh struk dapur: item dikelompokkan untuk dapur, bar, dan item kustom
-  [x] K-07  Mengubah pesanan, dengan ringkasan dan tombol Simpan Order
+  [x] K-07  Mengubah pesanan: Brownies ditambahkan, dengan ringkasan dan tombol Simpan Order
   [x] K-08  Jendela PIN manager saat membatalkan pesanan
-  [x] K-09  Layar pembayaran: diskon, pajak, metode bayar, dan kembalian
+  [x] K-09  Layar pembayaran: promo member, diskon, pajak, metode bayar, dan kembalian
   [x] K-10  Layar Split Bill: membagi item ke dua pembayar
   [x] K-11  Kartu pembayar: satu sudah bayar, satu lagi siap dibayar
   [x] K-12  Pembayaran saat koreksi: uang yang harus dikembalikan
@@ -33,6 +42,17 @@ K: akun kasir, aplikasi di HP
   [x] K-14  Penjualan Harian dengan pemilih tanggal
   [x] K-15  Rincian pesanan dari hari lain
   [x] K-16  Bagian Koreksi Pesanan Hari Lain
+  [x] K-17  Order Baru: memilih meja per area
+  [x] K-18  Meja yang sudah ada pesanannya
+  [x] K-19  Antrean Pesanan Meja: pesanan D-04 dan pesanan dari meja yang belum dibuka
+  [x] K-20  Pilihan alasan saat menolak pesanan meja
+  [x] K-21  Jendela Diantar untuk L1-07: satu dari tiga burger sudah diantar
+  [x] K-22  Jendela Meja: C2 dipilih, terbuka sampai 12.14, dengan tombol Tutup meja
+  [x] K-23  Pindah meja untuk pesanan #7 Sari: D-02 dipilih
+  [x] K-24  Gabung meja: memilih pesanan tujuan untuk #4 Keluarga Andi
+  [x] K-27  Panel member di layar pembayaran, dengan pilihan benefit per item
+  [x] K-28  Pertanyaan sebelum membayar pesanan yang belum semua diproses
+  [x] K-29  Jendela Daftar Member dengan persetujuan wajib dan tanggal lahir
 
 O: akun owner, versi web di komputer (tangkapan layar lebar)
   [x] O-01  Tampilan dasbor owner dengan menu di sisi kiri
@@ -42,6 +62,16 @@ O: akun owner, versi web di komputer (tangkapan layar lebar)
   [x] O-05  Halaman Pembayaran
   [x] O-06  Halaman Pesanan dengan satu pesanan dibuka
   [x] O-07  Halaman Pembelian
+  [x] O-08  Halaman Member untuk bulan lalu
+  [x] O-09  Layar kode verifikasi dua langkah
+
+P: halaman pesan QR di HP pelanggan
+  [x] P-01  Menu di meja D-04
+  [x] P-02  Pesanan Anda, dengan catatan dan nama
+  [x] P-03  Memastikan meja sebelum mengirim
+  [x] P-04  Pesanan terkirim, menunggu kasir
+  [x] P-05  Pesanan meja ini: status tiap menu dan total tagihan
+  [x] P-06  Meja yang belum dibuka pelayan
 
 S: akun superadmin, aplikasi di HP (S-01 diambil di HP kasir)
   [x] S-01  Jendela PIN di HP kasir
@@ -51,3 +81,13 @@ S: akun superadmin, aplikasi di HP (S-01 diambil di HP kasir)
   [x] S-05  Formulir Menu Baru
   [x] S-06  Edit HPP dalam mode Manual
   [x] S-07  Perbandingan Agustus dan September
+  [x] S-08  Meja &amp; QR: jam pemesanan QR dan daftar area
+  [x] S-09  Menambah J3-01 sampai J3-05 ke Area Jurang
+  [x] S-10  Lembar A4 stiker QR untuk Area Jurang
+  [x] S-11  Halaman Alarm dapur
+  [x] S-12  Daftar member dan bagian Promo member
+  [x] S-13  Formulir Promo baru: Pastry 15% untuk Januari
+  [x] S-14  Mengakhiri promo Kopi Desember lebih awal
+  [x] S-15  Pengaturan member
+  [x] S-16  Layar Aktifkan verifikasi dua langkah
+  [x] S-17  Cek Bahan Non-stok bulan ini

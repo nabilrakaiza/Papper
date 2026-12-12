@@ -8,6 +8,8 @@ User guides for each role, in Bahasa Indonesia, built to PDF.
 | Admin | `sumber/admin.html` | `pdf/Panduan-Admin.pdf` |
 | Superadmin | `sumber/admin.html` + `sumber/superadmin.html` | `pdf/Panduan-Superadmin.pdf` |
 | Owner | `sumber/owner.html` | `pdf/Panduan-Owner.pdf` |
+| Dapur | `sumber/dapur.html` | `pdf/Panduan-Dapur.pdf` |
+| Pelanggan | `sumber/pelanggan.html` | `pdf/Panduan-Pelanggan.pdf` |
 
 ```sh
 python3 build.py          # every guide
@@ -58,3 +60,22 @@ and it refuses to start if either has uncommitted changes.
 `npm run preview:receipt` rather than the screen. Needs Chrome, Python 3.10+ with
 `websocket-client` and Pillow, and the app's npm dependencies.
 
+### Photos taken on the local test stack
+
+The mock database predates tables, members, promos, bahan non-stok, the
+kitchen monitor and two-step verification, so `ambil.py` has no scenes for
+them. These were taken instead from the web build against the local Supabase
+stack (`mobile/scripts/test-stack.sh`, see `mobile/docs/development.md`), with
+invented orders, members and promos:
+
+- K-02, K-04, K-07, K-09 (retaken) and K-17 to K-29: cashier screens at tablet
+  width (600 px). The cashier and kitchen screens were rendered through a
+  temporary route under `app/(admin)`, since the web build lets only admin and
+  owner accounts in; the route was deleted afterwards.
+- A-02, A-07 (retaken) and A-10 to A-14, S-08 to S-17: phone width (412 px).
+- O-08, O-09: desktop width. D-01, D-02: tablet landscape. P-01 to P-06: the
+  customer page `/pesan/` at phone width.
+
+Running `ambil.sh` for K-02, K-04, K-07, K-09, A-02 or A-07 would replace them
+with the older mock screens, without the newer buttons. Retake those on the
+local stack instead.
