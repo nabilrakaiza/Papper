@@ -72,7 +72,7 @@ app/
     cogs/index.tsx         menu list with cost of goods; superadmin: create/remove menus
     cogs/[id].tsx          per-item recipe editor; id === 'new' is the create-menu form; name, price, category and cost mode are superadmin-only
     profile.tsx
-    tables.tsx             superadmin: tables, QR tokens, QR ordering hours, printing QR stickers (reached from Profil)
+    tables.tsx             superadmin: areas, tables (one or a numbered run at once), QR tokens, QR ordering hours, printing QR stickers per area (reached from Profil)
   (kitchen)/index.tsx      kitchen/bar monitor: lines in the kitchen, tap when served (kitchen role, app only)
   (owner)/                 read-only money dashboard, web only; sidebar layout, no tab bar
     _layout.tsx            sidebar + the shared date range (OwnerReportContext)
@@ -373,16 +373,18 @@ order of this visit, the same way paying the last bill closes it
 closed, that starts a new visit there (`opened_at`), so `table_bill` doesn't
 show the previous group's paid orders. The phone that ordered from the old
 table keeps polling its own request: `table_request_status` then returns
-`moved` and `moved_to_label`, and the page replaces the items with "Pesanan
-Anda sudah dipindah ke Meja 3. Silakan scan QR di Meja 3." and a **Tutup** that
+`moved`, `moved_to_label` and `moved_to_area`, and the page replaces the items
+with "Pesanan Anda sudah dipindah ke Area Bar · B-03. Silakan scan QR di Area
+Bar · B-03." and a **Tutup** that
 forgets the request. It gets the new table's name, never its token. Moved back,
 the items show again; once the order is paid, or after the 3-hour limit, the
 page stops asking as before. Anyone else scanning the old table sees an
 ordinary (now closed) table.
 
 **Orders start from the table.** The cashier's Order Baru first asks where the
-order goes: a table (each tile says Kosong, Dibuka or how many orders it has),
-Bawa pulang, or Tulis sendiri for a seat typed by hand. The name is optional;
+order goes: Bawa pulang, Tulis sendiri for a seat typed by hand, or a table
+from the area-grouped picker (see [Tables and areas](#tables-and-areas)); once
+a table is picked the grid folds into one line with **Ganti meja**. The name is optional;
 without one the order carries the table's label. Picking a table that already
 has an order offers "Tambah ke #n" to open that order instead. The order is
 saved with `table_id`, which opens the table for QR orders. Cashier cards are
@@ -405,7 +407,52 @@ pauses QR ordering for everyone.
 build uses its own origin). `components/QrCodeView.tsx` draws them with
 `react-native-svg` from the `qrcode` package's matrix; the superadmin prints
 them on the thermal printer (`printTableQrCodes`, the printer module's own
-`printQRCode`) or, on web, as an A4 sheet through the browser.
+`printQRCode`) or, on web, as an A4 sheet through the browser. Each sticker
+carries its area's name above the table's code. Printing is per area
+(**Cetak QR area**) or for every active table (**Cetak QR semua area**), in
+area order.
+
+### Tables and areas
+
+The café has 48 seats in 8 areas (Area Bar B-01…B-05, Area Jurang J3-01…,
+Cottage C1…C3, …), so a table belongs to an area (`table_areas`,
+`tables.area_id`, `20261212120000`); a table without one is listed as
+**Lainnya**, after every area. Areas have an order (`sort_order`) that the
+superadmin sets to follow the café's layout, and every table list follows it.
+Within an area labels sort naturally (`compareLabels`: J3-2 before J3-10).
+`lib/tableAreas.ts` holds the shared pieces: grouping (`groupByArea`), search
+(`matchesTableQuery`: letters and digits only, so "J3", "j3-" and "J 3" all
+find J3-02; an area's name works too), the at-a-glance state of a table
+(`tableState`: an unpaid order, opened with Buka meja, or empty) and the bulk
+add's labels (`planBulkTables`).
+
+**The cashier's picker** is `components/TablePicker.tsx`: tiles grouped by
+area, coloured by state (amber with "n pesanan", green "Dibuka", white
+"Kosong"), a search box, a chip per area plus **Dipakai** (tables in use), the
+tables in use repeated in a **Sedang dipakai** strip at the top, and area
+headers that fold away. Tiles are a fixed 84 px and wrap, so a phone shows
+three or four a row and a tablet many more. It is used by Order Baru and by
+`components/TableStatusSheet.tsx`, which is both the **Meja** sheet (Buka /
+Tutup meja) and the pin icon's **Pindah meja**: a tap selects a tile and the bar
+under the grid acts on it, so a mis-tap on a small tile changes nothing.
+**Gabung meja** (`MergeOrderDialog`) lists orders, not tables, so it groups
+them by their table's area, with "Tanpa meja" for orders on no table, and a
+search by table, name or number. The cashier's queue of QR requests shows the
+area before the table's code. All of it comes from `staff_tables()`, which
+returns each table's `area_id`, `area` and `area_sort`.
+
+**The superadmin's Meja & QR** has an **Area** card (add, rename, reorder with
+the arrows, delete: its tables move to Lainnya) and a **Tambah meja** card that
+adds to a chosen area either one table or a numbered run: prefix "J3-", 01 to
+05 is J3-01…J3-05 (a leading zero pads every number to that width; "C", 1 to 3
+is C1…C3). It previews the labels and which already exist, and
+`bulk_create_tables` skips those. Below, one folded section per area with
+**Cetak QR area**, a search, and per table: rename, **Area** (move to another),
+Aktif, the QR (shown on tap) with **Ganti QR**, and **Cetak QR**.
+
+**The customer page** shows the area with the label ("Area Jurang · J3-02") in
+its header, the cart's "Pesanan untuk" and the send confirmation, from
+`table_area` in `qr_menu` (also in `table_bill` and `table_request_status`).
 
 ## Kitchen status
 

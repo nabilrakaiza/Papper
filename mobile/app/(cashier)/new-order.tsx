@@ -23,6 +23,7 @@ import { RegisterMemberSheet } from "@/components/member/RegisterMemberSheet";
 import { CustomItemDraft, MenuCategory, OrderItem } from "../../types/order";
 import { CustomItemSheet, CustomItemList } from "../../components/CustomItemSheet";
 import { QtyStepper } from "../../components/QtyStepper";
+import TablePicker from "../../components/TablePicker";
 
 type Place =
   | { kind: "table"; id: number; label: string }
@@ -44,6 +45,7 @@ export default function NewOrderScreen() {
   // Where the order goes, picked first: a table, takeaway, or a seat typed by
   // hand (a spot with no QR table, or before any tables are set up).
   const [place, setPlace] = useState<Place | null>(null);
+  const [changingTable, setChangingTable] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [seat, setSeat] = useState("");
   const [isDineIn, setIsDineIn] = useState(true);
@@ -212,57 +214,60 @@ export default function NewOrderScreen() {
               <Text className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest mb-2">
                 Meja
               </Text>
-              <View className="flex-row flex-wrap gap-2 mb-2">
-                {tables.map((t) => {
-                  const on = place?.kind === "table" && place.id === t.id;
-                  const busy = t.unpaidOrderIds.length > 0;
+              {/* Bawa pulang and Tulis sendiri first: with every table below
+                  them, they would be a long scroll away. */}
+              <View className="flex-row gap-2 mb-3">
+                {(
+                  [
+                    { kind: "takeaway", label: "Bawa pulang" },
+                    { kind: "manual", label: "Tulis sendiri" },
+                  ] as const
+                ).map((p) => {
+                  const on = place?.kind === p.kind;
                   return (
                     <TouchableOpacity
-                      key={t.id}
-                      onPress={() => setPlace({ kind: "table", id: t.id, label: t.label })}
-                      className={`min-w-[84px] px-3 py-2.5 rounded-xl border-2 items-center ${
+                      key={p.kind}
+                      onPress={() => setPlace({ kind: p.kind })}
+                      className={`flex-1 px-3 py-2.5 rounded-xl border-2 items-center ${
                         on ? "bg-gray-900 border-gray-900" : "bg-white border-gray-100"
                       }`}
                       activeOpacity={0.7}
                     >
-                      <Text className={`font-extrabold text-sm ${on ? "text-white" : "text-gray-900"}`}>
-                        {t.label}
-                      </Text>
-                      <Text
-                        className={`text-[10px] font-bold ${
-                          on ? "text-gray-300" : busy ? "text-amber-600" : t.openReason ? "text-green-600" : "text-gray-400"
-                        }`}
-                      >
-                        {busy ? `${t.unpaidOrderIds.length} pesanan` : t.openReason ? "Dibuka" : "Kosong"}
-                      </Text>
+                      <Text className={`font-extrabold text-sm ${on ? "text-white" : "text-gray-900"}`}>{p.label}</Text>
                     </TouchableOpacity>
                   );
                 })}
-                <TouchableOpacity
-                  onPress={() => setPlace({ kind: "takeaway" })}
-                  className={`min-w-[84px] px-3 py-2.5 rounded-xl border-2 items-center ${
-                    place?.kind === "takeaway" ? "bg-gray-900 border-gray-900" : "bg-white border-gray-100"
-                  }`}
-                  activeOpacity={0.7}
-                >
-                  <Text className={`font-extrabold text-sm ${place?.kind === "takeaway" ? "text-white" : "text-gray-900"}`}>
-                    Bawa pulang
-                  </Text>
-                  <Text className="text-[10px] font-bold text-gray-400"> </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => setPlace({ kind: "manual" })}
-                  className={`min-w-[84px] px-3 py-2.5 rounded-xl border-2 items-center ${
-                    place?.kind === "manual" ? "bg-gray-900 border-gray-900" : "bg-white border-gray-100"
-                  }`}
-                  activeOpacity={0.7}
-                >
-                  <Text className={`font-extrabold text-sm ${place?.kind === "manual" ? "text-white" : "text-gray-900"}`}>
-                    Tulis sendiri
-                  </Text>
-                  <Text className="text-[10px] font-bold text-gray-400"> </Text>
-                </TouchableOpacity>
               </View>
+
+              {/* Once a table is picked the grid folds into one line, so the
+                  name field and Lanjut are not pushed below 48 tiles. */}
+              {place?.kind === "table" && !changingTable ? (
+                <View className="flex-row items-center gap-3 bg-gray-900 rounded-xl px-4 py-3 mb-2">
+                  <View className="flex-1">
+                    <Text className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest">
+                      {pickedTable?.area ?? "Meja"}
+                    </Text>
+                    <Text className="text-base font-black text-white">{place.label}</Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => setChangingTable(true)}
+                    className="bg-white/15 rounded-lg px-3 py-1.5"
+                  >
+                    <Text className="text-xs font-extrabold text-white">Ganti meja</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <View className="mb-2">
+                  <TablePicker
+                    tables={tables}
+                    selectedId={place?.kind === "table" ? place.id : null}
+                    onSelect={(t) => {
+                      setPlace({ kind: "table", id: t.id, label: t.label });
+                      setChangingTable(false);
+                    }}
+                  />
+                </View>
+              )}
 
               {/* A table that already has an order: adding to it keeps one
                   bill per group; a separate order still works (split later

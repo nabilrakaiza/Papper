@@ -567,8 +567,34 @@ it; it never writes `orders` itself. Security model:
 
 **`tables`** — `id`, `label` (unique, case- and space-insensitively), `token`
 (22-character URL-safe random, unique), `is_active`, `created_at`; `opened_at`
-/ `opened_by` (last Buka meja) and `closed_at` (last Tutup meja). Tables are
-never deleted; retire one with `is_active = false`.
+/ `opened_by` (last Buka meja) and `closed_at` (last Tutup meja); `area_id`
+(below). Tables are never deleted; retire one with `is_active = false`.
+Clients read `id, label, is_active, created_at, area_id` (a column grant: the
+token only comes through `list_tables_with_tokens`).
+
+**`table_areas`** (`20261212120000`) — `id`, `name` (1–40, unique case- and
+space-insensitively), `sort_order` (the café's layout: lists show areas in
+this order), `created_at`. `tables.area_id` references it ON DELETE SET NULL;
+a table with no area is shown as "Lainnya", after every area. Staff read it
+(RLS on `app_role()`, like `tables`); only a superadmin writes, through
+definer RPCs that check `caller_role()`:
+
+| Function | Does |
+| --- | --- |
+| `create_table_area(name)` | adds an area, last in the order; a duplicate name raises 23505 |
+| `rename_table_area(id, name)` | renames |
+| `reorder_table_areas(ids[])` | sets the order: the listed areas first, in that order, then the rest as they were |
+| `delete_table_area(id)` | deletes; its tables move to Lainnya. Returns `{ ok, moved_to_lainnya }` |
+| `set_table_area(table, area)` | moves a table to an area, or to Lainnya with null |
+| `create_table(label, area default null)` | one table (replaces the one-argument version; a call with only `p_label` still works) |
+| `bulk_create_tables(area, prefix, from, to, pad default 0)` | `prefix` + each number from `from` to `to`, zero-padded to `pad` digits: (`'J3-'`, 1, 5, 2) is J3-01…J3-05. At most 100 a call, numbers 0 or more, labels at most 40 characters. A label that already exists (any case, any area, active or not) is skipped: returns `{ ok, created: [labels], skipped: [labels] }` |
+
+`list_tables_with_tokens()` and `staff_tables()` return each table's
+`area_id` and `area` (the name; `staff_tables` also `area_sort`), sorted by
+area. The anon functions return the area's name next to the label:
+`qr_menu` and `table_bill` as `table_area`, `table_request_status` as
+`table_area` and, for a moved order, `moved_to_area`. Null for a table in
+Lainnya.
 
 **Open tables ("Buka meja", `20261211100100`).** `table_open_reason(table)`
 says whether staff have opened a table. Since `20261212100300` a closed table
@@ -591,8 +617,8 @@ page. Otherwise nothing runs to close a table; the rule is evaluated per
 request. Staff RPCs
 (cashier, admin, superadmin): `open_table(id)` sets `opened_at` and clears
 `closed_at`; `close_table(id)` clears `opened_at` and sets `closed_at`;
-`staff_tables()` lists active tables with `open_reason`, `open_until` and their
-unpaid order ids; `set_order_table(order, table)` links an unpaid order to a
+`staff_tables()` lists active tables with `open_reason`, `open_until`, their
+unpaid order ids and their area; `set_order_table(order, table)` links an unpaid order to a
 table (renaming its `seat` to the label, and clearing that table's
 `closed_at`; a closed table also gets `opened_at = now()`, a new visit) or,
 with a null table, unlinks it. Since `20261212100900` it and `merge_orders`
@@ -1138,3 +1164,12 @@ its latest Buka meja (one of two orders at the table, paid while the other is
 still open). Paying the last one closes the table, so nothing is left to show. A closed table returns
 `{ ok, open: false }` and no orders. No payment method, member or staff
 appears in it.
+
+### Table areas
+
+`20261212120000_table_areas.sql` adds `table_areas` and `tables.area_id`, the
+area functions and `bulk_create_tables` (see
+[Table QR ordering](#table-qr-ordering)), and re-creates `create_table` (now
+with an area), `list_tables_with_tokens`, `staff_tables`, `qr_menu`,
+`table_bill` and `table_request_status` with the area added; their bodies are
+otherwise the latest ones. Existing tables start with no area (Lainnya).

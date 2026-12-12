@@ -3,8 +3,8 @@
 -- membership menu kept off the QR menu (20261212100200), closed-table orders
 -- flagged for checking (20261212100300), partial serving (20261212100400),
 -- the table's bill on the QR page (20261212100500), the 30-day two-step
--- re-check (20261212100800) and an order moving to another table
--- (20261212100900).
+-- re-check (20261212100800), an order moving to another table
+-- (20261212100900) and table areas with bulk add (20261212120000).
 --
 -- Run like members_test.sql: against a throwaway local Postgres holding every
 -- migration, the Supabase stubs and the staff accounts from fixtures.sql. It
@@ -704,5 +704,186 @@ select s_ok((public.table_request_status((select tok4 from s_mv), (select req fr
             and public.table_request_status((select tok4 from s_mv), (select req from s_mv)) ->> 'moved_to_label' is null,
   'unlinked: old page told it moved, no label');
 reset role;
+
+-- ---------------------------------------------------------------------------
+-- 10. Table areas and bulk add (20261212120000)
+-- ---------------------------------------------------------------------------
+
+-- Only a superadmin manages areas. Pending, kitchen, cashier, admin and owner
+-- are all refused, and nobody writes table_areas directly.
+select s_as('00000000-0000-0000-0000-0000000000e1');
+set role authenticated;
+select s_ok((select count(*) from table_areas) = 0, 'pending: reads no areas');
+select s_raises($$select public.create_table_area('S Area X')$$, 'pending: cannot add an area');
+reset role;
+
+select s_as(null);
+set role anon;
+select s_raises($$select public.create_table_area('S Area X')$$, 'anon: cannot add an area');
+select s_raises($$select public.bulk_create_tables(null, 'S X-', 1, 2, 2)$$, 'anon: cannot bulk add');
+select s_raises($$select count(*) from table_areas$$, 'anon: cannot read areas');
+reset role;
+
+select s_as('00000000-0000-0000-0000-0000000000e4');
+set role authenticated;
+select s_raises($$select public.create_table_area('S Area X')$$, 'kitchen: cannot add an area');
+reset role;
+
+select s_as('00000000-0000-0000-0000-0000000000e3', 'aal2');
+set role authenticated;
+select s_raises($$select public.create_table_area('S Area X')$$, 'owner: cannot add an area');
+select s_raises($$select public.bulk_create_tables(null, 'S X-', 1, 2, 2)$$, 'owner: cannot bulk add');
+reset role;
+
+select s_as('00000000-0000-0000-0000-00000000000d');
+set role authenticated;
+select s_raises($$select public.create_table_area('S Area X')$$, 'admin: cannot add an area');
+select s_raises($$select public.bulk_create_tables(null, 'S X-', 1, 2, 2)$$, 'admin: cannot bulk add');
+reset role;
+
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select s_raises($$select public.create_table_area('S Area X')$$, 'cashier: cannot add an area');
+select s_raises($$select public.bulk_create_tables(null, 'S X-', 1, 2, 2)$$, 'cashier: cannot bulk add');
+select s_raises($$select public.create_table('S X-1', null)$$, 'cashier: cannot add a table');
+select s_raises($$select public.set_table_area((select t1 from s_ctx), null)$$, 'cashier: cannot move a table between areas');
+select s_raises($$insert into table_areas (name) values ('S Area X')$$, 'cashier: cannot insert an area directly');
+select s_raises($$update tables set area_id = null$$, 'cashier: cannot write tables directly');
+reset role;
+select s_ok(not exists (select 1 from table_areas where name = 'S Area X'), 'refused callers added no area');
+select s_ok(not exists (select 1 from tables where label like 'S X-%'), 'refused callers added no table');
+
+-- The superadmin sets up two areas and fills one.
+select s_as('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+select public.create_table_area('S Area Jurang');
+select public.create_table_area('S Deck Atas');
+select s_raises($$select public.create_table_area(' s area jurang ')$$, 'area names are unique, any case');
+select s_raises($$select public.create_table_area('   ')$$, 'area name is required');
+reset role;
+
+create temporary table s_ar as
+  select (select id from table_areas where name = 'S Area Jurang') jurang,
+         (select id from table_areas where name = 'S Deck Atas') deck,
+         null::jsonb first_bulk, null::jsonb second_bulk;
+grant select, update on s_ar to anon, authenticated;
+select s_ok((select sort_order from table_areas where id = (select jurang from s_ar))
+            < (select sort_order from table_areas where id = (select deck from s_ar)), 'a new area goes last');
+
+select s_as('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+update s_ar set first_bulk = public.bulk_create_tables((select jurang from s_ar), 'S J3-', 1, 5, 2);
+reset role;
+select s_ok((select first_bulk -> 'created' from s_ar)
+            = '["S J3-01", "S J3-02", "S J3-03", "S J3-04", "S J3-05"]'::jsonb, 'bulk add: J3-01 .. J3-05, zero-padded');
+select s_ok((select count(*) from tables where label like 'S J3-%' and area_id = (select jurang from s_ar)) = 5,
+  'bulk add: all five in the area');
+
+-- Again, wider, with one label already there in another case: only the new ones.
+insert into tables (label) values ('s j3-07');
+select s_as('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+update s_ar set second_bulk = public.bulk_create_tables((select jurang from s_ar), 'S J3-', 0, 7, 2);
+reset role;
+select s_ok((select second_bulk -> 'created' from s_ar) = '["S J3-00", "S J3-06"]'::jsonb, 'bulk add again: only the new labels');
+select s_ok((select second_bulk -> 'skipped' from s_ar)
+            = '["S J3-01", "S J3-02", "S J3-03", "S J3-04", "S J3-05", "S J3-07"]'::jsonb,
+  'bulk add again: existing labels skipped, any case');
+select s_ok((select count(*) from tables where lower(label) like 's j3-%') = 8, 'bulk add again: no duplicates');
+select s_ok((select area_id from tables where label = 's j3-07') is null, 'a skipped table keeps its own area');
+
+select s_as('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+select s_ok(public.bulk_create_tables(null, 'S C', 1, 3, 0) -> 'created' = '["S C1", "S C2", "S C3"]'::jsonb,
+  'bulk add without padding: C1 .. C3, in Lainnya');
+select s_ok(public.bulk_create_tables(null, 'S P', 9, 10, 0) -> 'created' = '["S P9", "S P10"]'::jsonb,
+  'bulk add without padding: 9, 10');
+select s_raises($$select public.bulk_create_tables(null, 'S R', 5, 4, 0)$$, 'bulk add: from after to refused');
+select s_raises($$select public.bulk_create_tables(null, 'S R', 1, 101, 0)$$, 'bulk add: more than 100 refused');
+select s_raises($$select public.bulk_create_tables(null, 'S R', -1, 1, 0)$$, 'bulk add: negative numbers refused');
+select s_raises($$select public.bulk_create_tables(-1, 'S R', 1, 2, 0)$$, 'bulk add: unknown area refused');
+select s_raises($$select public.bulk_create_tables(null, repeat('x', 39), 1, 10, 0)$$, 'bulk add: label over 40 characters refused');
+
+-- One table at a time, with or without an area (the old one-argument call still works).
+select s_ok((public.create_table('S Deck-01', (select deck from s_ar)) ->> 'area_id')::bigint = (select deck from s_ar),
+  'create_table with an area');
+select s_ok((public.create_table(p_label => 'S Lain 1') ->> 'area_id') is null, 'create_table with only a label: Lainnya');
+
+-- Move, rename, reorder.
+select public.set_table_area((select id from tables where label = 'S Meja 1'), (select deck from s_ar));
+select public.rename_table_area((select deck from s_ar), 'S Deck Atas Baru');
+select s_raises($$select public.rename_table_area((select deck from s_ar), 'S Area Jurang')$$, 'rename onto another area''s name refused');
+select s_raises($$select public.set_table_area((select t1 from s_ctx), -1)$$, 'move to an unknown area refused');
+select public.reorder_table_areas(array[(select deck from s_ar), (select jurang from s_ar)]);
+reset role;
+select s_ok((select area_id from tables where label = 'S Meja 1') = (select deck from s_ar), 'table moved to another area');
+select s_ok((select name from table_areas where id = (select deck from s_ar)) = 'S Deck Atas Baru', 'area renamed');
+select s_ok((select sort_order from table_areas where id = (select deck from s_ar))
+            < (select sort_order from table_areas where id = (select jurang from s_ar)), 'areas reordered');
+
+-- The superadmin's list and the cashier's list carry the area, in area order.
+select s_as('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+select s_ok((select x ->> 'area' from jsonb_array_elements(public.list_tables_with_tokens()) x
+             where x ->> 'label' = 'S J3-02') = 'S Area Jurang', 'list_tables_with_tokens: area');
+reset role;
+
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select s_ok((select count(*) from table_areas where name like 'S %') = 2, 'cashier reads the areas');
+select s_ok((select x ->> 'area' from jsonb_array_elements(public.staff_tables()) x
+             where x ->> 'label' = 'S Meja 1') = 'S Deck Atas Baru', 'staff_tables: area name');
+select s_ok((select (x ->> 'area_id') is null and (x ->> 'area') is null from jsonb_array_elements(public.staff_tables()) x
+             where x ->> 'label' = 'S Meja 2'), 'staff_tables: no area is null (Lainnya)');
+select s_ok((select min(o) from jsonb_array_elements(public.staff_tables()) with ordinality e(x, o)
+             where x ->> 'area_id' = (select deck from s_ar)::text)
+            < (select min(o) from jsonb_array_elements(public.staff_tables()) with ordinality e(x, o)
+               where x ->> 'area_id' = (select jurang from s_ar)::text), 'staff_tables: in area order');
+select public.open_table((select id from tables where label = 'S J3-02'));
+reset role;
+
+-- The customer's page gets the area with the label; a Lainnya table gets none.
+create temporary table s_tok as select label, token from tables where label in ('S J3-02', 'S J3-03', 'S Meja 2');
+grant select on s_tok to anon;
+select s_as(null);
+set role anon;
+select s_ok((select public.qr_menu(token) from s_tok where label = 'S J3-02') ->> 'table_area' = 'S Area Jurang',
+  'qr_menu: the area');
+select s_ok((select public.qr_menu(token) from s_tok where label = 'S J3-02') ->> 'table_label' = 'S J3-02',
+  'qr_menu: the label, unchanged');
+select s_ok((select public.qr_menu(token) ? 'table_area' and public.qr_menu(token) ->> 'table_area' is null
+             from s_tok where label = 'S Meja 2'), 'qr_menu: no area for a Lainnya table');
+select s_ok((select public.table_bill(token) from s_tok where label = 'S J3-02') ->> 'table_area' = 'S Area Jurang',
+  'table_bill (open table): the area');
+select s_ok((select public.table_bill(token) from s_tok where label = 'S J3-03') ->> 'table_area' = 'S Area Jurang',
+  'table_bill (closed table): the area');
+reset role;
+
+-- A moved order tells the old table's page the new table's area too.
+update tables set area_id = (select jurang from s_ar) where id = (select t5 from s_mv);
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select public.set_order_table((select ord from s_mv), (select t5 from s_mv));
+reset role;
+select s_as(null);
+set role anon;
+select s_ok((public.table_request_status((select tok4 from s_mv), (select req from s_mv)) ->> 'moved_to_area') = 'S Area Jurang',
+  'table_request_status: the new table''s area');
+select s_ok((public.table_request_status((select tok4 from s_mv), (select req from s_mv)) ? 'table_area'),
+  'table_request_status: the table''s own area');
+reset role;
+
+-- Deleting an area puts its tables in Lainnya; the tables stay.
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select s_raises($$select public.delete_table_area((select jurang from s_ar))$$, 'cashier: cannot delete an area');
+reset role;
+select s_as('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+select s_ok((public.delete_table_area((select jurang from s_ar)) ->> 'moved_to_lainnya')::int = 8,
+  'delete area: reports its tables');
+reset role;
+select s_ok((select count(*) from tables where label like 'S J3-%' and area_id is null) = 7,
+  'delete area: its tables are in Lainnya');
 
 do $$ begin raise notice 'all security tests passed'; end $$;

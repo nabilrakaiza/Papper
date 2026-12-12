@@ -31,6 +31,10 @@
 
   var $ = function (id) { return document.getElementById(id); };
 
+  function tableName(label, area) {
+    return area ? area + " · " + label : label;
+  }
+
   function rupiah(n) {
     return "Rp " + Math.round(n).toLocaleString("id-ID");
   }
@@ -323,7 +327,7 @@
     // name, never its QR. Moved back, it shows as before.
     var moved = res.status === "accepted" && res.moved && !res.paid;
     if (moved) {
-      var where = res.moved_to_label;
+      var where = res.moved_to_label && tableName(res.moved_to_label, res.moved_to_area);
       s = where
         ? ["📍", "Pesanan dipindah", "Pesanan Anda sudah dipindah ke " + where + ". Silakan scan QR di " + where + "."]
         : ["📍", "Pesanan dipindah", "Pesanan Anda sudah dipindah oleh kasir. Silakan tanya kasir."];
@@ -472,9 +476,14 @@
         message("QR tidak berlaku", REASONS.invalid_table);
         return false;
       }
-      $("table-label").textContent = res.table_label;
-      state.tableLabel = res.table_label;
-      document.title = "Pesan · " + res.table_label;
+      // "Area Jurang · J3-02": the area helps the customer, and the waiter,
+      // find the table. A table with no area shows its label alone.
+      state.tableLabel = tableName(res.table_label, res.table_area);
+      var head = $("table-label");
+      head.textContent = "";
+      if (res.table_area) head.appendChild(el("span", { className: "table-area", text: res.table_area + " · " }));
+      head.appendChild(document.createTextNode(res.table_label));
+      document.title = "Pesan · " + state.tableLabel;
       state.menu = res.menu || [];
       state.canOrder = !!(res.enabled && res.open);
 
