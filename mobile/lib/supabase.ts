@@ -2,8 +2,12 @@ import { createClient } from "@supabase/supabase-js";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AppState, Platform } from "react-native";
 
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL!;
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!;
+// Papper Test (the "test" profile in eas.json) passes the test stack under its
+// own names. EAS also injects the live project's values under the usual names
+// into every build, and does not say which wins when both are set, so sharing
+// the names could quietly point the test app at the live database.
+const supabaseUrl = (process.env.EXPO_PUBLIC_TEST_SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL)!;
+const supabaseAnonKey = (process.env.EXPO_PUBLIC_TEST_SUPABASE_ANON_KEY || process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY)!;
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {

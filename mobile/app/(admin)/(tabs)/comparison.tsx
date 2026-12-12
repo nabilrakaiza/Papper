@@ -67,7 +67,7 @@ function pct(from: number, to: number): number | null {
 
 function DeltaBadge({ value, higherIsBetter }: { value: number | null; higherIsBetter: boolean }) {
   if (value === null) {
-    return <Text className="text-xs font-bold text-gray-300">—</Text>;
+    return <Text className="text-xs font-bold text-gray-300">-</Text>;
   }
 
   const rising = value >= 0;
@@ -319,7 +319,7 @@ export default function ComparisonScreen() {
         {sameMonth(monthA, monthB) && (
           <View className="bg-amber-50 border border-amber-100 rounded-2xl px-4 py-2.5 mb-4">
             <Text className="text-xs font-bold text-amber-600 text-center">
-              Kedua kolom bulan yang sama — pilih bulan berbeda untuk melihat
+              Kedua kolom bulan yang sama. Pilih bulan berbeda untuk melihat
               selisih.
             </Text>
           </View>

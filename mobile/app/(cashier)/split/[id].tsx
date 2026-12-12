@@ -499,7 +499,7 @@ export default function SplitBillScreen() {
                   }`}
                 >
                   {defaultPayerLabel(i + 1)}
-                  {subtotal === 0 ? " — kosong" : ""}
+                  {subtotal === 0 ? " · kosong" : ""}
                 </Text>
                 <Text className="text-sm font-extrabold text-gray-900">
                   {formatRupiah(orderTotal(subtotal, order.discount, order.tax))}

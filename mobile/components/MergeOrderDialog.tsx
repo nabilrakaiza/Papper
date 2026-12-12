@@ -7,6 +7,14 @@ import { View, Text, Modal, TouchableOpacity, ScrollView, ActivityIndicator } fr
 import { Order } from "../types/order";
 import { isSplit } from "../lib/splitBill";
 
+// Lines not yet sent to the kitchen. merge_orders renumbers the source's
+// rounds to come after the target's, so an unprinted round on the target stops
+// being the newest one and a kitchen ticket (which prints only the newest
+// round) can never include it; the source's own unprinted round is still
+// printable, but only if someone remembers to.
+const unprintedQty = (o: Order) =>
+  o.items.filter((i) => !i.isSent && !i.isCancelled && i.quantity > 0).reduce((s, i) => s + i.quantity, 0);
+
 const describe = (o: Order) => `#${o.dailyNumber ?? o.id} · ${o.customerName}${o.seat ? ` · ${o.seat}` : ""}`;
 
 export default function MergeOrderDialog({
@@ -89,6 +97,18 @@ export default function MergeOrderDialog({
                 yang sudah diantar, dan stok ikut pindah. Tidak bisa dibatalkan.
               </Text>
 
+              {source && unprintedQty(source) + unprintedQty(target) > 0 && (
+                <View className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 mt-3">
+                  <Text className="text-xs font-extrabold text-amber-800">
+                    {unprintedQty(source) + unprintedQty(target)} item belum dicetak ke dapur
+                  </Text>
+                  <Text className="text-xs font-bold text-amber-700 mt-1 leading-4">
+                    Setelah digabung, sebagian item itu bisa tidak pernah tercetak. Sebaiknya
+                    kembali dan cetak dulu tiket dapur kedua pesanan, baru gabungkan.
+                  </Text>
+                </View>
+              )}
+
               {error && (
                 <View className="bg-red-50 rounded-xl px-3 py-2 mt-3">
                   <Text className="text-xs font-bold text-red-500">{error}</Text>
@@ -111,7 +131,11 @@ export default function MergeOrderDialog({
                   {saving ? (
                     <ActivityIndicator size="small" color="#ffffff" />
                   ) : (
-                    <Text className="text-sm font-extrabold text-white">Gabungkan</Text>
+                    <Text className="text-sm font-extrabold text-white">
+                      {source && unprintedQty(source) + unprintedQty(target) > 0
+                        ? "Tetap Gabungkan"
+                        : "Gabungkan"}
+                    </Text>
                   )}
                 </TouchableOpacity>
               </View>

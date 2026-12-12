@@ -51,7 +51,7 @@ function rupiah(n: number): string {
 }
 
 function dateLabel(iso: string | null): string {
-  if (!iso) return "—";
+  if (!iso) return "-";
   return new Date(iso).toLocaleDateString("id-ID", {
     day: "numeric",
     month: "short",
@@ -261,7 +261,7 @@ function PromoEditor() {
   });
 
   return (
-    <Section title={`Promo member — ${monthName}`}>
+    <Section title={`Promo member · ${monthName}`}>
       <TextInput
         className="bg-gray-50 border-2 border-gray-100 rounded-xl px-3 py-2 font-bold text-sm text-gray-900 mb-2"
         placeholder="Judul, mis. Diskon 20% semua pastry"

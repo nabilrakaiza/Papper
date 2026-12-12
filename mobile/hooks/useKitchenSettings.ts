@@ -1,0 +1,82 @@
+// The superadmin's slow-line alarm setting (kitchen_settings): on or off, and
+// the minutes for weekdays and weekends. Fetched on start, every minute, and
+// on returning to the foreground; each fetch is handed to lib/kitchenStatus so
+// the colours and the sound follow it. See
+// supabase/migrations/20261212100100_kitchen_alarm_settings.sql.
+import { useCallback, useEffect, useState } from "react";
+import { AppState } from "react-native";
+import { supabase } from "../lib/supabase";
+import { setAlarmRule } from "../lib/kitchenStatus";
+import { KitchenSettings, SLOW_LINE_MINUTES } from "../types/tables";
+
+const REFRESH_MS = 60_000;
+
+export const DEFAULT_KITCHEN_SETTINGS: KitchenSettings = {
+  alarmEnabled: true,
+  weekdayMinutes: SLOW_LINE_MINUTES,
+  weekendMinutes: SLOW_LINE_MINUTES,
+};
+
+export function useKitchenSettings() {
+  const [settings, setSettings] = useState<KitchenSettings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchSettings = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from("kitchen_settings")
+        .select("alarm_enabled, weekday_minutes, weekend_minutes")
+        .maybeSingle();
+      // A failed fetch keeps whatever rule is already in force rather than
+      // dropping back to the defaults mid-shift.
+      if (error || !data) return;
+      const next: KitchenSettings = {
+        alarmEnabled: data.alarm_enabled,
+        weekdayMinutes: data.weekday_minutes,
+        weekendMinutes: data.weekend_minutes,
+      };
+      setAlarmRule({
+        enabled: next.alarmEnabled,
+        weekdayMinutes: next.weekdayMinutes,
+        weekendMinutes: next.weekendMinutes,
+      });
+      setSettings(next);
+    } catch (e) {
+      console.warn("Failed to fetch kitchen settings:", e);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchSettings();
+    const interval = setInterval(fetchSettings, REFRESH_MS);
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state === "active") fetchSettings();
+    });
+    return () => {
+      clearInterval(interval);
+      appState.remove();
+    };
+  }, [fetchSettings]);
+
+  /** Superadmin only; the database refuses anyone else. */
+  const save = useCallback(
+    async (next: KitchenSettings): Promise<{ error: string | null }> => {
+      setError(null);
+      const { error } = await supabase.rpc("update_kitchen_settings", {
+        p_alarm_enabled: next.alarmEnabled,
+        p_weekday_minutes: next.weekdayMinutes,
+        p_weekend_minutes: next.weekendMinutes,
+      });
+      if (error) {
+        const message = "Gagal menyimpan pengaturan alarm. Periksa koneksi Anda.";
+        setError(message);
+        return { error: message };
+      }
+      await fetchSettings();
+      return { error: null };
+    },
+    [fetchSettings]
+  );
+
+  return { settings, error, save, refetch: fetchSettings };
+}

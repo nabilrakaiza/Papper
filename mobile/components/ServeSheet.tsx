@@ -12,6 +12,7 @@ export default function ServeSheet({
   muted,
   onMute,
   onToggle,
+  onServeUnits,
   onClose,
 }: {
   /** The live order from the list, so a change on another tablet shows here. */
@@ -19,6 +20,8 @@ export default function ServeSheet({
   muted: Set<string>;
   onMute: (keys: string[]) => void;
   onToggle: (order: Order, line: KitchenLine, served: boolean) => Promise<{ error: string | null }>;
+  /** Set how many units of the line are out (one more, from the +1). */
+  onServeUnits: (order: Order, line: KitchenLine, units: number) => Promise<{ error: string | null }>;
   onClose: () => void;
 }) {
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -35,15 +38,24 @@ export default function ServeSheet({
     if (error) setError(error);
   };
 
+  const serveOne = async (line: KitchenLine) => {
+    if (!order) return;
+    setBusyKey(line.key);
+    setError(null);
+    const { error } = await onServeUnits(order, line, line.servedQty + 1);
+    setBusyKey(null);
+    if (error) setError(error);
+  };
+
   return (
     <Modal visible={order != null} transparent animationType="slide" onRequestClose={onClose}>
       <View className="flex-1 bg-black/40 justify-end">
         <View className="bg-white rounded-t-3xl px-5 pt-5 pb-8 max-h-[85%]">
           <Text className="text-lg font-black text-gray-900">
-            Diantar · {order?.customerName}
+            Diantar · {order?.seat || order?.customerName}
           </Text>
           <Text className="text-xs font-bold text-gray-400 mt-0.5 mb-3">
-            Ketuk menu yang sudah sampai di meja. Ketuk lagi untuk membatalkan.
+            Ketuk menu yang sudah sampai di meja, atau +1 kalau baru sebagian. Ketuk lagi untuk membatalkan.
           </Text>
 
           {error && (
@@ -65,6 +77,7 @@ export default function ServeSheet({
                     muted={muted.has(l.key)}
                     busy={busyKey === l.key}
                     onToggle={toggle}
+                    onServeOne={serveOne}
                     onMute={(line) => onMute([line.key])}
                   />
                 ))}

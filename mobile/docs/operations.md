@@ -55,6 +55,33 @@ shows **Aktifkan verifikasi dua langkah**: scan the QR with the phone, type the
 code, done. From then on every new sign-in asks for the code, on the tablet and
 on the web.
 
+**Every 30 days the code is asked again**, even on a device that stays signed
+in. The app shows the same code screen with "Demi keamanan, masukkan kode
+verifikasi lagi (setiap 30 hari)": open the authenticator app, type the 6
+digits, and carry on where you were. No password, no sign-out. Until the code
+is entered that account sees no data, so if a screen suddenly shows nothing,
+look for the code screen. The 30 days count from the last time the code was
+typed on that device, so a device used rarely may ask the first time it is
+opened.
+
+**Trying it on the local stack.** Sign in with a superadmin or owner test
+account and enter the code. Then, in the local database (`docker exec -it
+supabase_db_papper-test psql -U postgres`), age that session's check:
+
+```sql
+update auth.mfa_amr_claims set updated_at = now() - interval '31 days'
+where authentication_method = 'totp'
+  and session_id in (select s.id from auth.sessions s join auth.users u on u.id = s.user_id
+                     where u.email = 'superadmin@papper.test');
+```
+
+The token the device holds right now still carries the recent time; the next
+one, at the hourly token refresh, carries the aged one. So within the hour
+(keep the app or tab open, or open it again after an hour) the code screen
+appears and the database refuses that account's requests. Entering the code
+clears it. The `security_test.sql` checks cover the same rule at 29 and 31
+days without waiting.
+
 The database enforces it, not just the app: once an account has a verified
 factor, a password-only session of it is refused everything (see
 [security.md](security.md#two-step-verification)). Other roles may enrol too,
@@ -239,6 +266,13 @@ applies to benefits applied from then on; nothing already granted moves.
   payment screen, link or register the member, then press **Paket member** on
   the drink to make it free (up to the reward cap). Payment is refused until a
   member is linked. The year starts when the order is paid.
+- **Registering:** name, WhatsApp number and, if they want the birthday
+  treat, their birthday (tap the field and pick the date; **X** clears it).
+  Read the first checkbox to the customer: they must agree that their name,
+  number and birthday are stored for the membership, and **Daftarkan** stays
+  grey until it is ticked. The promo-message box below it is their free
+  choice; leave it unticked unless they say yes. Someone who doesn't agree to
+  the storage can't be a member.
 - **Renewal:** the same "Member Baru" item on a member's order. Renewing before
   expiry adds the year onto the end of the current one.
 - **Benefits** are buttons on each eligible line in the member panel. Applying
@@ -325,17 +359,24 @@ and expects the line timing columns, so the database goes first.
 
 ### Day to day
 
-- **Buka meja.** A table's QR only takes orders while the table is open. When
-  a group sits down, tap **Meja** at the top of the cashier's Pesanan screen →
-  **Buka** on their table. It stays open as long as it has an unpaid order, and
-  closes by itself 30 minutes after Buka with no order, or 15 minutes after
-  the bill is paid. **Tutup** closes it at once (say, the group left without
-  ordering). A customer at a closed table sees "Meja belum dibuka. Silakan
-  panggil pelayan." and can still browse the menu.
+- **Buka meja.** When a group sits down, tap **Meja** at the top of the
+  cashier's Pesanan screen → **Buka** on their table. It stays open as long as
+  it has an unpaid order, and closes by itself as soon as all its bills are
+  paid, or 30 minutes after Buka with no order. Creating an order for that
+  table in Order Baru also opens it. **Tutup** closes it at once
+  (say, the group left without ordering). A customer at a table that is not
+  open can still order, but the request arrives marked **Meja belum dibuka ·
+  cek dulu**: check that someone is really sitting there before **Terima**,
+  and **Tolak** it otherwise.
 - **Wrong table, or an order typed at the till:** the pin icon on the order
   card → pick the right table. The order moves (its seat is renamed) and that
-  table opens for QR. Use it too to link a till order to its table, so the
-  group can add more by QR.
+  table opens for QR. If the table was closed, this starts a new visit there,
+  so its bill doesn't show the previous group's. The table it left closes at
+  once when no other unpaid order is still on it (same as **Tutup**). A
+  customer whose phone is still on the old table's page sees "Pesanan Anda
+  sudah dipindah ke Meja 3. Silakan scan QR di Meja 3." with **Tutup**; they
+  scan the new table's QR to follow the order and add more. Use it too to
+  link a till order to its table, so the group can add more by QR.
 - **Pause** ordering from the cashier's queue (Pesanan Meja → switch) when the
   kitchen is overwhelmed. The customer page then says to order at the till.
 - **A sticker has been copied or photographed by someone outside:** Meja & QR
@@ -350,9 +391,45 @@ and expects the line timing columns, so the database goes first.
   other table's order → **Gabungkan**. Everything moves to that order and the
   first one disappears; the bill is then paid once. It is refused once a split
   bill has started being paid, or when the two orders have different discount
-  or tax.
-- **An alarm keeps ringing:** a line has waited 20+ minutes. Serve it (monitor
-  or Diantar…), or tap the bell on that device to mute it there.
+  or tax. The first order's table closes when nothing unpaid is left on it,
+  and a phone that ordered from it by QR is told which table the order is at
+  now.
+- **An alarm keeps ringing:** a line has waited past the alarm time. Serve it
+  (monitor or Diantar…), or tap the bell on that device to mute it there.
+- **Changing the alarm time** (superadmin): Profil → **Alarm dapur**. Minutes
+  for Monday–Friday and for Saturday–Sunday, or switch it off (no minutes,
+  colours or sound anywhere). Yellow comes at half the time. Other tablets
+  follow within a minute.
+- **Paying before everything is out:** the payment screen asks before taking
+  money for an order with lines not yet sent to the kitchen, or (dine-in) not
+  yet served. Print the missing round first if it should still be made.
+
+### Rolling out the tablet-test fixes (20261212…)
+
+`20261212100000_orders_realtime.sql` (live updates between tablets),
+`20261212100100_kitchen_alarm_settings.sql`,
+`20261212100200_qr_menu_hides_membership.sql`,
+`20261212100300_qr_closed_table_needs_check.sql`,
+`20261212100400_partial_serving.sql`, `20261212100500_table_bill.sql`,
+`20261212100600_close_table_when_paid.sql`,
+`20261212100700_member_data_consent.sql`,
+`20261212100800_two_step_recheck.sql` and
+`20261212100900_order_moves_table.sql`, after the 20261211 ones, in that
+order. From `100600` on, paying a table's last bill closes the table, and
+from `100900` on, moving an order away closes the table it left (the customer
+page's "dipindah" notice needs the web build deployed too).
+`100700` makes the data-consent box required, so **the old app can no longer
+register members** once it is applied (it shows "Permintaan ditolak."); apply
+it when the new build goes onto the tablets. `100800` asks superadmin and
+owner for the code every 30 days; an older build has no re-check screen, so
+once an account's code is over 30 days old that build just shows empty
+screens, and signing out and in again (which asks for the code) fixes it. The
+others are safe for the old app: it ignores the new columns, table and functions,
+the realtime change only makes its existing subscriptions start working, and
+the alarm defaults to the 20 minutes it already uses. The new build then adds
+the settings screen, the prompts, the "cek dulu" marking, the **+1** serve
+button and table-first Order Baru; deploying the web build adds "Pesanan meja
+ini" to the customer page.
 
 ### Rolling out the security changes (20261211…)
 

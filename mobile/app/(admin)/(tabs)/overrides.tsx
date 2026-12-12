@@ -314,12 +314,12 @@ export default function AdminOverridesScreen() {
               <View className="h-px bg-gray-100 my-2" />
 
               <Text className="text-xs font-bold text-gray-500">
-                Diminta oleh : {row.cashierName ?? "—"}
+                Diminta oleh : {row.cashierName ?? "-"}
               </Text>
               <Text className="text-xs font-bold text-gray-500 mt-0.5">
                 {/* Null on a refusal, which is the whole point: nobody approved
                     it, so naming someone would be a lie. */}
-                Disetujui oleh : {row.adminName ?? "— (tidak disetujui)"}
+                Disetujui oleh : {row.adminName ?? "- (tidak disetujui)"}
               </Text>
             </View>
           ))}

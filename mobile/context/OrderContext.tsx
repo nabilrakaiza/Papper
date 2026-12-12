@@ -1,4 +1,5 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useRef, ReactNode } from "react";
+import { AppState } from "react-native";
 import { Order, MenuItem, OrderItem, OrderPayment } from "../types/order";
 import { supabase } from "../lib/supabase";
 import { isConnectionError, NO_CONNECTION } from "../lib/errors";
@@ -17,6 +18,7 @@ type OrderContextType = {
   reopenOrderWithPin: (orderId: number, pin: string) => Promise<{ success: boolean; error: string | null }>;
   markItemsSent: (orderId: number, printBatch: number) => Promise<{ error: string | null }>;
   markItemsServed: (orderId: number, itemIds: number[], served: boolean) => Promise<{ error: string | null }>;
+  setServedUnits: (orderId: number, itemIds: number[], units: number) => Promise<{ error: string | null }>;
   mergeOrders: (sourceId: number, targetId: number) => Promise<{ error: string | null }>;
   markPaid: (id: number, discount: number, tax: number, methodOfPayment: string, paymentAmount: number) => Promise<{ error: string | null }>;
   splitBill: (orderId: number, items: OrderItem[]) => Promise<{ error: string | null }>;
@@ -68,6 +70,11 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Realtime events arrive in bursts (one save_order_items call can touch a
+  // dozen rows), and the polling below can overlap one of them. Each fetch
+  // takes a number, and only the newest one is allowed to land, so a slow
+  // older response can never overwrite a newer list.
+  const fetchSeq = useRef(0);
 
   const fetchMenu = async () => {
     try {
@@ -87,6 +94,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
     // failure, or a malformed row hitting the mapping) used to skip
     // setLoading(false) entirely and leave the order list spinning forever
     // with no way back except restarting the app.
+    const seq = ++fetchSeq.current;
     try {
       // Today in Jakarta, the same day the Penjualan screen means by "today" —
       // not the device's own midnight, which is only the same while its clock
@@ -114,6 +122,8 @@ export function OrderProvider({ children }: { children: ReactNode }) {
         .lt("paid_at", to)
         .order("created_at", { ascending: false });
 
+      if (seq !== fetchSeq.current) return;
+
       if (unpaidError || paidError) {
         setError("Gagal memuat pesanan. Periksa koneksi Anda.");
         return;
@@ -136,21 +146,25 @@ export function OrderProvider({ children }: { children: ReactNode }) {
     fetchMenu();
     fetchOrders();
 
+    // One refetch per burst of changes rather than one per row.
+    let pending: ReturnType<typeof setTimeout> | undefined;
+    const refetchSoon = () => {
+      if (pending !== undefined) clearTimeout(pending);
+      pending = setTimeout(() => {
+        pending = undefined;
+        fetchOrders();
+      }, 300);
+    };
+
     const subscription = supabase
       .channel("orders-channel")
-      .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, () => {
-        fetchOrders();
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "order_items" }, () => {
-        fetchOrders();
-      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, refetchSoon)
+      .on("postgres_changes", { event: "*", schema: "public", table: "order_items" }, refetchSoon)
       // A payer settling their share changes what the other tablets must show —
       // who still owes, and which lines are now frozen. Without this a second
       // device would go on offering to take a payment that has already been
       // taken, and only find out from the unique-constraint error.
-      .on("postgres_changes", { event: "*", schema: "public", table: "order_payments" }, () => {
-        fetchOrders();
-      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "order_payments" }, refetchSoon)
       // A superadmin renaming, repricing or recategorising a menu. Loaded only
       // at launch before this, so a tablet kept ringing the item up at its old
       // price until it was restarted.
@@ -159,7 +173,20 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       })
       .subscribe();
 
+    // Android drops the realtime socket when the screen sleeps or Wi-Fi
+    // blips, and nothing tells us which events were missed. The kitchen
+    // monitor and the cashier list must not sit on a stale list until someone
+    // presses refresh, so poll as a backstop and catch up on returning to
+    // the foreground.
+    const interval = setInterval(fetchOrders, 30_000);
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state === "active") fetchOrders();
+    });
+
     return () => {
+      if (pending !== undefined) clearTimeout(pending);
+      clearInterval(interval);
+      appState.remove();
       supabase.removeChannel(subscription);
     };
   }, []);
@@ -222,6 +249,9 @@ export function OrderProvider({ children }: { children: ReactNode }) {
         discount: order.discount,
         status: order.status,
         is_dine_in: order.isDineIn,
+        // The table picked on the new-order screen. An unpaid order on it is
+        // what keeps the table open for QR orders.
+        ...(order.tableId ? { table_id: order.tableId } : {}),
         // Only sent when set, so a build pointed at a database without the
         // member migration still creates orders.
         ...(order.memberId ? { member_id: order.memberId } : {}),
@@ -270,7 +300,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
         await fetchOrders();
         return {
           error:
-            "Gagal menyimpan item pesanan. Pesanan kosong terlanjur dibuat — hapus lewat daftar pesanan, jangan buat ulang.",
+            "Gagal menyimpan item pesanan. Pesanan kosong terlanjur dibuat. Hapus lewat daftar pesanan, jangan buat ulang.",
         };
       }
 
@@ -298,7 +328,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       if (rollbackError) {
         await fetchOrders();
         return {
-          error: `${reason} Pesanan terlanjur dibuat dan stok belum dikurangi — cek daftar pesanan, jangan buat ulang.`,
+          error: `${reason} Pesanan terlanjur dibuat dan stok belum dikurangi. Cek daftar pesanan, jangan buat ulang.`,
         };
       }
 
@@ -434,7 +464,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
           return { error: `${NO_CONNECTION} Perubahan belum tersimpan.` };
         }
         if (itemsError.message.includes("Insufficient stock")) {
-          return { error: "Pembaruan diblokir — satu atau lebih bahan habis." };
+          return { error: "Pembaruan diblokir: satu atau lebih bahan habis." };
         }
         // The per-payer lock, raised as 42501 by prevent_locked_order_item_change.
         if (itemsError.message.includes("has already paid")) {
@@ -609,6 +639,88 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   };
 
   /**
+   * Set how many units of one kitchen line have gone out: one of two Es Teh is
+   * ready, so one goes. Through set_line_served_units, which widens the ids to
+   * the whole line and hands the units to its rows oldest first; the local
+   * update below does the same, for the same reason markItemsServed applies
+   * itself at once.
+   */
+  const setServedUnits = async (
+    orderId: number,
+    itemIds: number[],
+    units: number
+  ): Promise<{ error: string | null }> => {
+    try {
+      const { data, error } = await supabase.rpc("set_line_served_units", {
+        p_order_id: orderId,
+        p_item_ids: itemIds,
+        p_units: units,
+      });
+
+      if (error) {
+        if (isConnectionError(error)) {
+          return { error: `${NO_CONNECTION} Status diantar belum tersimpan.` };
+        }
+        return { error: "Gagal menyimpan status diantar." };
+      }
+
+      if (!data?.ok) {
+        return {
+          error:
+            data?.reason === "not_sent"
+              ? "Menu ini belum dicetak ke dapur/bar."
+              : data?.reason === "invalid_units"
+              ? "Jumlah yang diantar tidak sesuai. Muat ulang daftar pesanan."
+              : "Menu ini tidak ditemukan. Muat ulang daftar pesanan.",
+        };
+      }
+
+      const now = new Date();
+      setOrders((prev) =>
+        prev.map((o) => {
+          if (o.id !== orderId) return o;
+          const seeds = o.items.filter((i) => i.id != null && itemIds.includes(i.id));
+          const sameLine = (i: OrderItem) =>
+            i.isSent &&
+            !i.isCancelled &&
+            i.quantity > 0 &&
+            seeds.some(
+              (s) =>
+                s.printBatch === i.printBatch &&
+                s.menuId === i.menuId &&
+                s.name === i.name &&
+                (s.note ?? null) === (i.note ?? null)
+            );
+          let left = units;
+          const ordered = o.items
+            .filter((i) => i.id != null && sameLine(i))
+            .sort((a, b) => (a.id as number) - (b.id as number));
+          const take = new Map<number, number>();
+          for (const i of ordered) {
+            const t = Math.min(left, i.quantity);
+            take.set(i.id as number, t);
+            left -= t;
+          }
+          return {
+            ...o,
+            items: o.items.map((i) => {
+              if (i.id == null || !take.has(i.id)) return i;
+              const t = take.get(i.id) as number;
+              const full = t === i.quantity;
+              return { ...i, servedQty: t, servedAt: full ? i.servedAt ?? now : null };
+            }),
+          };
+        })
+      );
+
+      return { error: null };
+    } catch (e) {
+      console.error("Failed to set served units:", e);
+      return { error: "Terjadi kesalahan. Periksa koneksi Anda." };
+    }
+  };
+
+  /**
    * Mark a kitchen line served, or undo it after a mis-tap. Used by the
    * kitchen/bar monitor and, as a backup, the cashier.
    *
@@ -663,7 +775,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
             ...o,
             items: o.items.map((i) =>
               i.isSent && !i.isCancelled && sameLine(i)
-                ? { ...i, servedAt: served ? i.servedAt ?? now : null }
+                ? { ...i, servedAt: served ? i.servedAt ?? now : null, servedQty: served ? i.quantity : 0 }
                 : i
             ),
           };
@@ -834,7 +946,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
         }
         return {
           error:
-            "Pembayaran tercatat, tetapi pesanan gagal ditutup. Coba tutup lagi — jangan menagih ulang.",
+            "Pembayaran tercatat, tetapi pesanan gagal ditutup. Coba tutup lagi, jangan menagih ulang.",
         };
       }
 
@@ -845,7 +957,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       console.error("Failed to mark order paid:", e);
       return {
         error:
-          "Tidak yakin pembayaran tercatat — periksa koneksi, lalu muat ulang daftar pesanan sebelum menagih lagi.",
+          "Tidak yakin pembayaran tercatat. Periksa koneksi, lalu muat ulang daftar pesanan sebelum menagih lagi.",
       };
     }
   };
@@ -967,7 +1079,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       // how the same person gets charged twice.
       return {
         error:
-          "Tidak yakin pembayaran tercatat — periksa koneksi, lalu muat ulang daftar pesanan sebelum menagih lagi.",
+          "Tidak yakin pembayaran tercatat. Periksa koneksi, lalu muat ulang daftar pesanan sebelum menagih lagi.",
       };
     }
   };
@@ -1033,7 +1145,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
         // open. Saying the correction failed here is how it gets done twice.
         return {
           error:
-            "Selisih sudah tercatat, tetapi pesanan gagal ditutup. Coba tutup lagi — jangan ulangi koreksinya.",
+            "Selisih sudah tercatat, tetapi pesanan gagal ditutup. Coba tutup lagi, jangan ulangi koreksinya.",
         };
       }
 
@@ -1083,6 +1195,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
         reopenOrderWithPin,
         markItemsSent,
         markItemsServed,
+        setServedUnits,
         mergeOrders,
         markPaid,
         splitBill,

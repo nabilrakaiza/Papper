@@ -134,10 +134,10 @@ function ItemTable({ items }: { items: ItemSales[] }) {
                     className={`text-sm font-bold ${profit !== null && profit < 0 ? "text-red-600" : "text-gray-900"}`}
                     style={[cell(130), num]}
                   >
-                    {profit === null ? "—" : rupiah(profit)}
+                    {profit === null ? "-" : rupiah(profit)}
                   </Text>
                   <Text className="text-sm font-bold text-gray-700" style={[cell(80), num]}>
-                    {margin === null ? "—" : percent(margin)}
+                    {margin === null ? "-" : percent(margin)}
                   </Text>
                 </View>
               );

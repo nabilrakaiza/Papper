@@ -84,7 +84,7 @@ export default function Pembelian() {
         <StatTile label="Jumlah pembelian" value={count(report.summary.purchases)} hint={`${count(report.summary.items)} jenis barang`} />
         <StatTile
           label="Pembelian ÷ penjualan bersih"
-          value={net > 0 ? percent(report.summary.spend / net) : "—"}
+          value={net > 0 ? percent(report.summary.spend / net) : "-"}
           hint={`Penjualan bersih ${rupiah(net)}`}
         />
       </View>

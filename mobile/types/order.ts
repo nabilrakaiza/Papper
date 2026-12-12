@@ -50,6 +50,11 @@ export type OrderItem = {
   /** When the kitchen/bar monitor (or the cashier) marked it served. */
   servedAt?: Date | null;
   /**
+   * Units of this row already out, for a line served one at a time; equals
+   * quantity once servedAt is set. Database-owned, never sent back.
+   */
+  servedQty?: number;
+  /**
    * Rupiah off this whole row from a member benefit, 0 for none. Taken off
    * before the order's discount % and tax — see `lineNet()`. Only the
    * database's member benefit RPCs can set it; the editor never sends it.
@@ -169,8 +174,8 @@ export type Order = {
    */
   reopenSeq: number;
   /**
-   * The table this order belongs to, when it came from or was joined by a QR
-   * table request. Null for an order the cashier took by hand.
+   * The table this order belongs to: picked on the new-order screen, or set
+   * by a QR table request. Null for takeaway and for a seat typed by hand.
    */
   tableId?: number | null;
   /**

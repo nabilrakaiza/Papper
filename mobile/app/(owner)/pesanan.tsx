@@ -164,12 +164,12 @@ function OrderRow({ order, open, onToggle }: { order: OwnerOrderRow; open: boole
   const num = { fontVariant: ["tabular-nums" as const] };
   // Every method money moved through, not "Terpisah": a corrected bill refunded
   // in cash has two methods and one payer.
-  const methods = order.methods.length === 0 ? "—" : order.methods.map(methodLabel).join(" + ");
+  const methods = order.methods.length === 0 ? "-" : order.methods.map(methodLabel).join(" + ");
 
   return (
     <View className="border-b border-gray-100">
       <TouchableOpacity onPress={onToggle} className="flex-row items-center py-3 px-3">
-        <Text className="text-sm font-black text-gray-900" style={{ width: 56 }}>#{order.daily_number ?? "—"}</Text>
+        <Text className="text-sm font-black text-gray-900" style={{ width: 56 }}>#{order.daily_number ?? "-"}</Text>
         <Text className="text-sm font-bold text-gray-600" style={{ width: 170 }}>{formatJakartaDateTime(order.created_at)}</Text>
         <View className="flex-1 pr-3" style={{ minWidth: 180 }}>
           <Text className="text-sm font-bold text-gray-900" numberOfLines={1}>{order.customer_name || "Tanpa nama"}</Text>

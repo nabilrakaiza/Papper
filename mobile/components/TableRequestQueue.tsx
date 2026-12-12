@@ -112,6 +112,16 @@ function RequestCard({
         </Text>
       </View>
 
+      {!request.tableWasOpen && (
+        <View className="mt-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+          <Text className="text-xs font-extrabold text-amber-800">Meja belum dibuka · cek dulu</Text>
+          <Text className="text-[11px] font-bold text-amber-700 mt-0.5">
+            Dikirim dari QR meja yang belum dibuka pelayan. Pastikan pelanggannya memang ada di meja ini
+            sebelum menerima.
+          </Text>
+        </View>
+      )}
+
       <View className="mt-3 gap-1.5">
         {request.items.map((item) => (
           <View key={item.id}>

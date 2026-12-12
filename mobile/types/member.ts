@@ -98,4 +98,5 @@ export type MemberRefusal =
   | "invalid_name"
   | "invalid_birthday"
   | "phone_taken"
-  | "birthday_locked";
+  | "birthday_locked"
+  | "no_data_consent";

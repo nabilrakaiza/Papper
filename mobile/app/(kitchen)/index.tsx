@@ -36,7 +36,7 @@ function onMonitor(o: Order) {
 }
 
 export default function KitchenMonitorScreen() {
-  const { orders, loading, error, refetch, markItemsServed } = useOrders();
+  const { orders, loading, error, refetch, markItemsServed, setServedUnits } = useOrders();
   const { profile, signOut } = useAuth();
   const { muted, muteLines } = useSlowLineAlarm(orders);
   const { width } = useWindowDimensions();
@@ -50,7 +50,8 @@ export default function KitchenMonitorScreen() {
 
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [lastServed, setLastServed] = useState<{ order: Order; line: KitchenLine } | null>(null);
+  // The line as it was before the tap (for undo) and how many units it sent.
+  const [lastServed, setLastServed] = useState<{ order: Order; line: KitchenLine; units: number } | null>(null);
   const [showServed, setShowServed] = useState(false);
 
   useEffect(() => {
@@ -75,6 +76,7 @@ export default function KitchenMonitorScreen() {
 
   const waitingQty = cooking.reduce((s, c) => s + c.kitchen.cookingQty, 0);
   const columns = width >= 1100 ? 3 : width >= 700 ? 2 : 1;
+  const narrow = width < 480;
 
   const toggle = async (order: Order, line: KitchenLine) => {
     const serving = line.state !== "served";
@@ -86,14 +88,29 @@ export default function KitchenMonitorScreen() {
       setActionError(error);
       return;
     }
-    setLastServed(serving ? { order, line } : null);
+    setLastServed(serving ? { order, line, units: line.quantity - line.servedQty } : null);
   };
 
+  // One more unit of a multi-unit line.
+  const serveOne = async (order: Order, line: KitchenLine) => {
+    setBusyKey(line.key);
+    setActionError(null);
+    const { error } = await setServedUnits(order.id, line.itemIds, line.servedQty + 1);
+    setBusyKey(null);
+    if (error) {
+      setActionError(error);
+      return;
+    }
+    setLastServed({ order, line, units: 1 });
+  };
+
+  // Puts the line back to how many were out before the tap, so undoing a +1
+  // leaves the units sent earlier where they were.
   const undo = async () => {
     if (!lastServed) return;
     const { order, line } = lastServed;
     setLastServed(null);
-    const { error } = await markItemsServed(order.id, line.itemIds, false);
+    const { error } = await setServedUnits(order.id, line.itemIds, line.servedQty);
     if (error) setActionError(error);
   };
 
@@ -139,6 +156,7 @@ export default function KitchenMonitorScreen() {
                 muted={muted.has(l.key)}
                 busy={busyKey === l.key}
                 onToggle={(line) => toggle(order, line)}
+                onServeOne={(line) => serveOne(order, line)}
                 onMute={(line) => muteLines([line.key])}
               />
             ))}
@@ -150,12 +168,17 @@ export default function KitchenMonitorScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-gray-100">
-      <View className="flex-row items-center justify-between px-5 pt-4 pb-3">
-        <View className="flex-row items-center gap-2">
-          <ChefHat size={26} color="#f97316" />
-          <View>
-            <Text className="text-2xl font-black text-gray-900">Dapur & Bar</Text>
-            <Text className="text-xs font-bold text-gray-400">
+      {/* On a phone the title and the three buttons do not fit on one line,
+          and without room to shrink the row ran past the right edge, taking
+          the log-out button off screen. The title block now gives way. */}
+      <View className={`flex-row items-center justify-between pt-4 pb-3 gap-2 ${narrow ? "px-3" : "px-5"}`}>
+        <View className="flex-row items-center gap-2 flex-1 min-w-0">
+          <ChefHat size={narrow ? 22 : 26} color="#f97316" />
+          <View className="flex-1 min-w-0">
+            <Text numberOfLines={1} className={`${narrow ? "text-lg" : "text-2xl"} font-black text-gray-900`}>
+              Dapur & Bar
+            </Text>
+            <Text numberOfLines={1} className="text-xs font-bold text-gray-400">
               {waitingQty > 0 ? `${waitingQty} menu sedang dibuat` : "Semua menu sudah diantar"}
               {profile?.name ? ` · ${profile.name}` : ""}
             </Text>
@@ -164,7 +187,7 @@ export default function KitchenMonitorScreen() {
         <View className="flex-row items-center gap-2">
           <TouchableOpacity
             onPress={() => setShowServed((v) => !v)}
-            className={`px-3 py-2 rounded-xl ${showServed ? "bg-green-100" : "bg-white"}`}
+            className={`${narrow ? "px-2" : "px-3"} py-2 rounded-xl ${showServed ? "bg-green-100" : "bg-white"}`}
           >
             <Text className={`text-xs font-extrabold ${showServed ? "text-green-700" : "text-gray-500"}`}>
               Tersaji ({served.length})
@@ -188,7 +211,7 @@ export default function KitchenMonitorScreen() {
       {lastServed && (
         <View className="mx-4 mb-2 bg-green-50 border border-green-100 rounded-2xl px-4 py-3 flex-row items-center justify-between gap-3">
           <Text className="text-sm font-bold text-green-700 flex-1">
-            {lastServed.line.quantity}x {lastServed.line.name} · #
+            {lastServed.units}x {lastServed.line.name} · #
             {lastServed.order.dailyNumber ?? lastServed.order.id} ditandai sudah diantar.
           </Text>
           <TouchableOpacity onPress={undo}>

@@ -89,8 +89,27 @@ from "should never need it"), so a superadmin or owner using an old build or
 the API directly with a password still gets in until they enrol. Once they
 have, it is enforced everywhere.
 
+**Asked again every 30 days** (`20261212100800`). A session that passed the
+code used to keep aal2 for as long as it lived, so a tablet or laptop was
+remembered for good. Now `app_role()` also needs this session's latest
+second-factor check to be at most `two_step_recheck_days()` (30) days old. The
+time comes from the JWT's `amr` claim (`{"method":"totp","timestamp":…}`),
+which GoTrue fills from `auth.mfa_amr_claims` for the session: a token refresh
+keeps the original time, and entering the code again on the same session moves
+it forward. Both were checked on the local stack. Reading the claim adds no
+table lookup to `app_role()`. Past 30 days the account gets nothing, exactly
+like aal1, until the code is entered; nobody is signed out.
+
+The app mirrors it with `TWO_STEP_RECHECK_DAYS` (`types/profile.ts`; keep the
+two equal) and `twoStepIsStale` (`lib/twoStep.ts`), and shows the code screen
+with "Demi keamanan, masukkan kode verifikasi lagi (setiap 30 hari)". It checks
+on every token refresh, on returning to the app or browser tab, and every 5
+minutes, so an app left open past the limit asks too. Like the rest of this
+gate it applies to any account with a verified factor, not only
+`TWO_STEP_ROLES`.
+
 Recovery is a dashboard action (remove the factor), so whoever holds the
-Supabase account — itself behind two-step — is the only way back in.
+Supabase account (itself behind two-step) is the only way back in.
 
 ### Role model
 
@@ -337,7 +356,7 @@ APK already ships. So this is the one feature where an unauthenticated caller
 writes to the database, and it is built so that the write can only ever be a
 **request** a cashier has to accept.
 
-**What `anon` can do — exactly three functions, nothing else.** `anon` holds no
+**What `anon` can do — exactly four functions, nothing else.** `anon` holds no
 privilege on any table in `public` (see "Hardening applied"), and the
 migration grants it EXECUTE on:
 
@@ -346,6 +365,7 @@ migration grants it EXECUTE on:
 | `qr_menu(token)` | the table's label, whether ordering is open, and the active, available menu: id, name, price, category. No recipe, no cost, no stock |
 | `submit_table_order(token, items, name)` | adds a `pending` row to `table_requests` with its lines |
 | `table_request_status(token, request_id)` | reads back one request — needs both the token and the request's random `public_id`. Once accepted, it adds each of **that request's own items'** kitchen state and whether the order is paid; never the rest of the order, another table's lines, or anything after a merge beyond those same items |
+| `table_bill(token)` | the bill for the table the token belongs to, **only while that table is open** (Buka meja or an unpaid order; paying the last bill closes it): this visit's orders, their item names, quantities, notes, amounts, kitchen state, discount, tax and total, and the name on each order. No payment method, member, staff or anything from an earlier group. A photo of the sticker shows nothing once the table is closed |
 
 Every other new function has EXECUTE revoked from `anon` by name, because this
 project's default privileges give `anon` EXECUTE on new functions (the same
@@ -367,12 +387,19 @@ is printed on a sticker anyone can photograph, so the design assumes it leaks:
   in `qr_settings` and whenever a staff member pauses it. Pending requests
   expire after 10 minutes. Submissions from one table are serialised by a row
   lock on its `tables` row, so two phones cannot both slip under the limit.
-- **An empty table takes no orders ("Buka meja").** A table's QR works only
-  while it is open (`table_open_reason`, `20261211100100_table_open_gate.sql`):
-  staff tapped Buka meja in the last 30 minutes, it has an unpaid order, or an
-  order on it was paid in the last 15 minutes. Tutup meja overrides all three.
-  So a photo of the sticker taken on an earlier visit does nothing from home:
-  the refusal comes before any limit is counted. A customer at an open table
+- **An empty table's orders are marked for checking ("Buka meja").** A table
+  is open (`table_open_reason`, `20261211100100_table_open_gate.sql`) when
+  staff tapped Buka meja in the last 30 minutes or it has an unpaid order;
+  Tutup meja overrides both. Paying the last unpaid order closes it at once
+  (`20261212100600`): until then it stayed open 15 minutes after payment, so
+  the next group to sit down could see the previous bill.
+  Until `20261212100300` a closed table refused orders outright. The owner
+  chose to let them through instead, so a customer who sits down and scans
+  before anyone opens the table is not turned away: the request is stored with
+  `table_was_open = false` and the cashier's queue shows "Meja belum dibuka ·
+  cek dulu". A photo of the sticker used from home therefore reaches the
+  queue, bounded by the limits above, and is stopped by the cashier rejecting
+  it; if a sticker is being abused, Ganti QR. A customer at an open table
   confirms "Kirim pesanan untuk meja ini? Meja 5" before sending, and the
   cashier can move an order to the right table (`set_order_table`).
 - **A superadmin can kill a sticker.** `regenerate_table_token` makes the old
@@ -460,14 +487,23 @@ money: the till proposes, the database decides.
 
 - Only staff read it. The `owner` account sees counts and money from
   `owner_member_report`, never a name or number.
-- Promotional consent is a separate, unticked checkbox at registration with
-  the purpose stated, stored with `consent_at`. Withdrawing it is a toggle on
-  the member's page.
+- Registration has two separate checkboxes, both unticked by default, each
+  stating its purpose:
+  - **Storing the data (required).** The customer agrees that their name,
+    WhatsApp number and birthday are kept for the membership. **Daftarkan**
+    stays disabled until it is ticked, and `register_member` refuses without
+    it (`no_data_consent`), so an older app or a direct call cannot skip it.
+    The time is stored in `data_consent_at` (`20261212100700`). Members
+    registered before that migration have no recorded time; none was invented
+    for them.
+  - **Promotional messages (optional).** Stored with `consent_at`. It is not a
+    condition of joining, because UU PDP requires marketing consent to be
+    freely given. Withdrawing it is a toggle on the member's page.
 - `member_promo_export` (admin and superadmin) returns only members who
   consented. The CSV leaves the app through the share sheet, so whoever
   exports it is responsible for where it goes.
 - A deletion request is `erase_member` (superadmin): it blanks the name, phone
-  and birthday, withdraws consent and marks the row erased. The stamps and
+  and birthday, clears both consents and marks the row erased. The stamps and
   periods stay, anonymous, so past sales figures don't change.
 
 ## Hardening applied

@@ -7,6 +7,35 @@ import { renderCustomerReceipt, renderKitchenTicket } from './receiptLayout';
 import { breadcrumb } from './printerTrail';
 
 /**
+ * Only the Papper Test build sets this (the `test` profile in eas.json). It
+ * stands in for the Bluetooth printer so the whole flow can be tried without
+ * one: the picker offers a single pretend printer, and every print "succeeds"
+ * instantly. That matters beyond the paper — a kitchen ticket counts as sent
+ * only once it has printed, so without a printer nothing would ever reach the
+ * kitchen screen. What would have printed goes to the log (adb logcat).
+ * Real builds never set it, and then nothing below changes.
+ */
+const FAKE_PRINTER = process.env.EXPO_PUBLIC_FAKE_PRINTER === '1';
+const FAKE_PRINTER_DEVICE = { name: 'Printer pura-pura (uji)', address: '00:00:00:00:00:00' };
+
+function fakePrinter(label: string): ReceiptPrinter & { flush: () => void } {
+  const lines: string[] = [];
+  return {
+    align: async () => {},
+    text: async (text: string) => {
+      lines.push(text);
+    },
+    column: async (_widths: number[], _aligns: number[], texts: string[]) => {
+      lines.push(texts.join('  ') + '\n');
+    },
+    pic: async () => {
+      lines.push('[logo]\n');
+    },
+    flush: () => console.log(`[printer pura-pura] ${label}\n${lines.join('')}`),
+  };
+}
+
+/**
  * One radio, one caller.
  *
  * The native module keeps a single connection for the whole app: it stores the
@@ -106,6 +135,10 @@ function errorMessage(e: unknown, fallback: string): string {
 
 async function connectWithTimeout(address: string): Promise<void> {
   breadcrumb(`connect:start ${address}`);
+  if (FAKE_PRINTER) {
+    breadcrumb('connect:ok (pretend printer)');
+    return;
+  }
   try {
     await withDeadline(
       CONNECT_TIMEOUT_MS,
@@ -177,6 +210,10 @@ async function requestBluetoothPermissions(): Promise<{
  * nothing came out.
  */
 async function permissionError(openSettings: boolean): Promise<string | null> {
+  if (FAKE_PRINTER) {
+    return null;
+  }
+
   const permission = await requestBluetoothPermissions();
 
   if (permission.granted) {
@@ -198,6 +235,10 @@ export async function scanAndConnectPrinter(): Promise<{
   error: string | null;
 }> {
   return withPrinter(async () => {
+    if (FAKE_PRINTER) {
+      return { devices: [FAKE_PRINTER_DEVICE], error: null };
+    }
+
     const denied = await permissionError(true);
 
     if (denied) {
@@ -304,7 +345,8 @@ export async function printReceipt(
           // The receipt recomputes the total itself, off the same rounded formula
           // the payment screen uses, so passing orderTotal() separately only risked
           // the printed TOTAL and the change disagreeing by a rupiah.
-          await renderCustomerReceipt(bluetoothPrinter, {
+          const fake = FAKE_PRINTER ? fakePrinter('bon') : null;
+          await renderCustomerReceipt(fake ?? bluetoothPrinter, {
             order,
             cashierName: user.name,
             // Falls back to the order's own single payment when no particular
@@ -312,6 +354,7 @@ export async function printReceipt(
             // paid. An unpaid order has neither, and prints as a plain bill.
             payment: payment ?? order.payments[0],
           });
+          fake?.flush();
           breadcrumb('render:cashier ok');
         } catch (e) {
           timedOut = timedOut || e instanceof PrinterTimeout;
@@ -329,7 +372,9 @@ export async function printReceipt(
           }
 
           await connectWithTimeout(kitchenPrinter.address);
-          await renderKitchenTicket(bluetoothPrinter, order);
+          const fake = FAKE_PRINTER ? fakePrinter('dapur') : null;
+          await renderKitchenTicket(fake ?? bluetoothPrinter, order);
+          fake?.flush();
           breadcrumb('render:kitchen ok');
         } catch (e) {
           timedOut = timedOut || e instanceof PrinterTimeout;
@@ -390,6 +435,10 @@ export async function printTableQrCodes(
       if (denied) return { error: denied };
 
       await connectWithTimeout(printer.address);
+      if (FAKE_PRINTER) {
+        console.log(`[printer pura-pura] QR meja\n${tables.map((t) => `${t.label}  ${t.url}`).join('\n')}`);
+        return { error: null };
+      }
       for (const t of tables) {
         await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.CENTER);
         await BluetoothEscposPrinter.printText(`${t.label}\n`, { widthtimes: 1, heigthtimes: 1 });

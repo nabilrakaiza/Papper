@@ -3,7 +3,8 @@ import { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 import { isConnectionError, NO_CONNECTION } from "../lib/errors";
 import { Profile, STAFF_ROLES, TWO_STEP_ROLES } from "@/types/profile";
-import { Platform } from "react-native";
+import { twoStepIsStale } from "@/lib/twoStep";
+import { AppState, Platform } from "react-native";
 
 /**
  * A signed-in account the database will not serve yet, and the screen that
@@ -14,12 +15,15 @@ import { Platform } from "react-native";
  *   mfa_verify   the account has two-step verification and this session has
  *                not passed it (aal1). The database refuses it everything until
  *                the code is entered.
+ *   mfa_recheck  it passed, but more than TWO_STEP_RECHECK_DAYS ago. Same
+ *                screen and same refusal, worded as the routine re-check.
+ *                Entering the code moves the time forward; nobody signs out.
  *   mfa_enroll   a superadmin or owner without two-step yet. The database would
  *                still serve them, but the app does not until they enrol.
  *
  * See docs/security.md#two-step-verification.
  */
-export type AccessGate = "inactive" | "mfa_verify" | "mfa_enroll";
+export type AccessGate = "inactive" | "mfa_verify" | "mfa_recheck" | "mfa_enroll";
 
 type AuthContextType = {
   session: Session | null;
@@ -181,6 +185,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const nextGate: AccessGate | null =
         aal?.nextLevel === "aal2" && aal.currentLevel !== "aal2"
           ? "mfa_verify"
+          : aal && twoStepIsStale(aal)
+          ? "mfa_recheck"
           : TWO_STEP_ROLES.includes(prof.role) && aal?.nextLevel !== "aal2"
           ? "mfa_enroll"
           : null;
@@ -195,6 +201,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [userId, accessToken, profileAttempt]);
+
+  // An app left open past the 30 days. The effect above already re-checks on
+  // every token refresh (about hourly while open); this catches it sooner: on
+  // coming back to the app or the browser tab, and every 5 minutes. Reading
+  // the level decodes the session's own token, no request.
+  const signedInWithoutGate = !!profile && !gate;
+  useEffect(() => {
+    if (!signedInWithoutGate) return;
+    const check = async () => {
+      const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (data && twoStepIsStale(data)) setGate("mfa_recheck");
+    };
+    const timer = setInterval(check, 5 * 60 * 1000);
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") check();
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [signedInWithoutGate]);
 
   const signOut = async () => {
     await supabase.auth.signOut();

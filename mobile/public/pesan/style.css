@@ -80,4 +80,13 @@ h2 { margin: 10px 0 12px; }
 .k-waiting { background: #f3f4f6; color: #6b7280; }
 .k-cooking { background: #ffedd5; color: #c2410c; }
 .k-served { background: #dcfce7; color: #15803d; }
+.bill-jump { display: block; width: 100%; text-align: left; border: 0; background: #ecfdf5; color: #047857; font: inherit; font-weight: 800; font-size: 14px; padding: 10px 14px; border-radius: 14px; margin-bottom: 10px; cursor: pointer; }
+.table-bill { max-width: 608px; margin: 8px auto 96px; padding: 14px; background: #fff; border-radius: 18px; box-sizing: border-box; }
+@media (max-width: 640px) { .table-bill { margin-left: 16px; margin-right: 16px; } }
+.table-bill h2 { margin: 0 0 6px; }
+.bill-order { margin-top: 8px; }
+.bill-order-head { display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; color: #6b7280; padding: 6px 4px 0; }
 .k-changed { background: #fee2e2; color: #b91c1c; text-decoration: line-through; }
+
+/* "Tutup" under the moved-order notice. */
+#moved-close { display: block; margin: 12px auto 0; }

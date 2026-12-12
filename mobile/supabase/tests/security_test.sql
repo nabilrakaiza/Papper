@@ -1,5 +1,10 @@
--- Rule tests for the staff access gate (20261211100000) and the Buka meja table
--- gate (20261211100100).
+-- Rule tests for the staff access gate (20261211100000), the Buka meja table
+-- gate (20261211100100), the kitchen alarm setting (20261212100100), the
+-- membership menu kept off the QR menu (20261212100200), closed-table orders
+-- flagged for checking (20261212100300), partial serving (20261212100400),
+-- the table's bill on the QR page (20261212100500), the 30-day two-step
+-- re-check (20261212100800) and an order moving to another table
+-- (20261212100900).
 --
 -- Run like members_test.sql: against a throwaway local Postgres holding every
 -- migration, the Supabase stubs and the staff accounts from fixtures.sql. It
@@ -29,13 +34,23 @@ begin
   raise exception 'FAILED: expected an error: %', p_msg;
 end $$;
 
--- Act as a user: the JWT subject and its `aal` claim, then the API role.
-create or replace function s_as(p_user uuid, p_aal text default 'aal1') returns void
+-- Act as a user: the JWT subject, its `aal` claim and, like GoTrue, an `amr`
+-- list with the password sign-in and (at aal2) the TOTP check, p_totp_age ago.
+create or replace function s_as(p_user uuid, p_aal text default 'aal1',
+                                p_totp_age interval default interval '1 minute') returns void
 language plpgsql as $$
+declare
+  v_now bigint := extract(epoch from now())::bigint;
+  v_amr jsonb := jsonb_build_array(jsonb_build_object('method', 'password', 'timestamp', v_now - 3600));
 begin
+  if p_aal = 'aal2' then
+    v_amr := v_amr || jsonb_build_object('method', 'totp',
+                                         'timestamp', v_now - extract(epoch from p_totp_age)::bigint);
+  end if;
   perform set_config('request.jwt.claim.sub', coalesce(p_user::text, ''), false);
   perform set_config('request.jwt.claims',
-    case when p_user is null then '' else jsonb_build_object('sub', p_user, 'aal', p_aal)::text end, false);
+    case when p_user is null then ''
+         else jsonb_build_object('sub', p_user, 'aal', p_aal, 'amr', v_amr)::text end, false);
 end $$;
 
 grant execute on function s_ok(boolean, text), s_raises(text, text) to anon, authenticated;
@@ -150,6 +165,45 @@ set role authenticated;
 select s_ok(public.owner_sales_report(current_date, current_date) is not null, 'owner + aal2: owner report');
 reset role;
 
+-- The code is asked again every two_step_recheck_days() (20261212100800).
+select s_ok(public.two_step_recheck_days() = 30, 'two-step re-check is 30 days');
+
+select s_as('00000000-0000-0000-0000-0000000000e2', 'aal2', interval '29 days 23 hours');
+set role authenticated;
+select s_ok(public.app_role() = 'superadmin', 'code entered 29 days ago: still in');
+reset role;
+
+select s_as('00000000-0000-0000-0000-0000000000e2', 'aal2', interval '31 days');
+set role authenticated;
+select s_ok(public.app_role() is null, 'code entered 31 days ago: no access');
+select s_ok((select count(*) from orders) = 0, 'code entered 31 days ago: reads no orders');
+select s_raises($$select public.list_tables_with_tokens()$$, 'code entered 31 days ago: no QR tokens');
+reset role;
+
+select s_as('00000000-0000-0000-0000-0000000000e3', 'aal2', interval '31 days');
+set role authenticated;
+select s_raises($$select public.owner_sales_report(current_date, current_date)$$, 'owner, code 31 days old: no owner report');
+reset role;
+
+-- aal2 with no second-factor time in amr (a malformed or foreign token): refused.
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000e2', false);
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-0000-0000-0000000000e2',
+  'aal', 'aal2', 'amr', jsonb_build_array(jsonb_build_object('method', 'password', 'timestamp', 1)))::text, false);
+set role authenticated;
+select s_ok(public.app_role() is null, 'aal2 without a totp time: no access');
+reset role;
+select set_config('request.jwt.claims', jsonb_build_object('sub', '00000000-0000-0000-0000-0000000000e2',
+  'aal', 'aal2', 'amr', 'not a list'::text)::text, false);
+set role authenticated;
+select s_ok(public.app_role() is null, 'aal2 with a malformed amr: no access, no error');
+reset role;
+
+-- No factor enrolled: the age doesn't matter (a cashier signed in long ago).
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'), 'aal1');
+set role authenticated;
+select s_ok(public.app_role() = 'cashier', 'no factor, old session: still in');
+reset role;
+
 -- An account without a factor is unaffected by any of this.
 select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
 set role authenticated;
@@ -171,13 +225,19 @@ grant select on s_ctx to anon, authenticated;
 -- QR open around the clock for the test.
 update qr_settings set enabled = true, opens_at = '00:00', closes_at = '00:00';
 
--- A closed table: the menu says so and an order is refused.
+-- A closed table: the menu says so, and an order still arrives, flagged for
+-- the cashier to check (20261212100300).
 select s_as(null);
 set role anon;
 select s_ok((public.qr_menu((select tok1 from s_ctx)) ->> 'table_open')::boolean = false, 'closed table: qr_menu says closed');
 select s_ok((public.submit_table_order((select tok1 from s_ctx),
-  jsonb_build_array(jsonb_build_object('menu_id', (select kopi from s_ctx), 'quantity', 1)), 'A') ->> 'reason') = 'table_closed',
-  'closed table: submit refused with table_closed');
+  jsonb_build_array(jsonb_build_object('menu_id', (select kopi from s_ctx), 'quantity', 1)), 'A') ->> 'table_was_open')::boolean = false,
+  'closed table: submit accepted, flagged table_was_open = false');
+reset role;
+select s_ok((select status = 'pending' and not table_was_open from table_requests
+             where id = (select max(id) from table_requests where table_id = (select t1 from s_ctx))),
+  'closed table: the request waits in the queue, flagged');
+set role anon;
 select s_raises($$select public.open_table((select t1 from s_ctx))$$, 'anon cannot open a table');
 reset role;
 
@@ -199,8 +259,8 @@ select s_as(null);
 set role anon;
 select s_ok((public.qr_menu((select tok1 from s_ctx)) ->> 'table_open')::boolean, 'open table: qr_menu says open');
 select s_ok((public.submit_table_order((select tok1 from s_ctx),
-  jsonb_build_array(jsonb_build_object('menu_id', (select kopi from s_ctx), 'quantity', 1)), 'A') ->> 'ok')::boolean,
-  'open table: submit accepted');
+  jsonb_build_array(jsonb_build_object('menu_id', (select kopi from s_ctx), 'quantity', 1)), 'A') ->> 'table_was_open')::boolean,
+  'open table: submit accepted, not flagged');
 reset role;
 
 -- Accepting makes an unpaid order on the table, which keeps it open after the
@@ -222,16 +282,23 @@ update tables set opened_at = now() - interval '29 minutes' where id = (select t
 select s_ok(public.table_open_reason((select t2 from s_ctx)) = 'opened', 'Buka meja lasts 30 minutes');
 update tables set opened_at = null where id = (select t2 from s_ctx);
 
--- Paying: open for 15 minutes more, then closed.
+-- Paying the last unpaid order closes the table at once (20261212100600);
+-- with a second order still unpaid it stays open.
+insert into orders (customer_name, seat, discount, is_dine_in, table_id)
+values ('S Second', 'S Meja 1', 0, true, (select t1 from s_ctx));
 select set_config('app.pin_verified', 'true', false);
-update orders set status = 'paid' where table_id = (select t1 from s_ctx) and status = 'unpaid';
+update orders set status = 'paid'
+where table_id = (select t1 from s_ctx) and status = 'unpaid' and customer_name <> 'S Second';
 select set_config('app.pin_verified', '', false);
-select s_ok(public.table_open_reason((select t1 from s_ctx)) = 'paid', 'just paid: still open');
+select s_ok(public.table_open_reason((select t1 from s_ctx)) = 'order', 'one of two paid: still open');
 
-set session_replication_role = replica;
-update orders set paid_at = now() - interval '16 minutes' where table_id = (select t1 from s_ctx);
-set session_replication_role = origin;
-select s_ok(public.table_open_reason((select t1 from s_ctx)) is null, '16 minutes after paying: closed');
+update tables set opened_at = now() where id = (select t1 from s_ctx);
+select set_config('app.pin_verified', 'true', false);
+update orders set status = 'paid' where customer_name = 'S Second';
+select set_config('app.pin_verified', '', false);
+select s_ok(public.table_open_reason((select t1 from s_ctx)) is null, 'last one paid: closed at once, Buka meja too');
+select s_ok((select closed_at is not null and opened_at is null from tables where id = (select t1 from s_ctx)),
+  'closed the way Tutup meja closes');
 
 -- Tutup meja beats an unpaid order made before it.
 select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
@@ -251,8 +318,8 @@ select s_ok(public.table_open_reason((select t1 from s_ctx)) is null, 'Tutup mej
 select s_as(null);
 set role anon;
 select s_ok((public.submit_table_order((select tok1 from s_ctx),
-  jsonb_build_array(jsonb_build_object('menu_id', (select kopi from s_ctx), 'quantity', 1)), 'A') ->> 'reason') = 'table_closed',
-  'after Tutup meja: submit refused');
+  jsonb_build_array(jsonb_build_object('menu_id', (select kopi from s_ctx), 'quantity', 1)), 'A') ->> 'table_was_open')::boolean = false,
+  'after Tutup meja: submit flagged for checking');
 reset role;
 
 -- Moving an order: to table 2, which opens it; a paid order cannot move.
@@ -294,5 +361,348 @@ reset role;
 select s_as(null);
 update tables set label = label where id = (select t1 from s_ctx);
 select s_ok(true, 'no session: writes still allowed');
+
+-- ---------------------------------------------------------------------------
+-- 5. Kitchen alarm setting
+-- ---------------------------------------------------------------------------
+
+select s_ok((select alarm_enabled and weekday_minutes = 20 and weekend_minutes = 20 from kitchen_settings),
+  'kitchen alarm starts on, 20 / 20');
+
+-- Staff read it; a pending account does not.
+select s_as('00000000-0000-0000-0000-0000000000e4');
+set role authenticated;
+select s_ok((select count(*) from kitchen_settings) = 1, 'kitchen reads the alarm setting');
+select s_raises($$select public.update_kitchen_settings(false, null, null)$$, 'kitchen cannot change the alarm');
+reset role;
+
+select s_as('00000000-0000-0000-0000-0000000000e1');
+set role authenticated;
+select s_ok((select count(*) from kitchen_settings) = 0, 'pending cannot read the alarm setting');
+reset role;
+
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select s_raises($$select public.update_kitchen_settings(false, null, null)$$, 'cashier cannot change the alarm');
+select s_raises($$update kitchen_settings set alarm_enabled = false$$, 'cashier cannot write the table directly');
+reset role;
+
+select s_as((select id from profiles where role = 'admin' and name = 'Admin'));
+set role authenticated;
+select s_raises($$select public.update_kitchen_settings(false, null, null)$$, 'admin cannot change the alarm');
+reset role;
+
+select s_as((select id from profiles where role = 'superadmin' and name = 'Super'));
+set role authenticated;
+select public.update_kitchen_settings(null, 20, 25);
+select s_ok((select alarm_enabled and weekday_minutes = 20 and weekend_minutes = 25 from kitchen_settings),
+  'superadmin sets weekend to 25, leaves the rest');
+select public.update_kitchen_settings(false, null, null);
+select s_ok((select not alarm_enabled from kitchen_settings), 'superadmin turns the alarm off');
+select s_raises($$select public.update_kitchen_settings(null, 2, null)$$, 'minutes below 5 are refused');
+reset role;
+select s_as(null);
+set role anon;
+select s_raises($$select public.update_kitchen_settings(true, null, null)$$, 'anon cannot call it');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- 6. The membership menu is never ordered from a table
+-- ---------------------------------------------------------------------------
+
+insert into menus (name, price, category, available, is_active) values ('S Member Baru', 50000, 'Lain Lain', true, true);
+update member_settings set membership_menu_id = (select id from menus where name = 'S Member Baru');
+create temporary table s_member as select id from menus where name = 'S Member Baru';
+grant select on s_member to anon, authenticated;
+
+-- Clear the queue so the per-table pending limit does not answer first.
+update table_requests set status = 'expired' where status = 'pending';
+
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select public.open_table((select t1 from s_ctx));
+reset role;
+
+select s_as(null);
+set role anon;
+select s_ok(not exists (
+  select 1 from jsonb_array_elements(public.qr_menu((select tok1 from s_ctx)) -> 'menu') m
+  where m ->> 'name' = 'S Member Baru'), 'qr_menu leaves the membership out');
+select s_ok(exists (
+  select 1 from jsonb_array_elements(public.qr_menu((select tok1 from s_ctx)) -> 'menu') m
+  where m ->> 'name' = 'S Kopi'), 'qr_menu still lists other menus');
+select s_ok((public.submit_table_order((select tok1 from s_ctx),
+  jsonb_build_array(jsonb_build_object('menu_id', (select id from s_member), 'quantity', 1)), 'A')
+  ->> 'reason') = 'unavailable', 'ordering the membership from a table is refused');
+select s_raises($$select public.is_membership_menu(1)$$, 'is_membership_menu is not callable by clients');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- 7. Serving part of a line
+-- ---------------------------------------------------------------------------
+
+-- An order with 2x Kopi printed, as two rows (one carved for a second payer)
+-- plus a 1x row of the same dish in a later round.
+insert into orders (customer_name, seat, discount, is_dine_in) values ('S Partial', 'S', 0, true);
+create temporary table s_part as select (select max(id) from orders where customer_name = 'S Partial') as oid;
+grant select on s_part to anon, authenticated;
+insert into order_items (order_id, menu_id, name, price, quantity, print_batch, customer_num, is_sent)
+select (select oid from s_part), (select kopi from s_ctx), 'S Kopi', 20000, 1, 1, n, true from (values (1), (2)) v(n);
+insert into order_items (order_id, menu_id, name, price, quantity, print_batch, customer_num, is_sent)
+values ((select oid from s_part), (select kopi from s_ctx), 'S Kopi', 20000, 1, 2, 1, false);
+create temporary table s_rows as
+  select array_agg(id order by id) filter (where print_batch = 1) as r1,
+         array_agg(id order by id) filter (where print_batch = 2) as r2
+  from order_items where order_id = (select oid from s_part);
+grant select on s_rows to anon, authenticated;
+
+select s_as('00000000-0000-0000-0000-0000000000e4');
+set role authenticated;
+select s_ok((public.set_line_served_units((select oid from s_part), array[(select r1[1] from s_rows)], 1) ->> 'total')::int = 2,
+  'kitchen serves 1 of the 2 (the line spans both rows)');
+reset role;
+select s_ok((select sum(served_qty) = 1 and count(*) filter (where served_at is not null) = 1
+             from order_items where id = any ((select r1 from s_rows)::bigint[])), 'one unit out, its row served, the other not');
+
+select s_as('00000000-0000-0000-0000-0000000000e4');
+set role authenticated;
+select public.set_line_served_units((select oid from s_part), array[(select r1[2] from s_rows)], 2);
+reset role;
+select s_ok((select bool_and(served_at is not null and served_qty = quantity)
+             from order_items where id = any ((select r1 from s_rows)::bigint[])), 'then both');
+
+select s_as('00000000-0000-0000-0000-0000000000e4');
+set role authenticated;
+select public.mark_items_served((select oid from s_part), (select r1 from s_rows), false);
+reset role;
+select s_ok((select bool_and(served_at is null and served_qty = 0)
+             from order_items where id = any ((select r1 from s_rows)::bigint[])), 'undo clears the count too');
+
+select s_as('00000000-0000-0000-0000-0000000000e4');
+set role authenticated;
+select s_ok((public.set_line_served_units((select oid from s_part), (select r1 from s_rows), 3) ->> 'reason') = 'invalid_units',
+  'cannot serve more than were ordered');
+select s_ok((public.set_line_served_units((select oid from s_part), (select r2 from s_rows), 1) ->> 'reason') = 'not_sent',
+  'an unprinted round cannot be served');
+select s_raises($$update order_items set served_qty = 1 where id = (select r1[1] from s_rows)$$,
+  'kitchen cannot write served_qty directly');
+reset role;
+
+-- Nobody else changes served_qty: a cashier's direct write is ignored.
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+update order_items set served_qty = 1 where id = (select r1[1] from s_rows);
+reset role;
+select s_ok((select served_qty = 0 from order_items where id = (select r1[1] from s_rows)),
+  'a direct write to served_qty is ignored');
+
+select s_as(null);
+set role anon;
+select s_raises($$select public.set_line_served_units(1, array[1::bigint], 1)$$, 'anon cannot serve');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- 8. The table's bill on the QR page
+-- ---------------------------------------------------------------------------
+
+insert into tables (label) values ('S Meja 3');
+create temporary table s_t3 as
+  select id, token from tables where label = 'S Meja 3';
+grant select on s_t3 to anon, authenticated;
+
+-- Closed: nothing but the label.
+select s_as(null);
+set role anon;
+select s_ok((public.table_bill((select token from s_t3)) ->> 'open')::boolean = false
+            and public.table_bill((select token from s_t3)) -> 'orders' is null,
+  'closed table: table_bill shows no orders');
+select s_ok((public.table_bill('nope') ->> 'reason') = 'invalid_table', 'unknown token: invalid_table');
+reset role;
+
+-- An earlier group, paid 5 minutes ago, before this group's Buka meja.
+insert into orders (customer_name, seat, discount, tax, is_dine_in, table_id)
+values ('S Earlier', 'S Meja 3', 0, 10, true, (select id from s_t3));
+insert into order_items (order_id, menu_id, name, price, quantity, print_batch, is_sent)
+values ((select max(id) from orders where customer_name = 'S Earlier'), (select kopi from s_ctx), 'S Kopi', 20000, 1, 1, true);
+select set_config('app.pin_verified', 'true', false);
+update orders set status = 'paid' where customer_name = 'S Earlier';
+select set_config('app.pin_verified', '', false);
+set session_replication_role = replica;
+update orders set paid_at = now() - interval '5 minutes' where customer_name = 'S Earlier';
+set session_replication_role = origin;
+
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select public.open_table((select id from s_t3));
+reset role;
+
+-- This group: 2x Kopi printed with one out, 1x Kopi not yet printed, taken
+-- at the till straight onto the table.
+insert into orders (customer_name, seat, discount, tax, is_dine_in, table_id)
+values ('S Group', 'S Meja 3', 0, 10, true, (select id from s_t3));
+insert into order_items (order_id, menu_id, name, price, quantity, print_batch, is_sent)
+values ((select max(id) from orders where customer_name = 'S Group'), (select kopi from s_ctx), 'S Kopi', 20000, 2, 1, true),
+       ((select max(id) from orders where customer_name = 'S Group'), (select kopi from s_ctx), 'S Kopi', 20000, 1, 2, false);
+select s_as('00000000-0000-0000-0000-0000000000e4');
+set role authenticated;
+select public.set_line_served_units((select max(id) from orders where customer_name = 'S Group'),
+  array[(select min(id) from order_items where order_id = (select max(id) from orders where customer_name = 'S Group'))], 1);
+reset role;
+
+select s_as(null);
+set role anon;
+create temporary table s_bill as select public.table_bill((select token from s_t3)) as b;
+select s_ok(jsonb_array_length((select b -> 'orders' from s_bill)) = 1, 'open table: only this visit''s order');
+select s_ok((select b -> 'orders' -> 0 ->> 'customer_name' from s_bill) = 'S Group', 'the earlier group''s bill is not shown');
+select s_ok((select (b -> 'orders' -> 0 ->> 'total')::int from s_bill) = 66000, 'total is 3 x 20000 + 10% tax');
+select s_ok((select (b -> 'orders' -> 0 -> 'lines' -> 0 ->> 'served_qty')::int from s_bill) = 1
+            and (select b -> 'orders' -> 0 -> 'lines' -> 0 ->> 'state' from s_bill) = 'cooking',
+  'printed line: 1 of 2 out, still cooking');
+select s_ok((select b -> 'orders' -> 0 -> 'lines' -> 1 ->> 'state' from s_bill) = 'waiting', 'unprinted line: waiting');
+select s_ok(not ((select b::text from s_bill) ~* 'method|member|served_by|cash'), 'no payment method, member or staff in it');
+reset role;
+
+-- The group pays: the table closes and the bill is gone for whoever scans next.
+select set_config('app.pin_verified', 'true', false);
+update orders set status = 'paid' where customer_name = 'S Group';
+select set_config('app.pin_verified', '', false);
+select s_as(null);
+set role anon;
+select s_ok((public.table_bill((select token from s_t3)) ->> 'open')::boolean = false
+            and public.table_bill((select token from s_t3)) -> 'orders' is null,
+  'after paying in full: no bill for the next group');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- 9. An order moves to another table
+-- ---------------------------------------------------------------------------
+
+insert into tables (label) values ('S Meja 4'), ('S Meja 5'), ('S Meja 6');
+create temporary table s_mv as
+  select (select id from tables where label = 'S Meja 4') t4, (select token from tables where label = 'S Meja 4') tok4,
+         (select id from tables where label = 'S Meja 5') t5, (select token from tables where label = 'S Meja 5') tok5,
+         (select id from tables where label = 'S Meja 6') t6,
+         null::uuid req, null::bigint ord;
+grant select, update on s_mv to anon, authenticated;
+
+-- Meja 5's previous group paid 10 minutes ago and the table closed.
+insert into orders (customer_name, seat, discount, tax, is_dine_in, table_id)
+values ('S Sebelumnya', 'S Meja 5', 0, 10, true, (select t5 from s_mv));
+select set_config('app.pin_verified', 'true', false);
+update orders set status = 'paid' where customer_name = 'S Sebelumnya';
+select set_config('app.pin_verified', '', false);
+set session_replication_role = replica;
+update orders set paid_at = now() - interval '10 minutes' where customer_name = 'S Sebelumnya';
+set session_replication_role = origin;
+select s_ok(public.table_open_reason((select t5 from s_mv)) is null, 'move: Meja 5 starts closed');
+
+-- A group at Meja 4 orders by QR; the cashier accepts.
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select public.open_table((select t4 from s_mv));
+reset role;
+select s_as(null);
+set role anon;
+update s_mv set req = (public.submit_table_order((select tok4 from s_mv),
+  jsonb_build_array(jsonb_build_object('menu_id', (select kopi from s_ctx), 'quantity', 1)), 'S Pindah') ->> 'request_id')::uuid;
+reset role;
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+update s_mv set ord = (public.accept_table_request(
+  (select id from table_requests where public_id = (select req from s_mv)), null, true) ->> 'order_id')::bigint;
+reset role;
+select s_ok((select ord from s_mv) is not null, 'move: the request became an order');
+
+select s_as(null);
+set role anon;
+select s_ok((public.table_request_status((select tok4 from s_mv), (select req from s_mv)) ->> 'moved')::boolean = false,
+  'move: not moved yet');
+reset role;
+
+-- The cashier moves it to Meja 5: Meja 4 closes, Meja 5 opens.
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select s_ok((public.set_order_table((select ord from s_mv), (select t5 from s_mv)) ->> 'ok')::boolean, 'move: Meja 4 -> Meja 5');
+reset role;
+select s_ok(public.table_open_reason((select t4 from s_mv)) is null, 'move: the only order left, old table closed');
+select s_ok((select closed_at is not null and opened_at is null from tables where id = (select t4 from s_mv)),
+  'move: old table closed like Tutup meja (Buka meja cleared)');
+select s_ok(public.table_open_reason((select t5 from s_mv)) = 'order', 'move: new table open');
+select s_as(null);
+set role anon;
+select s_ok(jsonb_array_length(public.table_bill((select tok5 from s_mv)) -> 'orders') = 1
+            and public.table_bill((select tok5 from s_mv)) -> 'orders' -> 0 ->> 'customer_name' = 'S Pindah',
+  'move: new table''s bill has the moved order, not the previous group''s');
+reset role;
+
+-- The phone still on Meja 4's page learns where it went, and nothing more.
+select s_as(null);
+set role anon;
+create temporary table s_mvst as
+  select public.table_request_status((select tok4 from s_mv), (select req from s_mv)) as r;
+select s_ok((select (r ->> 'moved')::boolean from s_mvst), 'move: old page told the order moved');
+select s_ok((select r ->> 'moved_to_label' from s_mvst) = 'S Meja 5', 'move: with the new table''s label');
+select s_ok(position((select tok5 from s_mv) in (select r::text from s_mvst)) = 0, 'move: never the new table''s token');
+select s_ok((public.table_bill((select tok4 from s_mv)) ->> 'open')::boolean = false
+            and public.table_bill((select tok4 from s_mv)) -> 'orders' is null,
+  'move: old table''s bill shows nothing');
+reset role;
+
+-- Moved back: Meja 4 opens again, Meja 5 closes, the notice goes away.
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select public.set_order_table((select ord from s_mv), (select t4 from s_mv));
+reset role;
+select s_ok(public.table_open_reason((select t4 from s_mv)) = 'order'
+            and public.table_open_reason((select t5 from s_mv)) is null, 'moved back: Meja 4 open, Meja 5 closed');
+select s_as(null);
+set role anon;
+select s_ok((public.table_request_status((select tok4 from s_mv), (select req from s_mv)) ->> 'moved')::boolean = false,
+  'moved back: notice gone');
+reset role;
+
+-- Two orders at Meja 4, one moves: Meja 4 stays open for the other.
+insert into orders (customer_name, seat, discount, tax, is_dine_in, table_id)
+values ('S Tetap', 'S Meja 4', 0, 10, true, (select t4 from s_mv));
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select public.set_order_table((select ord from s_mv), (select t5 from s_mv));
+reset role;
+select s_ok(public.table_open_reason((select t4 from s_mv)) = 'order', 'move one of two: old table stays open');
+
+-- Gabung meja: Meja 6's only order merged into the one at Meja 5.
+insert into orders (customer_name, seat, discount, tax, is_dine_in, table_id)
+values ('S Gabung', 'S Meja 6', 0, 10, true, (select t6 from s_mv));
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select public.open_table((select t6 from s_mv));
+select s_ok((public.merge_orders((select max(id) from orders where customer_name = 'S Gabung'), (select ord from s_mv)) ->> 'ok')::boolean,
+  'merge: Meja 6 into Meja 5');
+reset role;
+select s_ok(public.table_open_reason((select t6 from s_mv)) is null, 'merge: the source''s table closes');
+select s_ok(public.table_open_reason((select t5 from s_mv)) = 'order', 'merge: the target''s table stays open');
+
+-- Merging two orders on the same table leaves it open.
+insert into orders (customer_name, seat, discount, tax, is_dine_in, table_id)
+values ('S Satu Meja', 'S Meja 4', 0, 10, true, (select t4 from s_mv));
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select public.merge_orders((select max(id) from orders where customer_name = 'S Satu Meja'),
+                           (select max(id) from orders where customer_name = 'S Tetap'));
+reset role;
+select s_ok(public.table_open_reason((select t4 from s_mv)) = 'order', 'merge on the same table: stays open');
+
+-- Taking the order off tables altogether (Bawa pulang) closes Meja 5 too.
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select public.set_order_table((select ord from s_mv), null);
+reset role;
+select s_ok(public.table_open_reason((select t5 from s_mv)) is null, 'unlinked from its table: the table closes');
+select s_as(null);
+set role anon;
+select s_ok((public.table_request_status((select tok4 from s_mv), (select req from s_mv)) ->> 'moved')::boolean
+            and public.table_request_status((select tok4 from s_mv), (select req from s_mv)) ->> 'moved_to_label' is null,
+  'unlinked: old page told it moved, no label');
+reset role;
 
 do $$ begin raise notice 'all security tests passed'; end $$;

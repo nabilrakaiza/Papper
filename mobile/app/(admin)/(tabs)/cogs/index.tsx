@@ -171,7 +171,7 @@ const MenuCard = memo(function MenuCard({
               {formatRupiah(adjustedCogs)}
             </Text>
           ) : (
-            <Text className="text-sm font-bold text-gray-300">— belum diatur</Text>
+            <Text className="text-sm font-bold text-gray-300">Belum diatur</Text>
           )}
         </View>
         {hasCogs && (

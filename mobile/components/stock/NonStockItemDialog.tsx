@@ -118,7 +118,7 @@ export default function NonStockItemDialog({ target, onSave, onCancel }: Props) 
             {existing ? "Ubah Bahan Non-stok" : "Bahan Non-stok Baru"}
           </Text>
           <Text className="text-xs font-bold text-gray-400 text-center mb-5">
-            Bumbu, saus, minyak — tidak dihitung per porsi, tetapi masuk HPP
+            Bumbu, saus, minyak: tidak dihitung per porsi, tetapi masuk HPP
           </Text>
 
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
@@ -188,7 +188,7 @@ export default function NonStockItemDialog({ target, onSave, onCancel }: Props) 
             <View className="bg-cyan-50 rounded-xl px-3 py-2.5 mb-1 flex-row justify-between">
               <Text className="text-xs font-bold text-gray-500">Perkiraan biaya per porsi</Text>
               <Text className="text-xs font-extrabold text-gray-800">
-                {preview === null ? "—" : formatRupiah(preview)}
+                {preview === null ? "-" : formatRupiah(preview)}
               </Text>
             </View>
           </ScrollView>

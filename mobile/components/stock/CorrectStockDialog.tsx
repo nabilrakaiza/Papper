@@ -103,7 +103,7 @@ export default function CorrectStockDialog({ item, onSave, onCancel }: Props) {
             Koreksi Stok
           </Text>
           <Text className="text-xs font-bold text-gray-400 text-center mb-5">
-            {item?.name} — mengubah data langsung, bukan menambah stok baru
+            {item?.name}: mengubah data langsung, bukan menambah stok baru
           </Text>
 
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
@@ -134,9 +134,9 @@ export default function CorrectStockDialog({ item, onSave, onCancel }: Props) {
                   Satuan hanya diganti labelnya, tidak dikonversi: {item?.quantity} {item?.unit} akan
                   terbaca {item?.quantity} {unit}. Sesuaikan jumlah dan harga di bawah bila perlu.
                   {usedBy === null
-                    ? " Jumlah bahan di resep menu yang memakainya juga tidak berubah — periksa di HPP."
+                    ? " Jumlah bahan di resep menu yang memakainya juga tidak berubah. Periksa di HPP."
                     : usedBy.length > 0
-                    ? ` Jumlah bahan di resep ${usedBy.length} menu juga tidak berubah — periksa di HPP: ${usedBy.join(", ")}.`
+                    ? ` Jumlah bahan di resep ${usedBy.length} menu juga tidak berubah. Periksa di HPP: ${usedBy.join(", ")}.`
                     : ""}
                 </Text>
               </View>
