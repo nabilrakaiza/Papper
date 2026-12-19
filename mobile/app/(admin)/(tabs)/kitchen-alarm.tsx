@@ -162,12 +162,12 @@ export default function KitchenAlarmScreen() {
             </Text>
           </View>
 
+          {!kitchenOn && (
+            <Text className="text-xs font-extrabold text-red-600 mb-2 px-1">
+              Sistem dapur mati, jadi alarm di bawah tidak berbunyi apa pun pengaturannya.
+            </Text>
+          )}
           <View className={`bg-yellow-100 rounded-2xl px-4 py-4 ${kitchenOn ? "" : "opacity-50"}`}>
-            {!kitchenOn && (
-              <Text className="text-xs font-extrabold text-red-600 mb-2">
-                Sistem dapur mati, jadi alarm tidak berbunyi apa pun pengaturannya.
-              </Text>
-            )}
             <View className="flex-row items-center justify-between">
               <Text className="text-sm font-extrabold text-gray-700 flex-1 pr-3">Alarm pesanan lama</Text>
               <Switch

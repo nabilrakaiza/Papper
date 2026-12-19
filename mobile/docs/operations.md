@@ -473,9 +473,35 @@ at the top under **Sedang dipakai**; the **Dipakai** chip shows only those.
   for Monday–Friday and for Saturday–Sunday, or switch it off (no minutes,
   colours or sound anywhere). Yellow comes at half the time. Other tablets
   follow within a minute.
+- **Turning the kitchen system off** (superadmin, "in case of anything": the
+  kitchen tablet broke, the monitor confuses a new crew): Profil → **Alarm
+  dapur** → **Sistem dapur** → off, and confirm. Within a minute the kitchen
+  tablet shows "Sistem dapur dimatikan", no alarm rings anywhere, the cashier
+  works as before kitchen status (print the kitchen ticket as usual; the card
+  only says whether a round is printed, no **Diantar…**), and the customer's
+  page shows "Diterima" for each menu. Switch it back on the same way; the
+  monitor picks up where the lines are. Ringkasan shows the state too.
 - **Paying before everything is out:** the payment screen asks before taking
   money for an order with lines not yet sent to the kitchen, or (dine-in) not
   yet served. Print the missing round first if it should still be made.
+
+### Rolling out the kitchen switch, optional two-step and Ringkasan (20261219100000)
+
+`20261219100000_kitchen_switch.sql` adds `kitchen_settings.kitchen_enabled`
+(on) and re-creates `table_bill` and `table_request_status`. Safe for the old
+app: it reads named columns of `kitchen_settings`, and nothing changes while
+the switch stays on. Apply it with the other pending migrations, then deploy
+the web build (the customer page learns "Diterima") and install the new APK.
+On the new build:
+
+- two-step is optional: superadmin and owner sign in with the password, and
+  can turn it on later (Profil / the owner's sidebar);
+- a superadmin lands on **Ringkasan**, the summary of everything;
+- Profil → Alarm dapur gains the **Sistem dapur** switch.
+
+The old 1 Oct APK has no switch: on it, a superadmin who turns the kitchen
+system off from the new build still sees the monitor and alarms on any tablet
+not yet updated.
 
 ### Rolling out table areas (20261212120000)
 

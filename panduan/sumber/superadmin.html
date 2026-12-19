@@ -268,6 +268,23 @@ diantar.</p>
 <foto id="S-11">Halaman Alarm dapur</foto>
 <p>Menu berubah kuning di separuh waktu, lalu merah dan berbunyi saat waktunya habis, di tablet dapur dan kasir.</p>
 
+<h3>Mematikan sistem dapur</h3>
+<p>Untuk keadaan darurat, misalnya tablet dapur rusak atau kru baru belum terbiasa, seluruh sistem dapur bisa
+dimatikan. Kafe lalu bekerja seperti sebelum ada layar dapur.</p>
+<ol class="langkah">
+  <li>Profil → <span class="t">Alarm dapur</span>. Di bagian atas ada <b>Sistem dapur</b>.</li>
+  <li>Matikan tombolnya, lalu tekan <span class="t">Matikan</span> di jendela konfirmasi.</li>
+  <li>Untuk menyalakan lagi, nyalakan tombol yang sama.</li>
+</ol>
+<foto id="S-22">Sistem dapur dimatikan di halaman Alarm dapur</foto>
+<p>Selama dimatikan (tablet lain ikut berubah dalam 1 menit):</p>
+<ul>
+  <li>Layar dapur hanya menampilkan <b>Sistem dapur dimatikan</b>. Tidak ada alarm di tablet mana pun.</li>
+  <li>Kasir tetap mencetak struk dapur seperti biasa. Kartu pesanan hanya menunjukkan <b>Belum dicetak</b> atau
+    <b>Sudah dicetak</b>, tanpa tombol <span class="t">Diantar…</span>.</li>
+  <li>Pelanggan melihat <b>Diterima</b> untuk setiap menu di halaman QR, bukan "Sedang dibuat".</li>
+</ul>
+
 <h2>Promo dan pengaturan member</h2>
 <p>Penjualan → <span class="t">Member</span>. Hanya superadmin yang bisa membuat, mengubah, dan mengakhiri promo.
 Promo hanya untuk member aktif. Kasir memasangnya dengan tombol <b>Promo</b> di panel member.</p>
@@ -340,12 +357,33 @@ hanya melihat <b>Akun belum aktif</b>.</p>
   <li>Akun dapur hanya bisa dipakai di aplikasi, untuk layar Dapur &amp; Bar.</li>
 </ul>
 
+<h2>Ringkasan</h2>
+<p>Setelah masuk, superadmin langsung melihat halaman <span class="t">Ringkasan</span>, tab pertama di bagian bawah.
+Halaman ini merangkum semuanya. Ketuk kartu mana pun untuk membuka halamannya.</p>
+<foto id="S-20" lebar="lebar">Ringkasan di tablet</foto>
+<ul>
+  <li><b>Perlu perhatian</b> di paling atas: hal yang perlu ditangani sekarang, misalnya pesanan QR menunggu kasir,
+    stok habis, pesanan hari sebelumnya yang belum lunas, atau sistem dapur yang dimatikan. Titik merah berarti
+    penting, titik kuning berarti sebaiknya dicek. Jika tidak ada, tertulis <b>Semua aman</b>.</li>
+  <li><b>Penjualan hari ini</b>: uang yang sudah diterima dan jumlah pesanan lunas, serta pesanan yang belum lunas.</li>
+  <li><b>Meja &amp; QR</b>: berapa meja terisi dan pesanan QR yang menunggu.</li>
+  <li><b>Stok</b>: bahan yang habis dan hampir habis (5 atau kurang).</li>
+  <li><b>Bahan non-stok</b>: hasil Cek Bulanan bulan lalu. Di 7 hari pertama setiap bulan muncul pengingat untuk
+    mengeceknya (bab 15).</li>
+  <li><b>Dapur</b>: sistem dapur menyala atau dimatikan, dan alarmnya (bab 18).</li>
+  <li><b>Promo member bulan ini</b> dan berapa kali sudah dipakai (bab 19).</li>
+</ul>
+<p>Halaman ini memuat ulang sendiri setiap menit. Tekan <span class="t">Muat ulang</span> atau tarik layar ke bawah untuk
+memuat sekarang. Di HP, kartunya tersusun satu kolom.</p>
+<foto id="S-21">Ringkasan di HP</foto>
+
 <h2>Tugas rutin superadmin</h2>
 <h3>Setiap hari</h3>
 <ul>
+  <li>Buka <b>Ringkasan</b> dan tangani yang ada di <b>Perlu perhatian</b>.</li>
   <li>Siap memberi PIN saat kasir perlu membatalkan atau mengoreksi pesanan.</li>
   <li>Cek <b>Belum Dibayar</b> di tab Penjualan. Pesanan lama yang masih terbuka perlu ditanyakan ke kasir.</li>
-  <li>Siapkan aplikasi autentikator, karena kode diminta lagi setiap 30 hari.</li>
+  <li>Jika verifikasi dua langkah aktif, siapkan aplikasi autentikator, karena kode diminta lagi setiap 30 hari.</li>
 </ul>
 <h3>Setiap minggu</h3>
 <ul>
