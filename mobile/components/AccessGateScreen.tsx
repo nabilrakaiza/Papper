@@ -4,7 +4,8 @@
 //   inactive     a new account nobody has promoted
 //   mfa_verify   two-step verification is on and this session needs the code
 //   mfa_recheck  the same screen, when the last code is over 30 days old
-//   mfa_enroll   a superadmin or owner who has not set two-step up yet
+//   mfa_enroll   the optional setup, opened by the user from Profil or the
+//                owner's sidebar; "Nanti saja" goes back
 //
 // Two-step is Supabase's TOTP: any authenticator app (Google Authenticator,
 // Microsoft Authenticator, 1Password) on the user's phone. The database checks
@@ -183,6 +184,7 @@ function VerifyTwoStep({ recheck = false }: { recheck?: boolean }) {
 type Enrolment = { factorId: string; uri: string; secret: string };
 
 function EnrolTwoStep() {
+  const { cancelTwoStepSetup } = useAuth();
   const [enrolment, setEnrolment] = useState<Enrolment | null>(null);
   const [starting, setStarting] = useState(true);
   const [code, setCode] = useState("");
@@ -256,8 +258,8 @@ function EnrolTwoStep() {
       </View>
       <Text className="text-xl font-black text-gray-900 text-center mb-2">Aktifkan verifikasi dua langkah</Text>
       <Text className="text-sm font-bold text-gray-500 text-center mb-5">
-        Akun superadmin dan owner wajib memakai kode dari HP setiap kali masuk, supaya kata sandi
-        saja tidak cukup untuk membuka akun ini.
+        Tidak wajib. Jika diaktifkan, akun ini perlu kode dari HP setiap kali masuk dan setiap{" "}
+        {TWO_STEP_RECHECK_DAYS} hari, supaya kata sandi saja tidak cukup untuk membukanya.
       </Text>
 
       <View className="bg-white rounded-3xl px-6 py-6">
@@ -308,7 +310,12 @@ function EnrolTwoStep() {
           Pindai dengan HP Anda sendiri, bukan tablet kasir ini.
         </Text>
       )}
-      <SignOutButton />
+      <TouchableOpacity
+        onPress={cancelTwoStepSetup}
+        className="w-full border-2 border-gray-200 rounded-2xl py-3 items-center mt-3"
+      >
+        <Text className="text-sm font-extrabold text-gray-500">Nanti saja</Text>
+      </TouchableOpacity>
     </Shell>
   );
 }

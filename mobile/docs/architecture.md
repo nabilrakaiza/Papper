@@ -24,7 +24,8 @@ navigation decision in the app:
 | Auth state | Destination |
 | --- | --- |
 | no session | `/(auth)/login` |
-| session, `profile.role === 'admin'` or `'superadmin'` | `/(admin)/(tabs)` |
+| session, `profile.role === 'superadmin'` | `/(admin)/(tabs)/ringkasan` |
+| session, `profile.role === 'admin'` | `/(admin)/(tabs)` |
 | session, `profile.role === 'cashier'` | `/(cashier)/(tabs)` |
 | session, `profile.role === 'owner'` (web only) | `/(owner)/ringkasan` |
 | session, `profile.role === 'kitchen'` (app only) | `/(kitchen)` |
@@ -36,7 +37,22 @@ menu, editing a menu's name, price, category and cost mode, soft-delete/restore,
 a custom date range on Penjualan) are conditionally rendered
 inside the existing admin screens based on `profile.role === 'superadmin'`
 from `useAuth()`. See [security.md](security.md#role-model) for what each
-tier can actually write.
+tier can actually write. The one superadmin-only tab is **Ringkasan**, the
+superadmin's first tab and landing screen (hidden from admins with
+`href: null`).
+
+**Ringkasan** (`app/(admin)/(tabs)/ringkasan.tsx`) summarises the café on
+one screen, each card a way into its screen: today's takings and paid orders
+(`daily_sales_report`, the cashier's figures) and orders still unpaid; tables
+in use (`staff_tables`) and QR orders waiting (`table_requests`); empty and low
+stock (5 or less, as on Stok); last month's bahan non-stok check
+(`non_stock_usage_check`, more than 15% off the estimate); the kitchen system
+and alarm (`kitchen_settings`); and this month's member promo
+(`member_promo_log`). A **Perlu perhatian** list on top collects what wants
+doing now (QR orders waiting, the kitchen off, stock empty, unpaid orders from
+earlier days, low stock, the monthly check in the first 7 days of a month, no
+promo this month). Read only, no new database rule; it reloads on opening,
+every minute and on pull. One column on a phone, two from 700 px.
 
 Which roles may sign in depends on the platform, and `AuthContext` enforces it
 by signing the rejected session out: the web admits `admin`, `superadmin` and
@@ -71,7 +87,9 @@ app/
     purchase.tsx           expense history
     cogs/index.tsx         menu list with cost of goods; superadmin: create/remove menus
     cogs/[id].tsx          per-item recipe editor; id === 'new' is the create-menu form; name, price, category and cost mode are superadmin-only
-    profile.tsx
+    ringkasan.tsx          superadmin only, first tab: summary of sales, tables and QR, stock, bahan non-stok, kitchen, member promo, with a "Perlu perhatian" list
+    kitchen-alarm.tsx      superadmin: the kitchen system switch and the slow-line alarm (reached from Profil and Ringkasan)
+    profile.tsx            sign out; superadmin: optional two-step, Meja & QR, Alarm dapur
     tables.tsx             superadmin: areas, tables (one or a numbered run at once), QR tokens, QR ordering hours, printing QR stickers per area (reached from Profil)
   (kitchen)/index.tsx      kitchen/bar monitor: lines in the kitchen, tap when served (kitchen role, app only)
   (owner)/                 read-only money dashboard, web only; sidebar layout, no tab bar
@@ -504,6 +522,28 @@ lines are normal and not asked about; neither is a correction.
 and "Lunas" once paid. It polls every 5 s, every 30 s once everything is
 served, and stops when the order is paid or after 3 hours.
 
+**The kitchen system switch** (`kitchen_settings.kitchen_enabled`,
+`20261219100000`; superadmin, Profil → Alarm dapur → **Sistem dapur**) turns
+all of the above off "in case of anything", and the café works as it did
+before kitchen status existed:
+
+- the monitor shows only "Sistem dapur dimatikan" (it comes back by itself
+  within a minute of being turned on);
+- no slow-line alarm rings on any tablet (`lineThresholds` returns null);
+- the cashier card's chip says only "Belum dicetak", "n belum dicetak" or
+  "Sudah dicetak", round rows are shown only while unprinted, and there is no
+  **Diantar…**. Printing a kitchen ticket still marks its lines sent;
+- the payment screen asks only about unprinted lines, never "belum diantar";
+- the customer's page shows "Diterima" for every line (the RPCs answer
+  `received`), polled every 30 s.
+
+The setting reaches the screens through `useKitchenSettings` (every minute,
+and on returning to the app): `useSlowLineAlarm` returns `kitchenEnabled` for
+the monitor and, through `TableRequestContext`, the cashier; `setAlarmRule`
+keeps `kitchenSystemOn()` in `lib/kitchenStatus.ts` for code that is not on
+screen. The new-QR-order chime is the cashier's, not the kitchen's, and keeps
+ringing.
+
 **Future: wait-time prediction.** `sent_at` and `served_at` per line are kept
 for this: how long each dish takes by hour, weekday and load. Not built.
 
@@ -527,6 +567,8 @@ cashier screen (through `hooks/useCashierAlarms.ts`, run by
   fetches it every minute and hands it to `lib/kitchenStatus.ts`
   (`setAlarmRule`, `lineThresholds`), which every screen colours lines
   through.
+- **The kitchen system switch** turns every slow-line alarm off with the rest
+  of the kitchen system (see [Kitchen status](#kitchen-status)).
 
 The cashier also gets:
 

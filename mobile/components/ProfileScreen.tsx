@@ -7,7 +7,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../context/AuthContext";
 import { router } from "expo-router";
-import { User, Mail, Shield, LogOut, QrCode, BellRing } from "lucide-react-native";
+import { User, Mail, Shield, LogOut, QrCode, BellRing, ShieldCheck } from "lucide-react-native";
+import { TWO_STEP_ROLES } from "../types/profile";
 
 export default function ProfileScreen() {
   // Read straight from AuthContext rather than re-querying profiles.
@@ -22,7 +23,7 @@ export default function ProfileScreen() {
   // AuthContext already fetched and validated this exact row at sign-in, so the
   // request was redundant to begin with; dropping it removes the wrong label,
   // the stuck spinner and a duplicate round-trip in one go.
-  const { session, profile, loading, signOut } = useAuth();
+  const { session, profile, loading, signOut, twoStepOn, startTwoStepSetup } = useAuth();
 
   const roleLabel =
     profile?.role === "admin"
@@ -95,6 +96,26 @@ export default function ProfileScreen() {
               </View>
             </View>
           </View>
+
+          {/* Two-step verification: optional, offered to superadmin and owner.
+              Once on, the database asks for the code at sign-in and every 30
+              days (docs/security.md#two-step-verification). */}
+          {profile && TWO_STEP_ROLES.includes(profile.role) && (
+            twoStepOn ? (
+              <View className="w-full bg-green-50 rounded-2xl py-3 px-4 mb-3 flex-row items-center gap-2">
+                <ShieldCheck size={18} color="#16a34a" />
+                <Text className="text-sm font-extrabold text-green-700 flex-1">Verifikasi dua langkah aktif</Text>
+              </View>
+            ) : (
+              <TouchableOpacity
+                onPress={startTwoStepSetup}
+                className="w-full bg-white rounded-2xl py-4 mb-3 flex-row items-center justify-center gap-2"
+              >
+                <ShieldCheck size={18} color="#3a7bd5" />
+                <Text className="text-sm font-extrabold text-blue-600">Aktifkan verifikasi dua langkah</Text>
+              </TouchableOpacity>
+            )
+          )}
 
           {/* Tables and their QR codes live in the admin tree, so only a
               superadmin (who is always there) gets the way in. */}

@@ -13,14 +13,15 @@
   <hanya peran="superadmin"><div class="catatan">
     <b>Superadmin dan admin</b>
     Superadmin memakai halaman yang sama dengan admin. Bab 1 sampai 10 berlaku untuk keduanya. Fitur yang hanya dimiliki
-    superadmin ada di bab 11 sampai 21, termasuk verifikasi dua langkah, PIN persetujuan untuk kasir, meja dan QR,
+    superadmin ada di bab 11 sampai 22, termasuk halaman Ringkasan, verifikasi dua langkah, PIN persetujuan untuk kasir, meja dan QR,
     dan promo member.
   </div></hanya>
   <div class="catatan">
     <b>Yang baru di versi ini</b>
     Bahan non-stok (bab 4) dan halaman Member (bab 10).<hanya peran="superadmin"> Untuk superadmin: verifikasi dua
-    langkah (bab 11), Cek Bulanan bahan non-stok (bab 15), Meja &amp; QR (bab 17), Alarm dapur (bab 18), promo dan
-    pengaturan member (bab 19), dan akun staf baru (bab 20).</hanya>
+    langkah yang kini tidak wajib (bab 11), Cek Bulanan bahan non-stok (bab 15), Meja &amp; QR (bab 17), Alarm dapur dan
+    tombol untuk mematikan sistem dapur (bab 18), promo dan pengaturan member (bab 19), akun staf baru (bab 20), dan
+    halaman Ringkasan (bab 21).</hanya>
   </div>
 </pengantar>
 
@@ -28,13 +29,14 @@
 <ol class="langkah">
   <li>Buka aplikasi Papper, atau buka alamat web Papper di browser.</li>
   <li>Isi <span class="t">Nama Pengguna</span> dan <span class="t">Kata Sandi</span> akun Anda.</li>
-  <li>Tekan <span class="t">Masuk</span>. Anda langsung dibawa ke halaman Stok.</li>
+  <li>Tekan <span class="t">Masuk</span>. Anda langsung dibawa ke halaman <hanya peran="admin">Stok</hanya><hanya peran="superadmin">Ringkasan (bab 21)</hanya>.</li>
 </ol>
 <foto id="A-01">Layar masuk</foto>
-<p>Menu utama ada di bagian bawah: <span class="t">Stok</span>, <span class="t">HPP</span>, <span class="t">Pembelian</span>,
+<p>Menu utama ada di bagian bawah: <hanya peran="superadmin"><span class="t">Ringkasan</span>, </hanya><span class="t">Stok</span>, <span class="t">HPP</span>, <span class="t">Pembelian</span>,
 <span class="t">Penjualan</span>, dan <span class="t">Profil</span>. Untuk keluar, buka <span class="t">Profil</span> lalu tekan
 <span class="t">Keluar</span>.</p>
-<hanya peran="superadmin"><p>Akun superadmin juga harus memasukkan kode dari aplikasi autentikator di HP. Lihat bab 11.</p></hanya>
+<hanya peran="superadmin"><p>Jika verifikasi dua langkah diaktifkan, akun superadmin juga perlu memasukkan kode dari aplikasi
+autentikator di HP. Ini tidak wajib. Lihat bab 11.</p></hanya>
 <div class="catatan">
   <b>"Akun belum aktif"</b>
   Akun baru belum bisa membuka apa pun sampai diberi peran.<hanya peran="admin"> Minta superadmin mengaktifkannya,</hanya><hanya peran="superadmin"> Lihat bab 20 untuk mengaktifkannya,</hanya>
@@ -263,7 +265,7 @@ oleh superadmin.</hanya><hanya peran="superadmin"> Cara membuat dan mengakhiri p
   <hanya peran="superadmin">
   <tr><td>Salah mengisi tambah stok</td><td>Koreksi stoknya (bab 13), lalu hapus entri pengeluarannya (bab 16).</td></tr>
   <tr><td>Kasir terkunci saat minta PIN</td><td>PIN salah 5 kali dalam 15 menit. Tunggu sampai kunci terbuka; lihat bab 12.</td></tr>
-  <tr><td>Layar tiba-tiba kosong</td><td>Cari layar kode verifikasi. Masukkan kode dari aplikasi autentikator (bab 11).</td></tr>
+  <tr><td>Layar tiba-tiba kosong</td><td>Jika verifikasi dua langkah aktif, cari layar kode verifikasi. Masukkan kode dari aplikasi autentikator (bab 11).</td></tr>
   <tr><td>HP dengan aplikasi autentikator hilang</td><td>Hubungi pengembang untuk menghapus verifikasi dua langkah akun ini (bab 11).</td></tr>
   <tr><td>Stiker QR difoto atau disalin orang luar</td><td>Meja &amp; QR, <span class="t">Ganti QR</span> pada meja itu (bab 17).</td></tr>
   <tr><td>Lupa PIN</td><td>PIN tidak bisa dilihat atau diganti dari aplikasi. Hubungi pengembang untuk mengaturnya ulang.</td></tr>

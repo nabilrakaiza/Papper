@@ -1,11 +1,16 @@
-// Superadmin: the slow-line alarm on the kitchen/bar monitor and the cashier.
-// On or off, and how many minutes a printed line may wait before it turns red
-// and rings, separately for weekdays and weekends. Reached from Profil.
+// Superadmin: the kitchen system switch, and the slow-line alarm on the
+// kitchen/bar monitor and the cashier. The switch turns the whole kitchen
+// system off "in case of anything" (monitor, alarms, served tracking; see
+// supabase/migrations/20261219100000_kitchen_switch.sql). The alarm: on or
+// off, and how many minutes a printed line may wait before it turns red and
+// rings, separately for weekdays and weekends. Reached from Profil and the
+// superadmin's Ringkasan.
 import { useEffect, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, Switch, ScrollView, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
+import ConfirmDialog from "../../../components/ConfirmDialog";
 import { useAuth } from "../../../context/AuthContext";
 import { useKitchenSettings } from "../../../hooks/useKitchenSettings";
 import { isJakartaWeekend } from "../../../lib/kitchenStatus";
@@ -18,7 +23,27 @@ const digits = (text: string) => text.replace(/[^0-9]/g, "").slice(0, 3);
 export default function KitchenAlarmScreen() {
   const { profile } = useAuth();
   const isSuperadmin = profile?.role === "superadmin";
-  const { settings, save } = useKitchenSettings();
+  const { settings, save, saveKitchenEnabled } = useKitchenSettings();
+  const [confirmOff, setConfirmOff] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const kitchenOn = settings?.kitchenEnabled ?? true;
+
+  const setKitchen = async (on: boolean) => {
+    setError(null);
+    setNotice(null);
+    setSwitching(true);
+    const { error } = await saveKitchenEnabled(on);
+    setSwitching(false);
+    if (error) {
+      setError(error);
+      return;
+    }
+    setNotice(
+      on
+        ? "Sistem dapur menyala. Layar dapur dan kasir ikut berubah dalam 1 menit."
+        : "Sistem dapur dimatikan. Layar dapur dan kasir ikut berubah dalam 1 menit."
+    );
+  };
 
   const [enabled, setEnabled] = useState(true);
   const [weekday, setWeekday] = useState("");
@@ -112,7 +137,37 @@ export default function KitchenAlarmScreen() {
             </View>
           )}
 
-          <View className="bg-yellow-100 rounded-2xl px-4 py-4">
+          <View className={`rounded-2xl px-4 py-4 mb-3 ${kitchenOn ? "bg-white" : "bg-red-50"}`}>
+            <View className="flex-row items-center justify-between">
+              <Text className="text-base font-black text-gray-800 flex-1 pr-3">Sistem dapur</Text>
+              {switching ? (
+                <ActivityIndicator size="small" color="#3a7bd5" />
+              ) : (
+                <Switch
+                  value={kitchenOn}
+                  onValueChange={(v) => {
+                    if (v) setKitchen(true);
+                    else setConfirmOff(true);
+                  }}
+                />
+              )}
+            </View>
+            <Text className={`text-sm font-extrabold mt-1 ${kitchenOn ? "text-green-600" : "text-red-600"}`}>
+              {kitchenOn ? "Menyala" : "Dimatikan"}
+            </Text>
+            <Text className="text-[11px] font-bold text-gray-500 mt-1 leading-4">
+              {kitchenOn
+                ? "Layar dapur & bar menandai menu yang sudah diantar, kasir melihat status tiap ronde, dan pelanggan melihat \"Sedang dibuat\" di halaman QR."
+                : "Layar dapur menampilkan \"Sistem dapur dimatikan\", tidak ada alarm, dan kasir bekerja seperti dulu: cetak tiket dapur seperti biasa. Pelanggan melihat \"Diterima\" untuk tiap menu."}
+            </Text>
+          </View>
+
+          {!kitchenOn && (
+            <Text className="text-xs font-extrabold text-red-600 mb-2 px-1">
+              Sistem dapur mati, jadi alarm di bawah tidak berbunyi apa pun pengaturannya.
+            </Text>
+          )}
+          <View className={`bg-yellow-100 rounded-2xl px-4 py-4 ${kitchenOn ? "" : "opacity-50"}`}>
             <View className="flex-row items-center justify-between">
               <Text className="text-sm font-extrabold text-gray-700 flex-1 pr-3">Alarm pesanan lama</Text>
               <Switch
@@ -153,6 +208,19 @@ export default function KitchenAlarmScreen() {
           </View>
         </ScrollView>
       )}
+
+      <ConfirmDialog
+        visible={confirmOff}
+        destructive
+        title="Matikan sistem dapur?"
+        message="Layar dapur & bar berhenti menampilkan pesanan dan tidak ada alarm di tablet mana pun. Kasir tetap mencetak tiket dapur seperti biasa. Bisa dinyalakan lagi kapan saja dari sini."
+        confirmLabel="Matikan"
+        onCancel={() => setConfirmOff(false)}
+        onConfirm={() => {
+          setConfirmOff(false);
+          setKitchen(false);
+        }}
+      />
     </SafeAreaView>
   );
 }

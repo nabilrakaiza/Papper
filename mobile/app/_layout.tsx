@@ -21,7 +21,13 @@ function Spinner() {
 
 type Target = {
   group: string;
-  path: "/(auth)/login" | "/(admin)/(tabs)" | "/(cashier)/(tabs)" | "/(owner)/ringkasan" | "/(kitchen)";
+  path:
+    | "/(auth)/login"
+    | "/(admin)/(tabs)"
+    | "/(admin)/(tabs)/ringkasan"
+    | "/(cashier)/(tabs)"
+    | "/(owner)/ringkasan"
+    | "/(kitchen)";
 };
 
 /**
@@ -38,9 +44,9 @@ function targetFor(
   profileError: string | null
 ): Target | null {
   if (!session) return { group: "(auth)", path: "/(auth)/login" };
-  if (role === "admin" || role === "superadmin") {
-    return { group: "(admin)", path: "/(admin)/(tabs)" };
-  }
+  // The superadmin lands on Ringkasan, the summary of everything.
+  if (role === "superadmin") return { group: "(admin)", path: "/(admin)/(tabs)/ringkasan" };
+  if (role === "admin") return { group: "(admin)", path: "/(admin)/(tabs)" };
   if (role === "cashier") return { group: "(cashier)", path: "/(cashier)/(tabs)" };
   // The kitchen/bar monitor. App only; AuthContext turns it away on the web.
   if (role === "kitchen") return { group: "(kitchen)", path: "/(kitchen)" };

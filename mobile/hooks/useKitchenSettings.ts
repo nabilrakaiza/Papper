@@ -1,5 +1,6 @@
-// The superadmin's slow-line alarm setting (kitchen_settings): on or off, and
-// the minutes for weekdays and weekends. Fetched on start, every minute, and
+// The superadmin's kitchen settings (kitchen_settings): the kitchen system on
+// or off, the slow-line alarm on or off, and its minutes for weekdays and
+// weekends. Fetched on start, every minute, and
 // on returning to the foreground; each fetch is handed to lib/kitchenStatus so
 // the colours and the sound follow it. See
 // supabase/migrations/20261212100100_kitchen_alarm_settings.sql.
@@ -12,6 +13,7 @@ import { KitchenSettings, SLOW_LINE_MINUTES } from "../types/tables";
 const REFRESH_MS = 60_000;
 
 export const DEFAULT_KITCHEN_SETTINGS: KitchenSettings = {
+  kitchenEnabled: true,
   alarmEnabled: true,
   weekdayMinutes: SLOW_LINE_MINUTES,
   weekendMinutes: SLOW_LINE_MINUTES,
@@ -25,17 +27,19 @@ export function useKitchenSettings() {
     try {
       const { data, error } = await supabase
         .from("kitchen_settings")
-        .select("alarm_enabled, weekday_minutes, weekend_minutes")
+        .select("kitchen_enabled, alarm_enabled, weekday_minutes, weekend_minutes")
         .maybeSingle();
       // A failed fetch keeps whatever rule is already in force rather than
       // dropping back to the defaults mid-shift.
       if (error || !data) return;
       const next: KitchenSettings = {
+        kitchenEnabled: data.kitchen_enabled ?? true,
         alarmEnabled: data.alarm_enabled,
         weekdayMinutes: data.weekday_minutes,
         weekendMinutes: data.weekend_minutes,
       };
       setAlarmRule({
+        kitchenEnabled: next.kitchenEnabled,
         enabled: next.alarmEnabled,
         weekdayMinutes: next.weekdayMinutes,
         weekendMinutes: next.weekendMinutes,
@@ -59,8 +63,24 @@ export function useKitchenSettings() {
   }, [fetchSettings]);
 
   /** Superadmin only; the database refuses anyone else. */
+  const saveKitchenEnabled = useCallback(
+    async (enabled: boolean): Promise<{ error: string | null }> => {
+      setError(null);
+      const { error } = await supabase.rpc("set_kitchen_enabled", { p_enabled: enabled });
+      if (error) {
+        const message = "Gagal menyimpan pengaturan dapur. Periksa koneksi Anda.";
+        setError(message);
+        return { error: message };
+      }
+      await fetchSettings();
+      return { error: null };
+    },
+    [fetchSettings]
+  );
+
+  /** Superadmin only; the database refuses anyone else. */
   const save = useCallback(
-    async (next: KitchenSettings): Promise<{ error: string | null }> => {
+    async (next: Omit<KitchenSettings, "kitchenEnabled">): Promise<{ error: string | null }> => {
       setError(null);
       const { error } = await supabase.rpc("update_kitchen_settings", {
         p_alarm_enabled: next.alarmEnabled,
@@ -78,5 +98,5 @@ export function useKitchenSettings() {
     [fetchSettings]
   );
 
-  return { settings, error, save, refetch: fetchSettings };
+  return { settings, error, save, saveKitchenEnabled, refetch: fetchSettings };
 }

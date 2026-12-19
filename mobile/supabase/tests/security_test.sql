@@ -4,7 +4,8 @@
 -- flagged for checking (20261212100300), partial serving (20261212100400),
 -- the table's bill on the QR page (20261212100500), the 30-day two-step
 -- re-check (20261212100800), an order moving to another table
--- (20261212100900) and table areas with bulk add (20261212120000).
+-- (20261212100900), table areas with bulk add (20261212120000) and the
+-- kitchen system switch (20261219100000).
 --
 -- Run like members_test.sql: against a throwaway local Postgres holding every
 -- migration, the Supabase stubs and the staff accounts from fixtures.sql. It
@@ -406,6 +407,41 @@ set role anon;
 select s_raises($$select public.update_kitchen_settings(true, null, null)$$, 'anon cannot call it');
 reset role;
 
+-- The kitchen system switch (20261219100000): superadmin only.
+select s_ok((select kitchen_enabled from kitchen_settings), 'kitchen system starts on');
+select s_as('00000000-0000-0000-0000-0000000000e4');
+set role authenticated;
+select s_raises($$select public.set_kitchen_enabled(false)$$, 'kitchen cannot turn the kitchen system off');
+select s_raises($$select public.kitchen_enabled()$$, 'kitchen_enabled() is not callable by staff');
+reset role;
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select s_raises($$select public.set_kitchen_enabled(false)$$, 'cashier cannot turn the kitchen system off');
+select s_raises($$update kitchen_settings set kitchen_enabled = false$$, 'cashier cannot write kitchen_enabled directly');
+reset role;
+select s_as((select id from profiles where role = 'admin' and name = 'Admin'));
+set role authenticated;
+select s_raises($$select public.set_kitchen_enabled(false)$$, 'admin cannot turn the kitchen system off');
+reset role;
+select s_as('00000000-0000-0000-0000-0000000000e1');
+set role authenticated;
+select s_raises($$select public.set_kitchen_enabled(false)$$, 'pending cannot turn the kitchen system off');
+reset role;
+select s_as(null);
+set role anon;
+select s_raises($$select public.set_kitchen_enabled(false)$$, 'anon cannot turn the kitchen system off');
+select s_raises($$select public.kitchen_enabled()$$, 'anon cannot read kitchen_enabled()');
+reset role;
+select s_ok((select kitchen_enabled from kitchen_settings), 'kitchen system still on after the refusals');
+select s_as((select id from profiles where role = 'superadmin' and name = 'Super'));
+set role authenticated;
+select public.set_kitchen_enabled(false);
+select s_ok((select not kitchen_enabled and not alarm_enabled from kitchen_settings), 'superadmin turns the kitchen system off');
+select s_raises($$select public.set_kitchen_enabled(null)$$, 'on or off is required');
+select public.set_kitchen_enabled(true);
+select s_ok((select kitchen_enabled from kitchen_settings), 'superadmin turns it back on');
+reset role;
+
 -- ---------------------------------------------------------------------------
 -- 6. The membership menu is never ordered from a table
 -- ---------------------------------------------------------------------------
@@ -562,6 +598,23 @@ select s_ok((select b -> 'orders' -> 0 -> 'lines' -> 1 ->> 'state' from s_bill) 
 select s_ok(not ((select b::text from s_bill) ~* 'method|member|served_by|cash'), 'no payment method, member or staff in it');
 reset role;
 
+-- Kitchen system off: the same bill says 'received' for every line, never
+-- "cooking" or how many are out, and has no new field.
+update kitchen_settings set kitchen_enabled = false where id;
+select s_as(null);
+set role anon;
+create temporary table s_bill_off as select public.table_bill((select token from s_t3)) as b;
+select s_ok((select bool_and(l ->> 'state' = 'received' and (l ->> 'served_qty')::int = 0)
+             from s_bill_off, jsonb_array_elements(b -> 'orders' -> 0 -> 'lines') l),
+  'kitchen off: every bill line is received, nothing served');
+select s_ok((select (b -> 'orders' -> 0 ->> 'total')::int from s_bill_off) = 66000, 'kitchen off: the total is unchanged');
+select s_ok((select array(select jsonb_object_keys(b -> 'orders' -> 0 -> 'lines' -> 0)) from s_bill_off)
+            = (select array(select jsonb_object_keys(b -> 'orders' -> 0 -> 'lines' -> 0)) from s_bill),
+  'kitchen off: no extra field on a line');
+select s_ok(not ((select b::text from s_bill_off) ~* 'kitchen_enabled'), 'kitchen off: the setting itself is not exposed');
+reset role;
+update kitchen_settings set kitchen_enabled = true where id;
+
 -- The group pays: the table closes and the bill is gone for whoever scans next.
 select set_config('app.pin_verified', 'true', false);
 update orders set status = 'paid' where customer_name = 'S Group';
@@ -617,6 +670,21 @@ select s_as(null);
 set role anon;
 select s_ok((public.table_request_status((select tok4 from s_mv), (select req from s_mv)) ->> 'moved')::boolean = false,
   'move: not moved yet');
+reset role;
+
+-- Kitchen system off: the accepted request's line reads 'received' instead
+-- of 'waiting' / 'cooking'; back on, it is the kitchen's state again.
+update kitchen_settings set kitchen_enabled = false where id;
+select s_as(null);
+set role anon;
+select s_ok((public.table_request_status((select tok4 from s_mv), (select req from s_mv)) -> 'items' -> 0 ->> 'kitchen') = 'received',
+  'kitchen off: request line is received');
+reset role;
+update kitchen_settings set kitchen_enabled = true where id;
+select s_as(null);
+set role anon;
+select s_ok((public.table_request_status((select tok4 from s_mv), (select req from s_mv)) -> 'items' -> 0 ->> 'kitchen') = 'waiting',
+  'kitchen on: request line is waiting again');
 reset role;
 
 -- The cashier moves it to Meja 5: Meja 4 closes, Meja 5 opens.
