@@ -364,12 +364,14 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
                           key={`promo-${o.promo_id}`}
                           onPress={() => run(() => applyMemberPromo(i.id!, o.promo_id))}
                           disabled={frozen}
-                          className={`flex-row items-center gap-1 rounded-xl px-3 py-1.5 border-2 ${
+                          className={`max-w-full flex-row items-center gap-1 rounded-xl px-3 py-1.5 border-2 ${
                             frozen ? "border-gray-200 bg-gray-100" : "border-pink-300 bg-pink-50"
                           }`}
                         >
                           <Tag size={11} color={frozen ? "#9ca3af" : "#db2777"} />
-                          <Text className={`text-xs font-extrabold ${frozen ? "text-gray-400" : "text-pink-700"}`}>
+                          {/* Shrinks to wrap: a long promo title ran past the
+                              card's edge on a phone. */}
+                          <Text className={`shrink text-xs font-extrabold ${frozen ? "text-gray-400" : "text-pink-700"}`}>
                             Promo {o.title} −{rupiah(o.amount)}
                             {o.uses > 1 ? ` (${o.uses}x)` : ""}
                           </Text>

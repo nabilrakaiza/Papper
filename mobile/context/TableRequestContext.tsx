@@ -41,6 +41,8 @@ type TableRequestContextType = {
   /** Slow kitchen lines silenced on this device, by lineKey(). */
   mutedLines: Set<string>;
   muteLines: (keys: string[]) => void;
+  /** The superadmin's kitchen system switch (kitchen_settings.kitchen_enabled). */
+  kitchenEnabled: boolean;
 };
 
 const TableRequestContext = createContext<TableRequestContextType>({} as TableRequestContextType);
@@ -81,7 +83,8 @@ const REASON_TEXT: Record<string, string> = {
   table_not_found: "Meja tidak ditemukan atau sudah tidak aktif.",
 };
 
-function toStaffTable(t: any): StaffTable {
+/** One row of staff_tables(), as the app uses it. */
+export function toStaffTable(t: any): StaffTable {
   return {
     id: t.id,
     label: t.label,
@@ -105,7 +108,7 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
   // Here rather than on the order list so the alarms keep ringing while the
   // cashier is on another tab or in the middle of a new order.
   const { orders } = useOrders();
-  const { muted: mutedLines, muteLines } = useCashierAlarms({ requests, orders, queueOpen });
+  const { muted: mutedLines, muteLines, kitchenEnabled } = useCashierAlarms({ requests, orders, queueOpen });
 
   const fetchRequests = useCallback(async () => {
     try {
@@ -326,6 +329,7 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
         setQueueOpen,
         mutedLines,
         muteLines,
+        kitchenEnabled,
       }}
     >
       {children}

@@ -44,8 +44,9 @@ export function loadAlarm(source: number): AudioPlayer | null {
 export function useSlowLineAlarm(orders: Order[]) {
   useKeepAwake();
   // Keeps lib/kitchenStatus on the superadmin's current setting; a line only
-  // counts as overdue (below) while the timer is on.
-  useKitchenSettings();
+  // counts as overdue (below) while the timer and the kitchen system are on.
+  const { settings, refetch: refetchKitchen } = useKitchenSettings();
+  const kitchenEnabled = settings?.kitchenEnabled ?? true;
 
   const player = useRef<AudioPlayer | null>(null);
   const rung = useRef<Set<string>>(new Set());
@@ -100,5 +101,5 @@ export function useSlowLineAlarm(orders: Order[]) {
     });
   }, []);
 
-  return { muted, muteLines };
+  return { muted, muteLines, kitchenEnabled, refetchKitchen };
 }

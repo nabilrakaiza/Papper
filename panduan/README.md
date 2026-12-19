@@ -80,6 +80,24 @@ invented orders, members and promos:
 - O-08, O-09: desktop width. D-01, D-02: tablet landscape. P-01 to P-06: the
   customer page `/pesan/` at phone width.
 
+### Photos taken with an extended mock (December 2026)
+
+The local stack was down (disk full) when the kitchen switch, the optional
+two-step setup and the superadmin's Ringkasan were built, so these came from
+the web build with a scratch copy of `supabase.mock.ts` extended with
+`kitchen_settings`, `staff_tables`, `table_requests`, `non_stock_usage_check`,
+`member_promo_log` and an `auth.mfa` stub (the copy is not kept here). The
+clock is the mock's, Saturday 3 Oct 2026:
+
+- S-16 (retaken: the setup screen now says "Tidak wajib" and has Nanti saja),
+  S-21, S-22: phone width (412 px). S-20: Ringkasan at tablet landscape.
+- D-03: the kitchen monitor with the kitchen system off, tablet landscape.
+  K-30: the cashier's Pesanan with it off, at 600 px. Both through a temporary
+  route under `app/(admin)`, deleted afterwards.
+- P-07: the customer page with every line "Diterima", served by a small local
+  stand-in for the three RPCs, giving the answers the migration's SQL tests
+  check.
+
 Running `ambil.sh` for K-02, K-04, K-07, K-09, A-02 or A-07 would replace them
 with the older mock screens, without the newer buttons. Retake those on the
 local stack instead.

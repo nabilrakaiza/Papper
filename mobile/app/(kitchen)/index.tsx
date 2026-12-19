@@ -5,10 +5,14 @@
 //
 // A printed line unserved for 20 minutes turns red and rings here and on the
 // cashier tablet, every 3 minutes until it is served or muted on that device.
+//
+// When the superadmin turns the kitchen system off (kitchen_settings.
+// kitchen_enabled), this screen shows only "Sistem dapur dimatikan": no
+// orders, no alarm. It comes back by itself within a minute of being turned on.
 import { useEffect, useState } from "react";
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ChefHat, LogOut, RefreshCw, ShoppingBag, UtensilsCrossed } from "lucide-react-native";
+import { ChefHat, LogOut, PowerOff, RefreshCw, ShoppingBag, UtensilsCrossed } from "lucide-react-native";
 import { useOrders } from "../../context/OrderContext";
 import { useAuth } from "../../context/AuthContext";
 import { Order } from "../../types/order";
@@ -38,7 +42,7 @@ function onMonitor(o: Order) {
 export default function KitchenMonitorScreen() {
   const { orders, loading, error, refetch, markItemsServed, setServedUnits } = useOrders();
   const { profile, signOut } = useAuth();
-  const { muted, muteLines } = useSlowLineAlarm(orders);
+  const { muted, muteLines, kitchenEnabled, refetchKitchen } = useSlowLineAlarm(orders);
   const { width } = useWindowDimensions();
 
   // Re-render every 30 s so the waits move.
@@ -124,7 +128,7 @@ export default function KitchenMonitorScreen() {
           kitchen.overdue ? "border-4 border-red-500" : "border border-gray-100"
         }`}
       >
-        <View className="flex-row items-center justify-between mb-2">
+        <View className={`flex-row items-center justify-between mb-2 ${narrow ? "gap-2" : ""}`}>
           <View className="flex-row items-center gap-2 flex-1">
             <Text className="text-xl font-black text-gray-900">#{order.dailyNumber ?? order.id}</Text>
             {order.isDineIn ? (
@@ -152,7 +156,9 @@ export default function KitchenMonitorScreen() {
               <KitchenLineRow
                 key={l.key}
                 line={l}
-                large
+                // The large rows are for a tablet across the kitchen; on a
+                // phone they wrapped every dish name onto two or three lines.
+                large={!narrow}
                 muted={muted.has(l.key)}
                 busy={busyKey === l.key}
                 onToggle={(line) => toggle(order, line)}
@@ -179,21 +185,33 @@ export default function KitchenMonitorScreen() {
               Dapur & Bar
             </Text>
             <Text numberOfLines={1} className="text-xs font-bold text-gray-400">
-              {waitingQty > 0 ? `${waitingQty} menu sedang dibuat` : "Semua menu sudah diantar"}
+              {!kitchenEnabled
+                ? "Dimatikan oleh superadmin"
+                : waitingQty > 0
+                ? `${waitingQty} menu sedang dibuat`
+                : "Semua menu sudah diantar"}
               {profile?.name ? ` · ${profile.name}` : ""}
             </Text>
           </View>
         </View>
         <View className="flex-row items-center gap-2">
+          {kitchenEnabled && (
+            <TouchableOpacity
+              onPress={() => setShowServed((v) => !v)}
+              className={`${narrow ? "px-2" : "px-3"} py-2 rounded-xl ${showServed ? "bg-green-100" : "bg-white"}`}
+            >
+              <Text className={`text-xs font-extrabold ${showServed ? "text-green-700" : "text-gray-500"}`}>
+                Tersaji ({served.length})
+              </Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
-            onPress={() => setShowServed((v) => !v)}
-            className={`${narrow ? "px-2" : "px-3"} py-2 rounded-xl ${showServed ? "bg-green-100" : "bg-white"}`}
+            onPress={() => {
+              refetch();
+              refetchKitchen();
+            }}
+            className="w-10 h-10 bg-white rounded-xl items-center justify-center"
           >
-            <Text className={`text-xs font-extrabold ${showServed ? "text-green-700" : "text-gray-500"}`}>
-              Tersaji ({served.length})
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={refetch} className="w-10 h-10 bg-white rounded-xl items-center justify-center">
             <RefreshCw size={16} color="#374151" />
           </TouchableOpacity>
           <TouchableOpacity onPress={signOut} className="w-10 h-10 bg-white rounded-xl items-center justify-center">
@@ -220,7 +238,22 @@ export default function KitchenMonitorScreen() {
         </View>
       )}
 
-      {loading ? (
+      {!kitchenEnabled ? (
+        <View className="flex-1 items-center justify-center px-8">
+          <View className="bg-white rounded-3xl px-8 py-10 items-center w-full" style={{ maxWidth: 520 }}>
+            <PowerOff size={narrow ? 48 : 64} color="#9ca3af" />
+            <Text className={`${narrow ? "text-2xl" : "text-3xl"} font-black text-gray-900 text-center mt-5`}>
+              Sistem dapur dimatikan
+            </Text>
+            <Text className="text-base font-bold text-gray-500 text-center mt-3 leading-6">
+              Superadmin sedang mematikan layar dapur. Tidak ada alarm. Pakai tiket cetak dari kasir seperti biasa.
+            </Text>
+            <Text className="text-sm font-bold text-gray-400 text-center mt-4">
+              Layar ini kembali sendiri dalam 1 menit setelah dinyalakan lagi.
+            </Text>
+          </View>
+        </View>
+      ) : loading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color="#f97316" />
         </View>

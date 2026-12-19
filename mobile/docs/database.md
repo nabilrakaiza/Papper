@@ -927,7 +927,7 @@ Failed attempts are recorded deliberately — the lockout counts them.
 | `reject_owner_writes()` | trigger | refuses any write by an `owner` account, and by a `kitchen` account outside `mark_items_served`; see [security.md](security.md#role-model) |
 | `qr_menu(text)` | jsonb | **anon.** The table's label, open/paused state and hours, and the active, available menu |
 | `submit_table_order(text, jsonb, text)` | jsonb | **anon.** Queues a request; prices from `menus`; enforces the limits in [security.md](security.md#table-qr-ordering). `{ ok, request_id }` or `{ ok: false, reason }` |
-| `table_request_status(text, uuid)` | jsonb | **anon.** One request's status, items and rejection reason; once accepted, each item's kitchen state (`waiting`, `cooking`, `served`, `changed`) and whether the order is paid. Needs token and `public_id`; returns only that request's own items. `moved` / `moved_to_label` when the cashier has moved the order to another table (the label only, never its token; `20261212100900`) |
+| `table_request_status(text, uuid)` | jsonb | **anon.** One request's status, items and rejection reason; once accepted, each item's kitchen state (`waiting`, `cooking`, `served`, `changed`; `received` while the kitchen system is off, `20261219100000`) and whether the order is paid. Needs token and `public_id`; returns only that request's own items. `moved` / `moved_to_label` when the cashier has moved the order to another table (the label only, never its token; `20261212100900`) |
 | `accept_table_request(bigint, bigint, boolean)` | jsonb | staff. Merges a request into an order (or a new one) and deducts stock in one transaction; `{ ok, order_id, print_batch, created }` |
 | `reject_table_request(bigint, text)` | jsonb | staff |
 | `set_qr_ordering_enabled(boolean)` | void | staff — the cashier's pause switch |
@@ -937,7 +937,7 @@ Failed attempts are recorded deliberately — the lockout counts them.
 | `update_qr_settings(boolean, time, time)` | void | superadmin. Null leaves a field as it is |
 | `mark_items_served(bigint, bigint[], boolean)` | jsonb | staff and `kitchen`. Marks the kitchen lines behind the given rows served, or undoes it with `false`. Printed, uncancelled lines only (`not_sent` otherwise) |
 | `set_line_served_units(bigint, bigint[], integer)` | jsonb | staff and `kitchen`. Sets how many units of one kitchen line are out (0 to all), handed to its rows oldest first; a row with all its units out gets `served_at`. `not_sent`, `invalid_units` otherwise |
-| `table_bill(text)` | jsonb | **anon.** While the table is open, this visit's orders on it: lines with kitchen state and units out, rates and total. See [The table's bill](#the-tables-bill-on-the-qr-page) |
+| `table_bill(text)` | jsonb | **anon.** While the table is open, this visit's orders on it: lines with kitchen state and units out (`received` and 0 while the kitchen system is off), rates and total. See [The table's bill](#the-tables-bill-on-the-qr-page) |
 | `merge_orders(bigint, bigint)` | jsonb | staff (not `kitchen`). "Gabung meja" — see [Kitchen status](#kitchen-status) |
 | `stamp_kitchen_times()` | trigger | owns `order_items.sent_at`, `served_at`, `served_by` |
 | `expire_stale_table_requests()`, `qr_is_open()`, `clean_customer_text(text, int)`, `new_table_token()` | | internal helpers; no API role may execute them |
@@ -1134,6 +1134,18 @@ only `update_kitchen_settings(p_alarm_enabled, p_weekday_minutes,
 p_weekend_minutes)` writes it, and only for a superadmin (null arguments keep
 the current value). Weekend means Saturday and Sunday in Asia/Jakarta, decided
 on the device.
+
+**`kitchen_enabled`** (`20261219100000`, default true): the superadmin's switch
+for the whole kitchen system. Written only by `set_kitchen_enabled(p_enabled)`,
+superadmin only through `caller_role()` (so a pending account, the owner, or a
+superadmin with two-step but without the code is refused); `kitchen_enabled()`
+reads it for definer functions and is not executable by `anon` or
+`authenticated`. While false, `table_bill` gives every line `state =
+'received'` and `served_qty = 0`, and `table_request_status` gives every line
+`kitchen = 'received'` (`changed` still shows a line the cashier removed); no
+new field reaches the customer's page. `mark_items_served` and
+`set_line_served_units` are unchanged: the app hides their buttons while off.
+Tests: section 5 and the `kitchen off` checks in `supabase/tests/security_test.sql`.
 
 ### Realtime publication
 

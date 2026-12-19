@@ -48,12 +48,14 @@ creates new stock item types — see
 
 ### Two-step verification (superadmin and owner)
 
-Superadmin and owner accounts must use a 6-digit code from an authenticator
-app on their phone (Google Authenticator, Microsoft Authenticator, 1Password)
-as well as the password. The first time one signs in on the new build, the app
-shows **Aktifkan verifikasi dua langkah**: scan the QR with the phone, type the
-code, done. From then on every new sign-in asks for the code, on the tablet and
-on the web.
+**Optional.** Superadmin and owner sign in with the password alone unless they
+choose to turn two-step on (a 6-digit code from an authenticator app on their
+phone: Google Authenticator, Microsoft Authenticator, 1Password). Nobody is
+asked to on sign-in. To turn it on: superadmin, Profil → **Aktifkan verifikasi
+dua langkah**; owner, on the web, the same link under their name in the
+sidebar. Scan the QR with the phone, type the code, done (**Nanti saja** backs
+out). From then on every new sign-in of that account asks for the code, on the
+tablet and on the web, and Profil shows "Verifikasi dua langkah aktif".
 
 **Every 30 days the code is asked again**, even on a device that stays signed
 in. The app shows the same code screen with "Demi keamanan, masukkan kode
@@ -84,13 +86,13 @@ days without waiting.
 
 The database enforces it, not just the app: once an account has a verified
 factor, a password-only session of it is refused everything (see
-[security.md](security.md#two-step-verification)). Other roles may enrol too,
-but the app only requires it of these two.
+[security.md](security.md#two-step-verification)). The app only offers it to
+these two roles; it requires it of nobody.
 
 **Lost phone / deleted authenticator app.** Dashboard → Authentication → Users
 → the account → remove its MFA factor (or in the SQL Editor:
 `delete from auth.mfa_factors where user_id = '<user-uuid>';`). The next
-sign-in asks them to enrol again. Do it only once you are sure who is asking.
+sign-in is password-only again; they can turn two-step back on from Profil (or the owner's sidebar). Do it only once you are sure who is asking.
 
 **Before the superadmin enrols**, every device the superadmin uses must run the
 new build: an old APK cannot ask for the code, so once the factor exists it is
@@ -486,9 +488,35 @@ at the top under **Sedang dipakai**; the **Dipakai** chip shows only those.
   for Monday–Friday and for Saturday–Sunday, or switch it off (no minutes,
   colours or sound anywhere). Yellow comes at half the time. Other tablets
   follow within a minute.
+- **Turning the kitchen system off** (superadmin, "in case of anything": the
+  kitchen tablet broke, the monitor confuses a new crew): Profil → **Alarm
+  dapur** → **Sistem dapur** → off, and confirm. Within a minute the kitchen
+  tablet shows "Sistem dapur dimatikan", no alarm rings anywhere, the cashier
+  works as before kitchen status (print the kitchen ticket as usual; the card
+  only says whether a round is printed, no **Diantar…**), and the customer's
+  page shows "Diterima" for each menu. Switch it back on the same way; the
+  monitor picks up where the lines are. Ringkasan shows the state too.
 - **Paying before everything is out:** the payment screen asks before taking
   money for an order with lines not yet sent to the kitchen, or (dine-in) not
   yet served. Print the missing round first if it should still be made.
+
+### Rolling out the kitchen switch, optional two-step and Ringkasan (20261219100000)
+
+`20261219100000_kitchen_switch.sql` adds `kitchen_settings.kitchen_enabled`
+(on) and re-creates `table_bill` and `table_request_status`. Safe for the old
+app: it reads named columns of `kitchen_settings`, and nothing changes while
+the switch stays on. Apply it with the other pending migrations, then deploy
+the web build (the customer page learns "Diterima") and install the new APK.
+On the new build:
+
+- two-step is optional: superadmin and owner sign in with the password, and
+  can turn it on later (Profil / the owner's sidebar);
+- a superadmin lands on **Ringkasan**, the summary of everything;
+- Profil → Alarm dapur gains the **Sistem dapur** switch.
+
+The old 1 Oct APK has no switch: on it, a superadmin who turns the kitchen
+system off from the new build still sees the monitor and alarms on any tablet
+not yet updated.
 
 ### Rolling out table areas (20261212120000)
 
@@ -554,10 +582,11 @@ until two-step is turned on, so:
    table is closed until staff open it, which the old app cannot do: apply
    them together with the new build, or not before the day the tablets update.
 2. Deploy the web build, then install the new APK on every tablet.
-3. Superadmin and owner sign in on the new build and enrol two-step (see
+3. Optional: superadmin and owner may turn two-step on (see
    [Two-step verification](#two-step-verification-superadmin-and-owner)).
    Superadmin: only once all of *your* devices run the new build.
-4. Check: a cashier tablet works as before; the owner's web asks for the code.
+4. Check: a cashier tablet works as before; superadmin and owner get in with
+   the password (and the code, if they turned it on).
 
 ### Looking at the queue
 

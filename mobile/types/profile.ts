@@ -10,7 +10,12 @@ export type Profile = {
 }
 export const STAFF_ROLES = ['cashier', 'admin', 'superadmin', 'owner', 'kitchen'] as const;
 
-/** Roles the app makes enrol in two-step verification before anything else. */
+/**
+ * Roles offered two-step verification. It is optional: they can turn it on
+ * from Profil (superadmin) or the sidebar (owner), and nobody is made to. An
+ * account that has turned it on needs its code at sign-in and every
+ * TWO_STEP_RECHECK_DAYS; the database enforces that part (app_role()).
+ */
 export const TWO_STEP_ROLES: readonly Profile['role'][] = ['superadmin', 'owner'];
 
 /**

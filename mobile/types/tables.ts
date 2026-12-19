@@ -78,6 +78,12 @@ export const SLOW_LINE_MINUTES = 20;
 
 /** The superadmin's alarm setting (kitchen_settings). */
 export type KitchenSettings = {
+  /**
+   * The whole kitchen system (monitor, alarms, served tracking on the cashier
+   * and the customer page). Off: the café works as before kitchen status
+   * existed. Superadmin only, set_kitchen_enabled().
+   */
+  kitchenEnabled: boolean;
   alarmEnabled: boolean;
   weekdayMinutes: number;
   weekendMinutes: number;

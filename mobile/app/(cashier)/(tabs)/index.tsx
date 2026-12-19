@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   Modal,
   Share,
+  useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
@@ -54,6 +55,8 @@ type OrderCardProps = {
   onMovePress: (order: Order) => void;
   onMuteLines: (keys: string[]) => void;
   mutedLines: Set<string>;
+  /** The superadmin's kitchen system switch. Off: no served tracking here. */
+  kitchenOn: boolean;
 };
 
 function useOrderTimer(createdAt: Date) {
@@ -137,6 +140,13 @@ function PrintTrailDialog({
   );
 }
 
+/**
+ * Below this the cashier is on a phone: the card's action icons move to a row
+ * of their own and the header's chips wrap under the title, since neither fits
+ * beside the order name at 390-412 px. A tablet keeps everything on one line.
+ */
+const PHONE_MAX_WIDTH = 600;
+
 function OrderCard({
   order,
   onPrintKitchenPress,
@@ -148,13 +158,15 @@ function OrderCard({
   onMovePress,
   onMuteLines,
   mutedLines,
+  kitchenOn,
 }: OrderCardProps) {
   const isPaid = order.status === "paid";
+  const narrow = useWindowDimensions().width < PHONE_MAX_WIDTH;
 
   // Kitchen status, counted from the lines (lib/kitchenStatus.ts). The timer
   // hook re-renders the card every minute so the waits move.
   useOrderTimer(order.createdAt);
-  const kitchen = orderKitchenSummary(order);
+  const kitchen = orderKitchenSummary(order, Date.now(), kitchenOn);
   const rings = alarmApplies(order);
   const overdue = rings && kitchen.overdue;
   const oldestWaiting = order.items
@@ -185,6 +197,52 @@ function OrderCard({
   const orderDay = jakartaDateOf(order.createdAt);
   const earlierDay = orderDay !== todayJakarta() ? `${formatDayMonth(orderDay)} · ` : "";
 
+  // On a phone the icons get a row of their own under the name, still on the
+  // right as on the tablet, with room around each so a thumb lands on the
+  // right one. The hitSlop only widens the touch area; it draws nothing.
+  const tap = narrow ? "p-2" : undefined;
+  const actions = (
+    <View className={narrow ? "flex-row items-center justify-end gap-1 mt-1.5 -mr-2" : "flex-row items-center gap-5"}>
+      <TouchableOpacity hitSlop={8} className={tap} onPress={() => onPrintKitchenPress(order)}>
+        <Utensils size={20} color="#FF6B6B" />
+      </TouchableOpacity>
+
+      <TouchableOpacity hitSlop={8} className={tap} onPress={() => onPrintBillPress(order)}>
+        <Receipt size={20} color={isPaid ? "green" : "#555"} />
+      </TouchableOpacity>
+
+      {isPaid && (
+        <TouchableOpacity hitSlop={8} className={tap} onPress={() => onCorrectPress(order)}>
+          <Undo2 size={19} color="#ffffff" />
+        </TouchableOpacity>
+      )}
+
+      {!isPaid && !correcting && !split && (
+        <TouchableOpacity hitSlop={8} className={tap} onPress={() => onMergePress(order)}>
+          <Combine size={19} color="#8b5cf6" />
+        </TouchableOpacity>
+      )}
+
+      {!isPaid && order.isDineIn && (
+        <TouchableOpacity hitSlop={8} className={tap} onPress={() => onMovePress(order)}>
+          <MapPin size={19} color="#0ea5e9" />
+        </TouchableOpacity>
+      )}
+
+      {!isPaid && (
+        <>
+          <TouchableOpacity hitSlop={8} className={tap} onPress={() => onEditPress(order)}>
+            <Pencil size={18} color="#eab308" />
+          </TouchableOpacity>
+
+          <TouchableOpacity hitSlop={8} className={tap} onPress={() => router.push(`/(cashier)/payment/${order.id}`)}>
+            <Check size={20} color="#22c55e" />
+          </TouchableOpacity>
+        </>
+      )}
+    </View>
+  );
+
   return (
     <View
       className={`rounded-2xl px-4 py-4 mb-3 ${
@@ -193,11 +251,11 @@ function OrderCard({
           : "bg-yellow-100 shadow shadow-yellow-300/20"
       } ${overdue ? "border-4 border-red-500" : ""}`}
     >
-      <View className="flex-row items-center justify-between">
-        <View className={`flex-row items-center rounded-xl px-3 py-1.5 ${isPaid ? "bg-white/20" : "bg-white/80"}`}>
+      <View className="flex-row items-center justify-between gap-2">
+        <View className={`flex-row items-center shrink rounded-xl px-3 py-1.5 ${isPaid ? "bg-white/20" : "bg-white/80"}`}>
           {/* Titled by table, the way staff call an order; the name follows
               when one was given (an order without one carries the table's). */}
-          <Text numberOfLines={1} className={`text-sm font-bold ${isPaid ? "text-white" : "text-gray-800"}`}>
+          <Text numberOfLines={1} className={`shrink text-sm font-bold ${isPaid ? "text-white" : "text-gray-800"}`}>
             <Text className="font-black">{order.seat}</Text>
             {order.customerName && order.customerName !== order.seat ? ` · ${order.customerName}` : ""}
           </Text>
@@ -228,46 +286,10 @@ function OrderCard({
           </View>
         )}
 
-        <View className="flex-row items-center gap-5">
-          <TouchableOpacity onPress={() => onPrintKitchenPress(order)}>
-            <Utensils size={20} color="#FF6B6B" />
-          </TouchableOpacity>
-
-          <TouchableOpacity onPress={() => onPrintBillPress(order)}>
-            <Receipt size={20} color={isPaid ? "green" : "#555"} />
-          </TouchableOpacity>
-
-          {isPaid && (
-            <TouchableOpacity onPress={() => onCorrectPress(order)}>
-              <Undo2 size={19} color="#ffffff" />
-            </TouchableOpacity>
-          )}
-
-          {!isPaid && !correcting && !split && (
-            <TouchableOpacity onPress={() => onMergePress(order)}>
-              <Combine size={19} color="#8b5cf6" />
-            </TouchableOpacity>
-          )}
-
-          {!isPaid && order.isDineIn && (
-            <TouchableOpacity onPress={() => onMovePress(order)}>
-              <MapPin size={19} color="#0ea5e9" />
-            </TouchableOpacity>
-          )}
-
-          {!isPaid && (
-            <>
-              <TouchableOpacity onPress={() => onEditPress(order)}>
-                <Pencil size={18} color="#eab308" />
-              </TouchableOpacity>
-
-              <TouchableOpacity onPress={() => router.push(`/(cashier)/payment/${order.id}`)}>
-                <Check size={20} color="#22c55e" />
-              </TouchableOpacity>
-            </>
-          )}
-        </View>
+        {!narrow && actions}
       </View>
+
+      {narrow && actions}
 
       {correcting && (
         <View className="mt-2 bg-orange-50 rounded-xl px-3 py-2">
@@ -328,8 +350,10 @@ function OrderCard({
 
       {/* Kitchen status: the order's chip, then one row per round that is not
           yet all served. The kitchen/bar monitor marks lines served; "Diantar"
-          is the cashier's backup when nobody was at it. */}
-      {!correcting && kitchen.totalQty > 0 && (!isPaid || kitchen.cookingQty > 0) && (
+          is the cashier's backup when nobody was at it. With the kitchen
+          system off (superadmin), as before kitchen status existed: only
+          whether each round is printed, and no "Diantar". */}
+      {!correcting && kitchen.totalQty > 0 && (kitchenOn ? !isPaid || kitchen.cookingQty > 0 : !isPaid) && (
         <View className="mt-2">
           <View className="flex-row items-center justify-between gap-2">
             <View
@@ -358,7 +382,7 @@ function OrderCard({
               </Text>
             </View>
 
-            {kitchen.cookingQty + kitchen.servedQty > 0 && (
+            {kitchenOn && kitchen.cookingQty + kitchen.servedQty > 0 && (
               <TouchableOpacity
                 onPress={() => onServePress(order)}
                 className="bg-green-500 rounded-lg px-3 py-1.5"
@@ -369,7 +393,7 @@ function OrderCard({
           </View>
 
           {kitchen.rounds
-            .filter((r) => r.state !== "served")
+            .filter((r) => (kitchenOn ? r.state !== "served" : r.state === "unprinted"))
             .map((r) => {
               const overdueKeys = r.lines.filter((l) => l.overdue).map((l) => l.key);
               const roundOverdue = rings && r.overdue;
@@ -384,7 +408,7 @@ function OrderCard({
                   <Text
                     className={`text-xs font-extrabold flex-1 ${roundOverdue ? "text-red-600" : "text-gray-600"}`}
                   >
-                    {r.label} · {roundStateLabel(r)}
+                    {r.label} · {roundStateLabel(r, kitchenOn)}
                     {r.waitingMinutes != null ? ` · ${r.waitingMinutes} mnt` : ""}
                   </Text>
                   {roundOverdue && (
@@ -407,7 +431,8 @@ function OrderCard({
 
 export default function CashierHomeScreen() {
   const { orders, loading, error, refetch, markItemsSent, markItemsServed, setServedUnits, mergeOrders } = useOrders();
-  const { requests, queueOpen, setQueueOpen, mutedLines, muteLines, settings, tables } = useTableRequests();
+  const { requests, queueOpen, setQueueOpen, mutedLines, muteLines, settings, tables, kitchenEnabled } =
+    useTableRequests();
 
   // The Meja sheet: open/close tables for QR ordering, or (with an order)
   // move that order to another table.
@@ -455,6 +480,8 @@ export default function CashierHomeScreen() {
 
   // Edit and Koreksi, shared with the order detail screen.
   const { edit: handleEdit, correct: handleCorrect, dialogs: orderActionDialogs } = useOrderActions();
+
+  const narrow = useWindowDimensions().width < PHONE_MAX_WIDTH;
 
   const unpaid = orders.filter((o) => o.status === "unpaid");
   const paid = orders.filter((o) => o.status === "paid");
@@ -633,8 +660,8 @@ export default function CashierHomeScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-gray-100">
-      {/* Header */}
-      <View className="flex-row items-center justify-between px-5 pt-4 pb-3">
+      {/* Header. On a phone the chips go on their own line under the title. */}
+      <View className={narrow ? "px-5 pt-4 pb-3 gap-2" : "flex-row items-center justify-between px-5 pt-4 pb-3"}>
         <View className="flex-row items-center gap-2">
           <Text className="text-blue-500 text-xl font-black">✛</Text>
           <Text className="text-2xl font-black text-gray-900">Pesanan</Text>
@@ -659,7 +686,7 @@ export default function CashierHomeScreen() {
             and doing that on top of an in-flight print is exactly the overlap
             the native module mishandles. It is also what a cashier reaches for
             when a print seems stuck, which is the worst possible moment. */}
-        <View className="flex-row gap-2">
+        <View className={narrow ? "flex-row flex-wrap gap-2" : "flex-row gap-2"}>
           {/* Only once tables exist: a cafe not using QR ordering never sees it. */}
           {tables.length > 0 && (
             <TouchableOpacity
@@ -796,6 +823,7 @@ export default function CashierHomeScreen() {
               onEditPress={handleEdit}
               onCorrectPress={handleCorrect}
               onServePress={(order) => setServeOrderId(order.id)}
+              kitchenOn={kitchenEnabled}
               onMergePress={setMergeSource}
               onMovePress={setMoveOrder}
               onMuteLines={muteLines}
@@ -811,6 +839,7 @@ export default function CashierHomeScreen() {
               onEditPress={handleEdit}
               onCorrectPress={handleCorrect}
               onServePress={(order) => setServeOrderId(order.id)}
+              kitchenOn={kitchenEnabled}
               onMergePress={setMergeSource}
               onMovePress={setMoveOrder}
               onMuteLines={muteLines}

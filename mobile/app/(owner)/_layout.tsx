@@ -1,6 +1,6 @@
 import { Slot, router, usePathname } from "expo-router";
 import { View, Text, TouchableOpacity, ScrollView, useWindowDimensions, ActivityIndicator } from "react-native";
-import { LayoutDashboard, UtensilsCrossed, Wallet, ReceiptText, ShoppingBasket, LogOut, RefreshCw, Star } from "lucide-react-native";
+import { LayoutDashboard, UtensilsCrossed, Wallet, ReceiptText, ShoppingBasket, LogOut, RefreshCw, Star, ShieldCheck } from "lucide-react-native";
 import { useAuth } from "@/context/AuthContext";
 import { OwnerReportProvider, useOwnerReport } from "@/context/OwnerReportContext";
 import DateRangePicker from "@/components/owner/DateRangePicker";
@@ -67,9 +67,29 @@ function NavLinks({ vertical }: { vertical: boolean }) {
   );
 }
 
+/** Optional two-step verification: a quiet link, or a note that it is on. */
+function TwoStepLink() {
+  const { twoStepOn, startTwoStepSetup } = useAuth();
+  if (twoStepOn) {
+    return (
+      <View className="flex-row items-center gap-1.5 px-2.5 py-1.5">
+        <ShieldCheck size={14} color="#16a34a" />
+        <Text className="text-xs font-extrabold text-green-700">Verifikasi dua langkah aktif</Text>
+      </View>
+    );
+  }
+  return (
+    <TouchableOpacity onPress={startTwoStepSetup} className="flex-row items-center gap-1.5 rounded-xl px-2.5 py-1.5">
+      <ShieldCheck size={14} color={ACCENT} />
+      <Text className="text-xs font-extrabold text-blue-600">Aktifkan verifikasi dua langkah</Text>
+    </TouchableOpacity>
+  );
+}
+
 function Account() {
   const { profile, signOut } = useAuth();
   return (
+    <View className="gap-1">
     <View className="flex-row items-center justify-between gap-2">
       <View className="flex-1">
         <Text className="text-sm font-extrabold text-gray-900" numberOfLines={1}>{profile?.name ?? "Owner"}</Text>
@@ -79,6 +99,8 @@ function Account() {
         <LogOut size={16} color="#6b7280" />
         <Text className="text-xs font-extrabold text-gray-500">Keluar</Text>
       </TouchableOpacity>
+    </View>
+    <TwoStepLink />
     </View>
   );
 }
