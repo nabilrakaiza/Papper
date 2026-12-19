@@ -99,8 +99,10 @@ function RequestCard({
 
   return (
     <View className="bg-white rounded-2xl px-4 py-4 mb-3 border border-orange-100">
-      <View className="flex-row items-center justify-between">
-        <View className="flex-row items-center gap-2">
+      {/* Wraps on a phone: area, table and a long name do not fit beside the
+          minutes on one line at 390 px. */}
+      <View className="flex-row items-center justify-between gap-2">
+        <View className="flex-1 flex-row flex-wrap items-center gap-x-2">
           <QrCode size={16} color="#f97316" />
           <Text className="text-base font-black text-gray-800">
             {request.tableArea && (
@@ -161,9 +163,9 @@ function RequestCard({
           <TouchableOpacity
             key={o.id}
             onPress={() => setTarget(o.id)}
-            className={`px-3 py-2 rounded-xl border ${chosen === o.id ? "bg-blue-500 border-blue-500" : "bg-white border-gray-200"}`}
+            className={`max-w-full px-3 py-2 rounded-xl border ${chosen === o.id ? "bg-blue-500 border-blue-500" : "bg-white border-gray-200"}`}
           >
-            <Text className={`text-xs font-extrabold ${chosen === o.id ? "text-white" : "text-gray-600"}`}>
+            <Text numberOfLines={1} className={`text-xs font-extrabold ${chosen === o.id ? "text-white" : "text-gray-600"}`}>
               #{o.dailyNumber ?? o.id} · {o.customerName} · {o.seat}
             </Text>
           </TouchableOpacity>

@@ -401,8 +401,8 @@ export default function NewOrderScreen() {
                 <Text className="text-sm font-bold text-gray-700">Menu Pesanan</Text>
               </View>
             </TouchableOpacity>
-            <View className="flex-row items-center gap-2">
-              <Text className="text-xs font-bold text-gray-400">
+            <View className="flex-1 flex-row items-center justify-end gap-2 ml-2">
+              <Text numberOfLines={1} className="shrink text-xs font-bold text-gray-400">
                 {customerName.trim() ? `${finalSeat} · ${customerName.trim()}` : finalSeat}
               </Text>
               <TouchableOpacity
