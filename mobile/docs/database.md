@@ -568,9 +568,17 @@ it; it never writes `orders` itself. Security model:
 **`tables`** — `id`, `label` (unique, case- and space-insensitively), `token`
 (22-character URL-safe random, unique), `is_active`, `created_at`; `opened_at`
 / `opened_by` (last Buka meja) and `closed_at` (last Tutup meja); `area_id`
-(below). Tables are never deleted; retire one with `is_active = false`.
-Clients read `id, label, is_active, created_at, area_id` (a column grant: the
-token only comes through `list_tables_with_tokens`).
+(below); `sort_order` (`20261219110000`: its place in its area, or in
+Lainnya, 1 first). Tables are never deleted; retire one with `is_active =
+false`. Clients read `id, label, is_active, created_at, area_id, sort_order`
+(a column grant: the token only comes through `list_tables_with_tokens`).
+
+A trigger (`tables_place_last`) puts a new table last in its area, and a table
+that changes area last in the new one, unless the statement sets `sort_order`
+itself. So a bulk add keeps its own order (J3-01…J3-05) and `seed.sql` sets the
+café's order explicitly. Ties (only a race makes them) fall back to the label
+in natural order, `table_label_sort_key(label)` compared `COLLATE "C"` (every
+run of digits padded, so J3-2 comes before J3-10).
 
 **`table_areas`** (`20261212120000`) — `id`, `name` (1–40, unique case- and
 space-insensitively), `sort_order` (the café's layout: lists show areas in
@@ -584,14 +592,15 @@ definer RPCs that check `caller_role()`:
 | `create_table_area(name)` | adds an area, last in the order; a duplicate name raises 23505 |
 | `rename_table_area(id, name)` | renames |
 | `reorder_table_areas(ids[])` | sets the order: the listed areas first, in that order, then the rest as they were |
-| `delete_table_area(id)` | deletes; its tables move to Lainnya. Returns `{ ok, moved_to_lainnya }` |
-| `set_table_area(table, area)` | moves a table to an area, or to Lainnya with null |
+| `delete_table_area(id)` | deletes; its tables move to Lainnya, last there, in their old order. Returns `{ ok, moved_to_lainnya }` |
+| `set_table_area(table, area)` | moves a table to an area, or to Lainnya with null; it goes last there |
 | `create_table(label, area default null)` | one table (replaces the one-argument version; a call with only `p_label` still works) |
 | `bulk_create_tables(area, prefix, from, to, pad default 0)` | `prefix` + each number from `from` to `to`, zero-padded to `pad` digits: (`'J3-'`, 1, 5, 2) is J3-01…J3-05. At most 100 a call, numbers 0 or more, labels at most 40 characters. A label that already exists (any case, any area, active or not) is skipped: returns `{ ok, created: [labels], skipped: [labels] }` |
+| `move_table_in_area(table, direction)` | `20261219110000`. -1 moves the table one place up in its area, 1 one place down, swapping with its neighbour among the area's tables, active or not. Renumbers the area 1, 2, 3… first; at the top or bottom it does nothing. Other directions raise 22023 |
 
 `list_tables_with_tokens()` and `staff_tables()` return each table's
-`area_id` and `area` (the name; `staff_tables` also `area_sort`), sorted by
-area. The anon functions return the area's name next to the label:
+`area_id`, `area` (the name; `staff_tables` also `area_sort`) and
+`sort_order`, sorted by area, then `sort_order`. The anon functions return the area's name next to the label:
 `qr_menu` and `table_bill` as `table_area`, `table_request_status` as
 `table_area` and, for a moved order, `moved_to_area`. Null for a table in
 Lainnya.
@@ -1185,3 +1194,13 @@ area functions and `bulk_create_tables` (see
 with an area), `list_tables_with_tokens`, `staff_tables`, `qr_menu`,
 `table_bill` and `table_request_status` with the area added; their bodies are
 otherwise the latest ones. Existing tables start with no area (Lainnya).
+
+### Table order
+
+`20261219110000_table_sort_order.sql` adds `tables.sort_order`, the
+`tables_place_last` trigger, `table_label_sort_key` and `move_table_in_area`
+(see [Table QR ordering](#table-qr-ordering)), and re-creates
+`delete_table_area` (moves the tables to Lainnya in order before deleting),
+`list_tables_with_tokens` and `staff_tables` (with `sort_order`, sorted by
+it), each from its latest body in `20261212120000`. Existing tables are
+numbered per area in natural label order, the order the app used before.

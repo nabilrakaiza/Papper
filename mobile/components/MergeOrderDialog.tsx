@@ -11,7 +11,7 @@ import { Search, X } from "lucide-react-native";
 import { Order } from "../types/order";
 import { isSplit } from "../lib/splitBill";
 import { useTableRequests } from "../context/TableRequestContext";
-import { compareLabels, groupByArea, searchKey } from "../lib/tableAreas";
+import { compareLabels, compareTables, groupByArea, searchKey } from "../lib/tableAreas";
 
 // Lines not yet sent to the kitchen. merge_orders renumbers the source's
 // rounds to come after the target's, so an unprinted round on the target stops
@@ -64,6 +64,7 @@ export default function MergeOrderDialog({
           areaId: t ? t.areaId : null,
           area: t ? t.area : null,
           areaSort: t ? t.areaSort : null,
+          sortOrder: t ? t.sortOrder : null,
           onTable: t != null,
         };
       })
@@ -72,9 +73,12 @@ export default function MergeOrderDialog({
           !key ||
           searchKey(`${r.label} ${r.area ?? ""} ${r.order.customerName} ${r.order.dailyNumber ?? r.order.id}`).includes(key)
       );
-    const byLabel = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
-      compareLabels(a.label, b.label) || (a.order.dailyNumber ?? a.order.id) - (b.order.dailyNumber ?? b.order.id);
-    const onTables = groupByArea(rows.filter((r) => r.onTable), byLabel);
+    type Row = (typeof rows)[number];
+    const byNumber = (a: Row, b: Row) => (a.order.dailyNumber ?? a.order.id) - (b.order.dailyNumber ?? b.order.id);
+    // Tables in the café's order within each area; typed seats by name.
+    const byPlace = (a: Row, b: Row) => compareTables(a, b) || byNumber(a, b);
+    const byLabel = (a: Row, b: Row) => compareLabels(a.label, b.label) || byNumber(a, b);
+    const onTables = groupByArea(rows.filter((r) => r.onTable), byPlace);
     const offTables = rows.filter((r) => !r.onTable).sort(byLabel);
     return offTables.length > 0
       ? [...onTables, { areaId: -1, name: "Tanpa meja", items: offTables }]

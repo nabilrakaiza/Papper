@@ -4,8 +4,9 @@
 -- flagged for checking (20261212100300), partial serving (20261212100400),
 -- the table's bill on the QR page (20261212100500), the 30-day two-step
 -- re-check (20261212100800), an order moving to another table
--- (20261212100900), table areas with bulk add (20261212120000) and the
--- kitchen system switch (20261219100000).
+-- (20261212100900), table areas with bulk add (20261212120000), the
+-- kitchen system switch (20261219100000) and the tables' order within an
+-- area (20261219110000).
 --
 -- Run like members_test.sql: against a throwaway local Postgres holding every
 -- migration, the Supabase stubs and the staff accounts from fixtures.sql. It
@@ -953,5 +954,132 @@ select s_ok((public.delete_table_area((select jurang from s_ar)) ->> 'moved_to_l
 reset role;
 select s_ok((select count(*) from tables where label like 'S J3-%' and area_id is null) = 7,
   'delete area: its tables are in Lainnya');
+
+-- ---------------------------------------------------------------------------
+-- 11. Table order within an area (20261219110000)
+-- ---------------------------------------------------------------------------
+
+-- The deleted area's tables went last in Lainnya in their old order (01 .. 05,
+-- then 00 and 06 from the second bulk add), after the tables already there.
+select s_ok((select sort_order from tables where label = 'S J3-05') < (select sort_order from tables where label = 'S J3-00')
+            and (select sort_order from tables where label = 'S J3-00') < (select sort_order from tables where label = 'S J3-06'),
+  'delete area: its tables keep their order in Lainnya');
+select s_ok((select min(sort_order) from tables where label like 'S J3-0_' and label <> 's j3-07')
+            > (select sort_order from tables where label = 'S C3'), 'delete area: after the tables already in Lainnya');
+
+-- New tables go last in their area, so creation order is the order: J4 and DS
+-- by bulk add, then J1-01 on its own, not alphabetical.
+select s_as('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+select public.create_table_area('S Jurang 2');
+reset role;
+create temporary table s_so as select (select id from table_areas where name = 'S Jurang 2') area;
+grant select on s_so to anon, authenticated;
+
+create or replace function s_area_order(p_area bigint) returns text
+language sql as $$
+  select string_agg(t.label, ' ' order by t.sort_order, t.label) from tables t where t.area_id = p_area
+$$;
+-- The order a list returns, for one area's tables.
+create or replace function s_list_order(p_list jsonb, p_area bigint) returns text
+language sql as $$
+  select string_agg(x ->> 'label', ' ' order by o) from jsonb_array_elements(p_list) with ordinality e(x, o)
+  where (x ->> 'area_id')::bigint = p_area
+$$;
+grant execute on function s_area_order(bigint), s_list_order(jsonb, bigint) to anon, authenticated;
+
+select s_as('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+select public.bulk_create_tables((select area from s_so), 'S J4-', 1, 3, 2);
+select public.bulk_create_tables((select area from s_so), 'S DS-', 1, 2, 2);
+select public.create_table('S J1-01', (select area from s_so));
+reset role;
+select s_ok(s_area_order((select area from s_so)) = 'S J4-01 S J4-02 S J4-03 S DS-01 S DS-02 S J1-01',
+  'new tables go last, a bulk add in its own order');
+
+-- Only a superadmin moves a table. Pending, anon, kitchen, owner, admin and
+-- cashier are refused, and nobody writes sort_order directly.
+create temporary table s_so_t as select id from tables where label = 'S J1-01';
+grant select on s_so_t to anon, authenticated;
+select s_as('00000000-0000-0000-0000-0000000000e1');
+set role authenticated;
+select s_raises($$select public.move_table_in_area((select id from s_so_t), -1)$$, 'pending: cannot move a table');
+reset role;
+select s_as(null);
+set role anon;
+select s_raises($$select public.move_table_in_area((select id from s_so_t), -1)$$, 'anon: cannot move a table');
+reset role;
+select s_as('00000000-0000-0000-0000-0000000000e4');
+set role authenticated;
+select s_raises($$select public.move_table_in_area((select id from s_so_t), -1)$$, 'kitchen: cannot move a table');
+reset role;
+select s_as('00000000-0000-0000-0000-0000000000e3', 'aal2');
+set role authenticated;
+select s_raises($$select public.move_table_in_area((select id from s_so_t), -1)$$, 'owner: cannot move a table');
+reset role;
+select s_as('00000000-0000-0000-0000-00000000000d');
+set role authenticated;
+select s_raises($$select public.move_table_in_area((select id from s_so_t), -1)$$, 'admin: cannot move a table');
+reset role;
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select s_raises($$select public.move_table_in_area((select id from s_so_t), -1)$$, 'cashier: cannot move a table');
+select s_raises($$update tables set sort_order = 0 where id = (select id from s_so_t)$$, 'cashier: cannot write sort_order directly');
+reset role;
+select s_ok(s_area_order((select area from s_so)) = 'S J4-01 S J4-02 S J4-03 S DS-01 S DS-02 S J1-01',
+  'refused callers moved nothing');
+
+-- The superadmin puts the area in the café's order: J1-01 up to the top,
+-- then DS-01 and DS-02 down below J4-03.
+select s_as('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+select public.move_table_in_area((select id from s_so_t), -1) from generate_series(1, 5);
+select s_ok(s_area_order((select area from s_so)) = 'S J1-01 S J4-01 S J4-02 S J4-03 S DS-01 S DS-02',
+  'move up five places: J1-01 first');
+select public.move_table_in_area((select id from s_so_t), -1);
+select s_ok(s_area_order((select area from s_so)) = 'S J1-01 S J4-01 S J4-02 S J4-03 S DS-01 S DS-02',
+  'move up at the top: nothing changes');
+select public.move_table_in_area((select id from tables where label = 'S J4-01'), 1);
+select s_ok(s_area_order((select area from s_so)) = 'S J1-01 S J4-02 S J4-01 S J4-03 S DS-01 S DS-02',
+  'move down one place');
+select public.move_table_in_area((select id from tables where label = 'S J4-01'), -1);
+select public.move_table_in_area((select id from tables where label = 'S DS-02'), 1);
+select s_ok(s_area_order((select area from s_so)) = 'S J1-01 S J4-01 S J4-02 S J4-03 S DS-01 S DS-02',
+  'move down at the bottom: nothing changes');
+select s_raises($$select public.move_table_in_area((select id from s_so_t), 0)$$, 'move: direction must be -1 or 1');
+select s_raises($$select public.move_table_in_area((select id from s_so_t), 2)$$, 'move: one place at a time');
+select s_raises($$select public.move_table_in_area(-1, 1)$$, 'move: unknown table refused');
+
+-- A table moved into the area goes last there.
+select public.set_table_area((select id from tables where label = 'S Meja 1'), (select area from s_so));
+select s_ok(s_area_order((select area from s_so)) = 'S J1-01 S J4-01 S J4-02 S J4-03 S DS-01 S DS-02 S Meja 1',
+  'a table moved into an area goes last');
+
+-- Every list follows the order: the superadmin's, and the staff list behind
+-- every picker. An inactive table stays in its place in the superadmin's list.
+select public.update_table((select id from tables where label = 'S J4-02'), p_is_active => false);
+select s_ok(s_list_order(public.list_tables_with_tokens(), (select area from s_so))
+            = 'S J1-01 S J4-01 S J4-02 S J4-03 S DS-01 S DS-02 S Meja 1', 'list_tables_with_tokens: in the tables'' order');
+select s_ok((select bool_and(x ? 'sort_order') from jsonb_array_elements(public.list_tables_with_tokens()) x),
+  'list_tables_with_tokens: carries sort_order');
+reset role;
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select s_ok(s_list_order(public.staff_tables(), (select area from s_so))
+            = 'S J1-01 S J4-01 S J4-03 S DS-01 S DS-02 S Meja 1', 'staff_tables: in the tables'' order, active only');
+select s_ok((select bool_and(x ? 'sort_order') from jsonb_array_elements(public.staff_tables()) x),
+  'staff_tables: carries sort_order');
+reset role;
+
+-- Ties, which only a race can leave, are renumbered first, so a move still moves.
+update tables set sort_order = 1 where area_id = (select area from s_so);
+select s_as('00000000-0000-0000-0000-00000000000a');
+set role authenticated;
+select public.move_table_in_area((select id from tables where label = 'S Meja 1'), -1);
+select s_ok((select sort_order from tables where label = 'S Meja 1')
+            < (select sort_order from tables where label = 'S J4-03'), 'move after a tie still moves');
+select s_ok((select count(distinct sort_order) = count(*) from tables where area_id = (select area from s_so)),
+  'move renumbers the area 1, 2, 3 ...');
+reset role;
 
 do $$ begin raise notice 'all security tests passed'; end $$;

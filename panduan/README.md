@@ -73,6 +73,10 @@ invented orders, members and promos:
   temporary route under `app/(admin)`, since the web build lets only admin and
   owner accounts in; the route was deleted afterwards.
 - A-02, A-07 (retaken) and A-10 to A-14, S-08 to S-17: phone width (412 px).
+- S-18, S-19 (Meja & QR: table order, the Ganti QR question): phone width
+  (412 px), from the web build against a scratch copy of `supabase.mock.ts`
+  with the café's 48 tables added (the local stack was out of action), so the
+  QR links in them point at localhost.
 - O-08, O-09: desktop width. D-01, D-02: tablet landscape. P-01 to P-06: the
   customer page `/pesan/` at phone width.
 

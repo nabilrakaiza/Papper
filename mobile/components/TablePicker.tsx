@@ -20,7 +20,7 @@ import {
 import { Search, X, ChevronDown, ChevronRight } from "lucide-react-native";
 import { StaffTable } from "../types/tables";
 import {
-  compareLabels,
+  compareTables,
   groupByArea,
   isTableOpen,
   matchesTableQuery,
@@ -30,8 +30,8 @@ import {
 type Chip = "all" | "open" | `area:${number | "none"}`;
 
 const areaChip = (areaId: number | null): Chip => `area:${areaId ?? "none"}`;
-const byLabel = (a: StaffTable, b: StaffTable) =>
-  compareLabels(a.label, b.label);
+// In the café's order within each area (tables.sort_order).
+const byPlace = (a: StaffTable, b: StaffTable) => compareTables(a, b);
 
 function TableTile({
   table,
@@ -116,7 +116,7 @@ export default function TablePicker({
 
   const areas = useMemo(
     () =>
-      groupByArea(tables, byLabel).map((g) => ({
+      groupByArea(tables, byPlace).map((g) => ({
         key: areaChip(g.areaId),
         name: g.name,
         total: g.items.length,
@@ -126,7 +126,7 @@ export default function TablePicker({
   );
   const inUse = useMemo(
     () =>
-      groupByArea(tables.filter(isTableOpen), byLabel).flatMap((g) => g.items),
+      groupByArea(tables.filter(isTableOpen), byPlace).flatMap((g) => g.items),
     [tables],
   );
 
@@ -144,7 +144,7 @@ export default function TablePicker({
         (chip === "all" ||
           (chip === "open" ? isTableOpen(t) : areaChip(t.areaId) === chip)),
     );
-    return groupByArea(shown, byLabel);
+    return groupByArea(shown, byPlace);
   }, [tables, query, chip]);
 
   const toggleFold = (key: string) =>

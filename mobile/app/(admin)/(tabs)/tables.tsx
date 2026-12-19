@@ -1,9 +1,15 @@
 // Meja & QR — superadmin only. Areas of the café and the tables in each: add
 // areas, rename and reorder them; add tables one at a time or a numbered run
-// at once ("J3-" 01–05); rename, move between areas and retire tables;
-// regenerate a table's QR when its sticker has been copied; set the hours QR
-// ordering is open; print the stickers for one area or all of them (thermal
-// printer on the tablet, an A4 sheet on web), each with its area's name.
+// at once ("J3-" 01–05); put the tables of an area in the café's order (up
+// and down, the order every picker shows); rename, move between areas and
+// retire tables; regenerate a table's QR when its sticker has been copied;
+// set the hours QR ordering is open; print the stickers for one area or all
+// of them (thermal printer on the tablet, an A4 sheet on web), each with its
+// area's name.
+//
+// Anything that changes what a printed sticker does or says asks first: Ganti
+// QR (the sticker stops working), Nonaktif (the table stops taking orders),
+// renaming a table (the sticker shows the old name) and deleting an area.
 //
 // Every write is a superadmin-only RPC; the screen hides itself from anyone
 // else, but the database is what refuses them. See
@@ -42,7 +48,7 @@ import { DiningTableWithToken, NO_AREA_NAME, QrSettings, TableArea } from "../..
 import { tableOrderUrl } from "../../../lib/tableQr";
 import { printTableQrCodes, TableQrSticker } from "../../../lib/printer";
 import {
-  compareLabels,
+  compareTables,
   groupByArea,
   matchesTableQuery,
   planBulkTables,
@@ -92,15 +98,27 @@ function rpcError(error: any, fallback: string, duplicate = "Nama meja sudah dip
   return fallback;
 }
 
+type RowConfirm = "regen" | "off" | "rename";
+
 function TableRow({
   table,
   areas,
+  isFirst,
+  isLast,
+  canMove,
+  onMove,
   onChanged,
   onError,
   onPrint,
 }: {
   table: DiningTableWithToken;
   areas: TableArea[];
+  /** Its place in its area, for the up and down arrows. */
+  isFirst: boolean;
+  isLast: boolean;
+  /** Off while searching: the list then skips tables, so a neighbour isn't the real one. */
+  canMove: boolean;
+  onMove: (dir: -1 | 1) => void;
   onChanged: () => void;
   onError: (msg: string | null) => void;
   onPrint: (t: DiningTableWithToken) => void;
@@ -109,7 +127,7 @@ function TableRow({
   const [label, setLabel] = useState(table.label);
   const [pickingArea, setPickingArea] = useState(false);
   const [showQr, setShowQr] = useState(false);
-  const [confirmRegen, setConfirmRegen] = useState(false);
+  const [confirm, setConfirm] = useState<RowConfirm | null>(null);
   const [busy, setBusy] = useState(false);
   const url = tableOrderUrl(table.token);
 
@@ -126,9 +144,77 @@ function TableRow({
     return true;
   };
 
+  const newLabel = label.trim();
+  const saveLabel = () => {
+    // Unchanged: nothing to ask or save.
+    if (newLabel === table.label) {
+      setLabel(table.label);
+      setEditing(false);
+      return;
+    }
+    if (!newLabel) {
+      onError("Nama meja tidak boleh kosong.");
+      return;
+    }
+    setConfirm("rename");
+  };
+
+  const dialog =
+    confirm === "regen"
+      ? {
+          title: `Ganti QR ${table.label}?`,
+          message:
+            "Stiker QR yang sudah tercetak untuk meja ini langsung tidak berlaku dan harus dicetak ulang. Pesanan dari QR lama yang masih menunggu ditolak. Pakai ini jika QR tersebar ke orang yang tidak di meja.",
+          confirmLabel: "Ganti QR",
+          destructive: true,
+          onConfirm: () => run(() => supabase.rpc("regenerate_table_token", { p_id: table.id })),
+        }
+      : confirm === "off"
+        ? {
+            title: `Nonaktifkan ${table.label}?`,
+            message:
+              "Pelanggan tidak bisa memesan dari QR meja ini, dan meja ini hilang dari daftar meja kasir. Bisa diaktifkan lagi kapan saja.",
+            confirmLabel: "Nonaktifkan",
+            destructive: true,
+            onConfirm: () => run(() => supabase.rpc("update_table", { p_id: table.id, p_is_active: false })),
+          }
+        : confirm === "rename"
+          ? {
+              title: `Ganti nama ${table.label} jadi ${newLabel}?`,
+              message: `Stiker QR yang sudah tercetak tetap berlaku, tapi masih bertuliskan ${table.label}. Cetak ulang stikernya agar namanya sama.`,
+              confirmLabel: "Ganti nama",
+              destructive: false,
+              onConfirm: async () => {
+                if (await run(() => supabase.rpc("update_table", { p_id: table.id, p_label: newLabel }))) setEditing(false);
+              },
+            }
+          : null;
+
   return (
     <View className={`bg-white rounded-2xl px-4 py-3 mb-2 ${table.isActive ? "" : "opacity-60"}`}>
       <View className="flex-row items-center justify-between gap-3">
+        {canMove && (
+          <View className="gap-0.5 -ml-1">
+            <TouchableOpacity
+              disabled={isFirst || busy}
+              onPress={() => onMove(-1)}
+              hitSlop={6}
+              accessibilityLabel={`Naikkan ${table.label}`}
+              className={isFirst ? "opacity-20" : ""}
+            >
+              <ChevronUp size={16} color="#374151" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              disabled={isLast || busy}
+              onPress={() => onMove(1)}
+              hitSlop={6}
+              accessibilityLabel={`Turunkan ${table.label}`}
+              className={isLast ? "opacity-20" : ""}
+            >
+              <ChevronDown size={16} color="#374151" />
+            </TouchableOpacity>
+          </View>
+        )}
         {editing ? (
           <View className="flex-row items-center gap-2 flex-1">
             <TextInput
@@ -138,13 +224,7 @@ function TableRow({
               autoFocus
               className="flex-1 bg-gray-50 rounded-xl px-3 py-2 text-sm font-bold text-gray-800"
             />
-            <TouchableOpacity
-              disabled={busy}
-              hitSlop={8}
-              onPress={async () => {
-                if (await run(() => supabase.rpc("update_table", { p_id: table.id, p_label: label }))) setEditing(false);
-              }}
-            >
+            <TouchableOpacity disabled={busy} hitSlop={8} onPress={saveLabel}>
               <Check size={20} color="#22c55e" />
             </TouchableOpacity>
             <TouchableOpacity hitSlop={8} onPress={() => { setLabel(table.label); setEditing(false); }}>
@@ -165,7 +245,9 @@ function TableRow({
             value={table.isActive}
             disabled={busy}
             onValueChange={(v) => {
-              run(() => supabase.rpc("update_table", { p_id: table.id, p_is_active: v }));
+              // Turning a table off asks first; turning it back on doesn't.
+              if (!v) setConfirm("off");
+              else run(() => supabase.rpc("update_table", { p_id: table.id, p_is_active: true }));
             }}
           />
         </View>
@@ -236,7 +318,7 @@ function TableRow({
           <View className="flex-1 gap-2">
             <TouchableOpacity
               disabled={busy}
-              onPress={() => setConfirmRegen(true)}
+              onPress={() => setConfirm("regen")}
               className="flex-row items-center gap-2 bg-red-50 rounded-xl px-3 py-2.5 self-start"
             >
               <RefreshCw size={15} color="#ef4444" />
@@ -252,15 +334,15 @@ function TableRow({
       )}
 
       <ConfirmDialog
-        visible={confirmRegen}
-        destructive
-        title={`Ganti QR ${table.label}?`}
-        message="QR lama langsung tidak berlaku dan pesanan meja ini yang masih menunggu ditolak. Pakai ini jika QR tersebar ke orang yang tidak di meja. Cetak dan tempel QR baru setelahnya."
-        confirmLabel="Ganti QR"
-        onCancel={() => setConfirmRegen(false)}
+        visible={dialog != null}
+        destructive={dialog?.destructive ?? false}
+        title={dialog?.title ?? ""}
+        message={dialog?.message ?? ""}
+        confirmLabel={dialog?.confirmLabel}
+        onCancel={() => setConfirm(null)}
         onConfirm={() => {
-          setConfirmRegen(false);
-          run(() => supabase.rpc("regenerate_table_token", { p_id: table.id }));
+          setConfirm(null);
+          dialog?.onConfirm();
         }}
       />
     </View>
@@ -402,6 +484,7 @@ export default function TablesScreen() {
           createdAt: new Date(t.created_at),
           areaId: t.area_id ?? null,
           area: t.area ?? null,
+          sortOrder: t.sort_order ?? null,
         }))
       );
       setAreas((areaRows ?? []).map((a: any) => ({ id: a.id, name: a.name, sortOrder: a.sort_order })));
@@ -433,7 +516,7 @@ export default function TablesScreen() {
 
   const sections = useMemo(() => {
     const shown = tables.filter((t) => matchesTableQuery(t.label, t.area, query));
-    const groups = groupByArea(shown, (a, b) => compareLabels(a.label, b.label), areas);
+    const groups = groupByArea(shown, compareTables, areas);
     // Every area gets a section, even an empty one, so it can be printed and
     // filled; not while searching.
     if (!searchKey(query)) {
@@ -473,6 +556,25 @@ export default function TablesScreen() {
     setError(null);
     const { error } = await supabase.rpc("reorder_table_areas", { p_ids: ids });
     if (error) setError(rpcError(error, "Gagal mengubah urutan area."));
+    load();
+  };
+
+  // One place up or down within its area: swaps with its neighbour in the
+  // list. The database renumbers the area and does the same swap.
+  const moveTable = async (list: DiningTableWithToken[], index: number, dir: -1 | 1) => {
+    const j = index + dir;
+    if (j < 0 || j >= list.length) return;
+    const a = list[index];
+    const b = list[j];
+    // Show the new order at once; the database confirms it on reload.
+    const order = new Map(list.map((t, i) => [t.id, i + 1]));
+    order.set(a.id, j + 1);
+    order.set(b.id, index + 1);
+    setTables((prev) => prev.map((t) => (order.has(t.id) ? { ...t, sortOrder: order.get(t.id)! } : t)));
+    setError(null);
+    setNotice(null);
+    const { error } = await supabase.rpc("move_table_in_area", { p_table_id: a.id, p_direction: dir });
+    if (error) setError(rpcError(error, "Gagal mengubah urutan meja."));
     load();
   };
 
@@ -555,9 +657,9 @@ export default function TablesScreen() {
     load();
   };
 
-  // Stickers in area order, then by label, as the list shows them.
+  // Stickers in area order, then the tables' order, as the list shows them.
   const printTables = async (targets: DiningTableWithToken[]) => {
-    const items = groupByArea(targets, (a, b) => compareLabels(a.label, b.label), areas)
+    const items = groupByArea(targets, compareTables, areas)
       .flatMap((g) => g.items)
       .flatMap((t): TableQrSticker[] => {
         const url = tableOrderUrl(t.token);
@@ -899,11 +1001,20 @@ export default function TablesScreen() {
                 </View>
                 {open && (
                   <View className="mt-2 pl-2">
-                    {g.items.map((t) => (
+                    {g.items.length > 1 && !searching && (
+                      <Text className="text-[11px] font-bold text-gray-400 mb-1.5 px-1">
+                        Urutan di sini adalah urutan meja di daftar kasir. Pindahkan dengan panah naik dan turun.
+                      </Text>
+                    )}
+                    {g.items.map((t, i) => (
                       <TableRow
                         key={t.id}
                         table={t}
                         areas={areas}
+                        isFirst={i === 0}
+                        isLast={i === g.items.length - 1}
+                        canMove={!searching && g.items.length > 1}
+                        onMove={(dir) => moveTable(g.items, i, dir)}
                         onChanged={load}
                         onError={setError}
                         onPrint={(tt) => printTables([tt])}
@@ -921,7 +1032,11 @@ export default function TablesScreen() {
         visible={deleteArea != null}
         destructive
         title={`Hapus area ${deleteArea?.name ?? ""}?`}
-        message={`${tables.filter((t) => t.areaId === deleteArea?.id).length} meja di area ini pindah ke ${NO_AREA_NAME}. Mejanya dan QR-nya tetap berlaku.`}
+        message={
+          tables.some((t) => t.areaId === deleteArea?.id)
+            ? `${tables.filter((t) => t.areaId === deleteArea?.id).length} meja di area ini pindah ke ${NO_AREA_NAME}. Mejanya dan stiker QR-nya tetap berlaku.`
+            : "Area ini belum punya meja."
+        }
         confirmLabel="Hapus area"
         onCancel={() => setDeleteArea(null)}
         onConfirm={confirmDeleteArea}

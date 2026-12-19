@@ -91,6 +91,7 @@ export function toStaffTable(t: any): StaffTable {
     areaId: t.area_id ?? null,
     area: t.area ?? null,
     areaSort: t.area_sort ?? null,
+    sortOrder: t.sort_order ?? null,
     openReason: t.open_reason ?? null,
     openUntil: t.open_until ? new Date(t.open_until) : null,
     unpaidOrderIds: t.unpaid_order_ids ?? [],
