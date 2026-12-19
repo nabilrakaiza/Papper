@@ -124,7 +124,7 @@ export default function KitchenMonitorScreen() {
           kitchen.overdue ? "border-4 border-red-500" : "border border-gray-100"
         }`}
       >
-        <View className="flex-row items-center justify-between mb-2">
+        <View className={`flex-row items-center justify-between mb-2 ${narrow ? "gap-2" : ""}`}>
           <View className="flex-row items-center gap-2 flex-1">
             <Text className="text-xl font-black text-gray-900">#{order.dailyNumber ?? order.id}</Text>
             {order.isDineIn ? (
@@ -152,7 +152,9 @@ export default function KitchenMonitorScreen() {
               <KitchenLineRow
                 key={l.key}
                 line={l}
-                large
+                // The large rows are for a tablet across the kitchen; on a
+                // phone they wrapped every dish name onto two or three lines.
+                large={!narrow}
                 muted={muted.has(l.key)}
                 busy={busyKey === l.key}
                 onToggle={(line) => toggle(order, line)}
