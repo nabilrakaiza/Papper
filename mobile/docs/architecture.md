@@ -419,7 +419,11 @@ Cottage C1…C3, …), so a table belongs to an area (`table_areas`,
 `tables.area_id`, `20261212120000`); a table without one is listed as
 **Lainnya**, after every area. Areas have an order (`sort_order`) that the
 superadmin sets to follow the café's layout, and every table list follows it.
-Within an area labels sort naturally (`compareLabels`: J3-2 before J3-10).
+Within an area, tables have an order too (`tables.sort_order`,
+`20261219110000`): the café walks Area Jurang J1-01, J2-01, J3-…, J4-…, then
+DS-01…DS-03, which no sort by label gives. New tables go last; the superadmin
+moves one up or down in Meja & QR. Lists sort with `compareTables` (the order,
+then `compareLabels`: J3-2 before J3-10).
 `lib/tableAreas.ts` holds the shared pieces: grouping (`groupByArea`), search
 (`matchesTableQuery`: letters and digits only, so "J3", "j3-" and "J 3" all
 find J3-02; an area's name works too), the at-a-glance state of a table
@@ -439,7 +443,7 @@ under the grid acts on it, so a mis-tap on a small tile changes nothing.
 them by their table's area, with "Tanpa meja" for orders on no table, and a
 search by table, name or number. The cashier's queue of QR requests shows the
 area before the table's code. All of it comes from `staff_tables()`, which
-returns each table's `area_id`, `area` and `area_sort`.
+returns each table's `area_id`, `area`, `area_sort` and `sort_order`.
 
 **The superadmin's Meja & QR** has an **Area** card (add, rename, reorder with
 the arrows, delete: its tables move to Lainnya) and a **Tambah meja** card that
@@ -447,8 +451,11 @@ adds to a chosen area either one table or a numbered run: prefix "J3-", 01 to
 05 is J3-01…J3-05 (a leading zero pads every number to that width; "C", 1 to 3
 is C1…C3). It previews the labels and which already exist, and
 `bulk_create_tables` skips those. Below, one folded section per area with
-**Cetak QR area**, a search, and per table: rename, **Area** (move to another),
-Aktif, the QR (shown on tap) with **Ganti QR**, and **Cetak QR**.
+**Cetak QR area**, a search, and per table: arrows to move it up or down in
+its area (hidden while searching), rename, **Area** (move to another), Aktif,
+the QR (shown on tap) with **Ganti QR**, and **Cetak QR**. Ganti QR, turning a
+table off, renaming it and deleting an area each ask first in a
+`ConfirmDialog`, saying what happens to the printed sticker.
 
 **The customer page** shows the area with the label ("Area Jurang · J3-02") in
 its header, the cart's "Pesanan untuk" and the send confirmation, from

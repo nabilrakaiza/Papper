@@ -26,6 +26,20 @@ export function compareLabels(a: string, b: string): number {
   return pa.length - pb.length;
 }
 
+/**
+ * Tables in their order within an area: the place the superadmin gave them
+ * (tables.sort_order, J1-01 before DS-01 in Area Jurang), then the label for
+ * a tie or a table with no place yet.
+ */
+export function compareTables(
+  a: { label: string; sortOrder?: number | null },
+  b: { label: string; sortOrder?: number | null }
+): number {
+  const sa = a.sortOrder ?? Number.MAX_SAFE_INTEGER;
+  const sb = b.sortOrder ?? Number.MAX_SAFE_INTEGER;
+  return sa - sb || compareLabels(a.label, b.label);
+}
+
 /** Letters and digits only, lower case: "J3", "j3-" and "J 3" all find "J3-02". */
 export function searchKey(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]/g, "");

@@ -21,6 +21,8 @@ export type DiningTable = {
   /** Null: the table is in Lainnya. */
   areaId: number | null;
   area: string | null;
+  /** Its place in its area, 1 first (tables.sort_order). Null from a database without it. */
+  sortOrder: number | null;
 };
 
 /** A table as the superadmin's Meja screen sees it, token included. */
@@ -102,6 +104,8 @@ export type StaffTable = {
   area: string | null;
   /** The area's place in the café's order; null for Lainnya. */
   areaSort: number | null;
+  /** The table's place in its area, 1 first (tables.sort_order). */
+  sortOrder: number | null;
   openReason: TableOpenReason | null;
   /** When an 'opened' table closes itself; null otherwise. */
   openUntil: Date | null;

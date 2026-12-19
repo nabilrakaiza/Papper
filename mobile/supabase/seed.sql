@@ -116,22 +116,26 @@ insert into public.table_areas (name, sort_order) values
   ('Area Lesehan 2', 7),
   ('Cottage', 8);
 
-insert into public.tables (label, area_id)
-select s.prefix || lpad(g::text, s.pad, '0'), a.id
+-- sort_order is the café's walking order within each area, the order of the
+-- rows below: Area Jurang is J1-01, J2-01, J3-01 .. J3-05, J4-01 .. J4-05,
+-- then DS-01 .. DS-03 (not alphabetical).
+insert into public.tables (label, area_id, sort_order)
+select s.prefix || lpad(g::text, s.pad, '0'), a.id,
+       row_number() over (partition by a.id order by s.seq, g)
 from (values
-  ('Area Bar',       'B-',  1,  5, 2),
-  ('Deck Atas',      'D-',  1,  5, 2),
-  ('Gazebo Atas',    'GA-', 1,  2, 2),
-  ('Gazebo Bawah',   'GB-', 1,  3, 2),
-  ('Area Jurang',    'J1-', 1,  1, 2),
-  ('Area Jurang',    'J2-', 1,  1, 2),
-  ('Area Jurang',    'J3-', 1,  5, 2),
-  ('Area Jurang',    'J4-', 1,  5, 2),
-  ('Area Jurang',    'DS-', 1,  3, 2),
-  ('Area Lesehan 1', 'L1-', 1, 10, 2),
-  ('Area Lesehan 2', 'L2-', 1,  5, 2),
-  ('Cottage',        'C',   1,  3, 1)  -- C1, C2, C3: no leading zero
-) as s(area, prefix, first, last, pad)
+  (1,  'Area Bar',       'B-',  1,  5, 2),
+  (2,  'Deck Atas',      'D-',  1,  5, 2),
+  (3,  'Gazebo Atas',    'GA-', 1,  2, 2),
+  (4,  'Gazebo Bawah',   'GB-', 1,  3, 2),
+  (5,  'Area Jurang',    'J1-', 1,  1, 2),
+  (6,  'Area Jurang',    'J2-', 1,  1, 2),
+  (7,  'Area Jurang',    'J3-', 1,  5, 2),
+  (8,  'Area Jurang',    'J4-', 1,  5, 2),
+  (9,  'Area Jurang',    'DS-', 1,  3, 2),
+  (10, 'Area Lesehan 1', 'L1-', 1, 10, 2),
+  (11, 'Area Lesehan 2', 'L2-', 1,  5, 2),
+  (12, 'Cottage',        'C',   1,  3, 1)  -- C1, C2, C3: no leading zero
+) as s(seq, area, prefix, first, last, pad)
 join public.table_areas a on a.name = s.area
 cross join lateral generate_series(s.first, s.last) g;
 

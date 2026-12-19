@@ -407,20 +407,35 @@ Baru, Meja, the pin icon, Gabung meja) follows it. Superadmin, Profil → **Meja
    3 is C1, C2, C3. The preview shows the codes and which already exist; those
    are skipped, so adding the same run twice is harmless. One area can take
    several runs (Area Jurang: `J1-` 01–01, `J2-` 01–01, `J3-` 01–05, `J4-`
-   01–05, `DS-` 01–03). **Satu meja** adds a single code.
-3. **Fix-ups:** open an area's section (tap its name) → on a table, **Area:** to
-   move it to another area, the pencil to rename it, the switch to retire it.
+   01–05, `DS-` 01–03). **Satu meja** adds a single code. New tables go last
+   in their area, in the order they were made, so add the runs in the café's
+   walking order (in Area Jurang: J1, J2, J3, J4, then DS).
+3. **Order within an area:** open the area's section (tap its name); the
+   arrows left of each table move it one place up or down. This is the order
+   the cashier's pickers show and the order **Cetak QR area** prints. The
+   arrows are hidden while the search box has text.
+4. **Fix-ups:** on a table in its section, **Area:** moves it to another area
+   (it goes last there), the pencil renames it, the switch retires it.
    Tables from before areas existed are under **Lainnya** until moved.
-4. **Stickers:** **Cetak QR area** on an area's header, or **Cetak QR semua
-   area** for every active table. On the tablet they go to the thermal printer;
+   Changes that affect a printed sticker ask first:
+   - **Ganti QR:** the printed sticker stops working at once and must be
+     reprinted.
+   - **Nonaktif:** customers can't order from the table and it leaves the
+     cashier's pickers (turning it back on doesn't ask).
+   - **Renaming:** the sticker still works but shows the old name.
+   - **Deleting an area:** its tables move to Lainnya.
+   Adding areas and tables doesn't ask; the bulk add shows its preview.
+5. **Stickers:** **Cetak QR area** on an area's header, or **Cetak QR semua
+   area** for every active table, in area order and each area's table order. On the tablet they go to the thermal printer;
    on the web, to an A4 sheet. Each sticker shows the area's name over the
    table's code, and the customer's page shows both ("Area Jurang · J3-02").
 
-The café's seating at launch (48 seats): Area Bar B-01…B-05; Deck Atas
-D-01…D-05; Gazebo Atas GA-01…GA-02; Gazebo Bawah GB-01…GB-03; Area Jurang
-J1-01, J2-01, J3-01…J3-05, J4-01…J4-05, DS-01…DS-03; Area Lesehan 1
-L1-01…L1-10; Area Lesehan 2 L2-01…L2-05; Cottage C1…C3. The test stack's
-`seed.sql` has exactly these.
+The café's seating at launch (48 seats), each area in this order: Area Bar
+B-01…B-05; Deck Atas D-01…D-05; Gazebo Atas GA-01…GA-02; Gazebo Bawah
+GB-01…GB-03; Area Jurang J1-01, J2-01, J3-01…J3-05, J4-01…J4-05, DS-01…DS-03
+(DS last, not alphabetical); Area Lesehan 1 L1-01…L1-10; Area Lesehan 2
+L2-01…L2-05; Cottage C1…C3. The test stack's `seed.sql` has exactly these, in
+this order.
 
 ### Day to day
 
@@ -453,8 +468,8 @@ at the top under **Sedang dipakai**; the **Dipakai** chip shows only those.
 - **A sticker has been copied or photographed by someone outside:** Meja & QR
   → **Ganti QR** on that table, then print and stick the new one. The old one
   stops working at once and its pending requests are rejected.
-- **Retire a table:** switch it to Nonaktif. Its QR stops working; history
-  keeps its label.
+- **Retire a table:** switch it to Nonaktif and confirm. Its QR stops working
+  and it leaves the cashier's pickers; history keeps its label.
 - **Serving:** the kitchen/bar monitor taps each menu as it goes out. If it
   was missed, the cashier taps **Diantar…** on the order card. A mistaken tap
   is undone by tapping the line again.
@@ -485,6 +500,22 @@ new fields, and whose one-label "Tambah" still works (`create_table` keeps its
 tables as in [Setting up tables](#setting-up-tables), and deploy the web build
 so the customer page shows the area. Reprinting the stickers is only needed to
 get the area name on them: the QR codes themselves don't change.
+
+### Rolling out table order (20261219110000)
+
+`20261219110000_table_sort_order.sql`, after `20261219100000`. Apply it before
+the new build reaches the tablets and the web: it adds `tables.sort_order` and
+`move_table_in_area`, and `staff_tables` / `list_tables_with_tokens` return
+the order. Existing tables are numbered per area in natural label order (J3-2
+before J3-10), which is what the app showed before, so nothing moves until the
+superadmin reorders. The old app ignores the new field and keeps sorting by
+label. A build without it falls back to the label too, so the order of
+applying and deploying doesn't break anything.
+
+On deploy day: apply it before creating the café's tables, then add each
+area's runs in walking order (Area Jurang: J1, J2, J3, J4, DS) and the order is
+right from the start. Check Area Jurang in Meja & QR, and fix any table with
+the arrows, before printing the stickers.
 
 ### Rolling out the tablet-test fixes (20261212…)
 
