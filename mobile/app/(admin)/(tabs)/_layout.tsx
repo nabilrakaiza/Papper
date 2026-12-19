@@ -1,7 +1,10 @@
 import { Tabs } from "expo-router";
-import { Package, TrendingDown, BarChart2, UserCircle, BookText } from "lucide-react-native";
+import { Package, TrendingDown, BarChart2, UserCircle, BookText, LayoutDashboard } from "lucide-react-native";
+import { useAuth } from "../../../context/AuthContext";
 
 export default function AdminTabLayout() {
+  const { profile } = useAuth();
+  const isSuperadmin = profile?.role === "superadmin";
   return (
     <Tabs
       screenOptions={{
@@ -21,6 +24,17 @@ export default function AdminTabLayout() {
         },
       }}
     >
+      {/* The superadmin's home: a summary of everything, with a way into each
+          part. First, and where a superadmin lands (app/_layout.tsx). Admins
+          never see it. */}
+      <Tabs.Screen
+        name="ringkasan"
+        options={{
+          title: "Ringkasan",
+          href: isSuperadmin ? undefined : null,
+          tabBarIcon: ({ color, size }) => <LayoutDashboard size={size} color={color} />,
+        }}
+      />
       <Tabs.Screen
         name="index"
         options={{

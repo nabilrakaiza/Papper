@@ -298,8 +298,11 @@
   };
 
   // Each accepted item's kitchen state, from table_request_status. Only this
-  // request's own items are ever returned.
+  // request's own items are ever returned. "received" is every line while the
+  // superadmin has the kitchen system off: nothing would ever move on from
+  // "Sedang dibuat", so the page only says the order is in.
   var KITCHEN = {
+    received: ["Diterima", "k-received"],
     waiting: ["Belum diproses", "k-waiting"],
     cooking: ["Sedang dibuat", "k-cooking"],
     served: ["Sudah diantar", "k-served"],
@@ -309,14 +312,15 @@
   // Portions served out of portions still on the order (a line the cashier
   // removed counts for neither).
   function kitchenProgress(items) {
-    var total = 0, served = 0, cooking = 0;
+    var total = 0, served = 0, cooking = 0, received = 0;
     items.forEach(function (i) {
       if (!i.kitchen || i.kitchen === "changed") return;
       total += i.quantity;
       if (i.kitchen === "served") served += i.quantity;
       if (i.kitchen === "cooking") cooking += i.quantity;
+      if (i.kitchen === "received") received += i.quantity;
     });
-    return { total: total, served: served, cooking: cooking };
+    return { total: total, served: served, cooking: cooking, received: received };
   }
 
   function renderStatus(res) {
@@ -376,7 +380,8 @@
     if (res.status !== "accepted" || res.paid) return 0;
     if (res.created_at && Date.now() - new Date(res.created_at).getTime() > MAX_WATCH_MS) return 0;
     var p = kitchenProgress(res.items || []);
-    return p.total > 0 && p.served === p.total ? SLOW_POLL_MS : POLL_MS;
+    // All on the table, or the kitchen system off: only payment can change.
+    return p.total > 0 && p.served + p.received === p.total ? SLOW_POLL_MS : POLL_MS;
   }
 
   function stopPolling() {

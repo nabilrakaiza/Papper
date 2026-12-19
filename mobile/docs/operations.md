@@ -48,12 +48,14 @@ creates new stock item types — see
 
 ### Two-step verification (superadmin and owner)
 
-Superadmin and owner accounts must use a 6-digit code from an authenticator
-app on their phone (Google Authenticator, Microsoft Authenticator, 1Password)
-as well as the password. The first time one signs in on the new build, the app
-shows **Aktifkan verifikasi dua langkah**: scan the QR with the phone, type the
-code, done. From then on every new sign-in asks for the code, on the tablet and
-on the web.
+**Optional.** Superadmin and owner sign in with the password alone unless they
+choose to turn two-step on (a 6-digit code from an authenticator app on their
+phone: Google Authenticator, Microsoft Authenticator, 1Password). Nobody is
+asked to on sign-in. To turn it on: superadmin, Profil → **Aktifkan verifikasi
+dua langkah**; owner, on the web, the same link under their name in the
+sidebar. Scan the QR with the phone, type the code, done (**Nanti saja** backs
+out). From then on every new sign-in of that account asks for the code, on the
+tablet and on the web, and Profil shows "Verifikasi dua langkah aktif".
 
 **Every 30 days the code is asked again**, even on a device that stays signed
 in. The app shows the same code screen with "Demi keamanan, masukkan kode
@@ -84,13 +86,13 @@ days without waiting.
 
 The database enforces it, not just the app: once an account has a verified
 factor, a password-only session of it is refused everything (see
-[security.md](security.md#two-step-verification)). Other roles may enrol too,
-but the app only requires it of these two.
+[security.md](security.md#two-step-verification)). The app only offers it to
+these two roles; it requires it of nobody.
 
 **Lost phone / deleted authenticator app.** Dashboard → Authentication → Users
 → the account → remove its MFA factor (or in the SQL Editor:
 `delete from auth.mfa_factors where user_id = '<user-uuid>';`). The next
-sign-in asks them to enrol again. Do it only once you are sure who is asking.
+sign-in is password-only again; they can turn two-step back on from Profil (or the owner's sidebar). Do it only once you are sure who is asking.
 
 **Before the superadmin enrols**, every device the superadmin uses must run the
 new build: an old APK cannot ask for the code, so once the factor exists it is
@@ -523,10 +525,11 @@ until two-step is turned on, so:
    table is closed until staff open it, which the old app cannot do: apply
    them together with the new build, or not before the day the tablets update.
 2. Deploy the web build, then install the new APK on every tablet.
-3. Superadmin and owner sign in on the new build and enrol two-step (see
+3. Optional: superadmin and owner may turn two-step on (see
    [Two-step verification](#two-step-verification-superadmin-and-owner)).
    Superadmin: only once all of *your* devices run the new build.
-4. Check: a cashier tablet works as before; the owner's web asks for the code.
+4. Check: a cashier tablet works as before; superadmin and owner get in with
+   the password (and the code, if they turned it on).
 
 ### Looking at the queue
 

@@ -54,6 +54,8 @@ type OrderCardProps = {
   onMovePress: (order: Order) => void;
   onMuteLines: (keys: string[]) => void;
   mutedLines: Set<string>;
+  /** The superadmin's kitchen system switch. Off: no served tracking here. */
+  kitchenOn: boolean;
 };
 
 function useOrderTimer(createdAt: Date) {
@@ -148,13 +150,14 @@ function OrderCard({
   onMovePress,
   onMuteLines,
   mutedLines,
+  kitchenOn,
 }: OrderCardProps) {
   const isPaid = order.status === "paid";
 
   // Kitchen status, counted from the lines (lib/kitchenStatus.ts). The timer
   // hook re-renders the card every minute so the waits move.
   useOrderTimer(order.createdAt);
-  const kitchen = orderKitchenSummary(order);
+  const kitchen = orderKitchenSummary(order, Date.now(), kitchenOn);
   const rings = alarmApplies(order);
   const overdue = rings && kitchen.overdue;
   const oldestWaiting = order.items
@@ -328,8 +331,10 @@ function OrderCard({
 
       {/* Kitchen status: the order's chip, then one row per round that is not
           yet all served. The kitchen/bar monitor marks lines served; "Diantar"
-          is the cashier's backup when nobody was at it. */}
-      {!correcting && kitchen.totalQty > 0 && (!isPaid || kitchen.cookingQty > 0) && (
+          is the cashier's backup when nobody was at it. With the kitchen
+          system off (superadmin), as before kitchen status existed: only
+          whether each round is printed, and no "Diantar". */}
+      {!correcting && kitchen.totalQty > 0 && (kitchenOn ? !isPaid || kitchen.cookingQty > 0 : !isPaid) && (
         <View className="mt-2">
           <View className="flex-row items-center justify-between gap-2">
             <View
@@ -358,7 +363,7 @@ function OrderCard({
               </Text>
             </View>
 
-            {kitchen.cookingQty + kitchen.servedQty > 0 && (
+            {kitchenOn && kitchen.cookingQty + kitchen.servedQty > 0 && (
               <TouchableOpacity
                 onPress={() => onServePress(order)}
                 className="bg-green-500 rounded-lg px-3 py-1.5"
@@ -369,7 +374,7 @@ function OrderCard({
           </View>
 
           {kitchen.rounds
-            .filter((r) => r.state !== "served")
+            .filter((r) => (kitchenOn ? r.state !== "served" : r.state === "unprinted"))
             .map((r) => {
               const overdueKeys = r.lines.filter((l) => l.overdue).map((l) => l.key);
               const roundOverdue = rings && r.overdue;
@@ -384,7 +389,7 @@ function OrderCard({
                   <Text
                     className={`text-xs font-extrabold flex-1 ${roundOverdue ? "text-red-600" : "text-gray-600"}`}
                   >
-                    {r.label} · {roundStateLabel(r)}
+                    {r.label} · {roundStateLabel(r, kitchenOn)}
                     {r.waitingMinutes != null ? ` · ${r.waitingMinutes} mnt` : ""}
                   </Text>
                   {roundOverdue && (
@@ -407,7 +412,8 @@ function OrderCard({
 
 export default function CashierHomeScreen() {
   const { orders, loading, error, refetch, markItemsSent, markItemsServed, setServedUnits, mergeOrders } = useOrders();
-  const { requests, queueOpen, setQueueOpen, mutedLines, muteLines, settings, tables } = useTableRequests();
+  const { requests, queueOpen, setQueueOpen, mutedLines, muteLines, settings, tables, kitchenEnabled } =
+    useTableRequests();
 
   // The Meja sheet: open/close tables for QR ordering, or (with an order)
   // move that order to another table.
@@ -796,6 +802,7 @@ export default function CashierHomeScreen() {
               onEditPress={handleEdit}
               onCorrectPress={handleCorrect}
               onServePress={(order) => setServeOrderId(order.id)}
+              kitchenOn={kitchenEnabled}
               onMergePress={setMergeSource}
               onMovePress={setMoveOrder}
               onMuteLines={muteLines}
@@ -811,6 +818,7 @@ export default function CashierHomeScreen() {
               onEditPress={handleEdit}
               onCorrectPress={handleCorrect}
               onServePress={(order) => setServeOrderId(order.id)}
+              kitchenOn={kitchenEnabled}
               onMergePress={setMergeSource}
               onMovePress={setMoveOrder}
               onMuteLines={muteLines}

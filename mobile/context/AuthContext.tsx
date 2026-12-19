@@ -18,8 +18,10 @@ import { AppState, Platform } from "react-native";
  *   mfa_recheck  it passed, but more than TWO_STEP_RECHECK_DAYS ago. Same
  *                screen and same refusal, worded as the routine re-check.
  *                Entering the code moves the time forward; nobody signs out.
- *   mfa_enroll   a superadmin or owner without two-step yet. The database would
- *                still serve them, but the app does not until they enrol.
+ *   mfa_enroll   the setup screen, only when the user asked for it
+ *                (startTwoStepSetup, from Profil or the owner's sidebar).
+ *                Two-step is optional: nobody is sent here on their own, and
+ *                "Nanti saja" (cancelTwoStepSetup) goes back.
  *
  * See docs/security.md#two-step-verification.
  */
@@ -34,6 +36,11 @@ type AuthContextType = {
   authError: string | null;
   /** Set when a session exists but its profile could not be loaded. */
   profileError: string | null;
+  /** The account has a verified two-step factor (needs the code at sign-in). */
+  twoStepOn: boolean;
+  /** Opens the optional two-step setup screen (mfa_enroll). */
+  startTwoStepSetup: () => void;
+  cancelTwoStepSetup: () => void;
   retryProfile: () => void;
   signOut: () => Promise<void>;
   clearAuthError: () => void;
@@ -46,6 +53,9 @@ const AuthContext = createContext<AuthContextType>({
   loading: true,
   authError: null,
   profileError: null,
+  twoStepOn: false,
+  startTwoStepSetup: () => {},
+  cancelTwoStepSetup: () => {},
   retryProfile: () => {},
   signOut: async () => {},
   clearAuthError: () => {},
@@ -59,6 +69,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileAttempt, setProfileAttempt] = useState(0);
+  const [twoStepOn, setTwoStepOn] = useState(false);
+  // The user tapped "Aktifkan verifikasi dua langkah". Kept apart from `gate`
+  // so a token refresh, which recomputes the gate, does not close the setup
+  // screen half-way.
+  const [setupRequested, setSetupRequested] = useState(false);
 
   const retryProfile = () => setProfileAttempt((n) => n + 1);
 
@@ -74,6 +89,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!s) {
         setProfile(null);
         setGate(null);
+        setTwoStepOn(false);
+        setSetupRequested(false);
         setProfileError(null);
         setLoading(false);
       }
@@ -182,16 +199,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.error("Error reading assurance level:", aalError);
       }
 
+      // Two-step is optional (docs/security.md#two-step-verification): a
+      // password alone gets in. Only an account that has enrolled is asked for
+      // its code, at sign-in and every TWO_STEP_RECHECK_DAYS, because the
+      // database (app_role()) refuses it otherwise.
+      const enrolled = aal?.nextLevel === "aal2";
       const nextGate: AccessGate | null =
-        aal?.nextLevel === "aal2" && aal.currentLevel !== "aal2"
+        enrolled && aal.currentLevel !== "aal2"
           ? "mfa_verify"
           : aal && twoStepIsStale(aal)
           ? "mfa_recheck"
-          : TWO_STEP_ROLES.includes(prof.role) && aal?.nextLevel !== "aal2"
-          ? "mfa_enroll"
           : null;
 
       setProfile(prof);
+      setTwoStepOn(enrolled);
+      if (enrolled) setSetupRequested(false);
       setGate(nextGate);
       setProfileError(null);
       setLoading(false);
@@ -207,6 +229,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // coming back to the app or the browser tab, and every 5 minutes. Reading
   // the level decodes the session's own token, no request.
   const signedInWithoutGate = !!profile && !gate;
+
+  // The setup screen, on request, for the roles it is offered to.
+  const canSetUp = !!profile && TWO_STEP_ROLES.includes(profile.role) && !twoStepOn;
+  const shownGate: AccessGate | null = gate ?? (setupRequested && canSetUp ? "mfa_enroll" : null);
+  const startTwoStepSetup = () => setSetupRequested(true);
+  const cancelTwoStepSetup = () => setSetupRequested(false);
   useEffect(() => {
     if (!signedInWithoutGate) return;
     const check = async () => {
@@ -231,7 +259,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ session, profile, gate, loading, authError, profileError, retryProfile, signOut, clearAuthError }}
+      value={{
+        session,
+        profile,
+        gate: shownGate,
+        loading,
+        authError,
+        profileError,
+        twoStepOn,
+        startTwoStepSetup,
+        cancelTwoStepSetup,
+        retryProfile,
+        signOut,
+        clearAuthError,
+      }}
     >
       {children}
     </AuthContext.Provider>

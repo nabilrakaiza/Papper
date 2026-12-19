@@ -82,12 +82,20 @@ verified factor, not by role. That gives:
 - one undo — removing the factor in the dashboard returns the account to
   password-only.
 
-The app makes enrolment compulsory for `superadmin` and `owner`
-(`TWO_STEP_ROLES` in `types/profile.ts`): until they enrol it shows nothing
-else. The database does not force that step (it cannot tell "not enrolled yet"
-from "should never need it"), so a superadmin or owner using an old build or
-the API directly with a password still gets in until they enrol. Once they
-have, it is enforced everywhere.
+**Optional, by the owner's decision** (December 2026). The app used to make
+`superadmin` and `owner` enrol before showing anything else. The owner and the
+manager found that a hassle, and the user accepted the risk, so enrolment is
+now optional for everyone: a password alone signs in, and strong passwords
+stay the main protection. `TWO_STEP_ROLES` (`types/profile.ts`) is now the
+list of roles *offered* it: superadmin sees **Aktifkan verifikasi dua langkah**
+on Profil, the owner in the web sidebar under their name. It opens the same
+setup screen (`mfa_enroll` in `context/AuthContext.tsx`), which has a
+**Nanti saja** button back. Nothing else changed: an account that does enrol
+needs its code at every sign-in and every 30 days, enforced by `app_role()`.
+
+The risk accepted: a stolen superadmin or owner password opens that account
+everywhere, as it would on any password-only system. Turning two-step on for
+those two accounts closes it.
 
 **Asked again every 30 days** (`20261212100800`). A session that passed the
 code used to keep aal2 for as long as it lived, so a tablet or laptop was
@@ -526,7 +534,7 @@ Recorded here because the reasoning is easy to lose:
 | --- | --- |
 | Signup could self-assign `role: 'admin'` | `handle_new_user` hardcodes the role (now `'pending'`) |
 | Every new account was a cashier, and most policies admitted any signed-in user, so anyone who could create an account read every order and payment | new accounts are `pending`; every check goes through `app_role()`; open sign-up turned off (`20261211100000`) |
-| A stolen superadmin or owner password opened everything | TOTP two-step, enforced in `app_role()` for every enrolled account (`20261211100000`) |
+| A stolen superadmin or owner password opened everything | TOTP two-step, optional, enforced in `app_role()` for every account that enrols (`20261211100000`) |
 | A photographed QR sticker could fill the queue from anywhere | only open tables take orders (`20261211100100`) |
 | `deduct_stock_for_order` / `check_stock_for_order` callable by `anon` | EXECUTE revoked; `p_force := true` would otherwise have let anyone drain inventory unauthenticated |
 | Those plus `log_stock_expense` ran with a mutable `search_path` | pinned to `public` — **not** `''`, since their bodies reference tables unqualified |
@@ -554,12 +562,11 @@ get_advisors(type: "security")
   that set matters more than setting more PINs
 - Delete the `TEST Admin` / `TEST Kasir` production accounts
 - Enable leaked-password protection in Auth settings
-- Superadmin and owner are required to enrol in two-step by the app, not the
-  database: until they enrol, a password still opens those accounts through the
-  API. Once both have enrolled, `app_role()` could refuse aal1 for those two
-  roles outright (enrolment itself is an Auth call, not a database one, so it
-  would still work). Not done first because it would lock both out of the
-  builds already installed the moment the migration ran
+- Two-step is optional (the owner's decision, December 2026): until superadmin
+  and owner turn it on, a password alone opens those accounts, in the app and
+  through the API. If they both enrol, `app_role()` could later refuse aal1 for
+  those two roles outright (enrolment itself is an Auth call, not a database
+  one, so it would still work)
 - `deduct_stock_for_order` with `p_force` subtracts with no floor, and `stock`
   has no `quantity >= 0` check, so forcing past a shortage drives stock negative
 - Order creation is three separate round trips (order, items, deduct) with no

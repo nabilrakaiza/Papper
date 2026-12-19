@@ -1,9 +1,12 @@
 <h2>Verifikasi dua langkah</h2>
-<p>Akun superadmin dan owner wajib memakai kode 6 angka dari aplikasi autentikator di HP, selain kata sandi. Jadi kata
-sandi saja tidak cukup untuk membuka akun ini.</p>
+<p><b>Tidak wajib.</b> Akun superadmin dan owner bisa masuk dengan kata sandi saja. Jika ingin lebih aman, aktifkan
+verifikasi dua langkah: selain kata sandi, akun ini lalu memerlukan kode 6 angka dari aplikasi autentikator di HP.
+Jadi kata sandi yang bocor saja tidak cukup untuk membuka akun ini. Tanpa verifikasi dua langkah, jaga kata sandi tetap
+kuat dan rahasia.</p>
 
-<h3>Mengaktifkan (sekali)</h3>
-<p>Saat pertama kali masuk, muncul layar <b>Aktifkan verifikasi dua langkah</b>.</p>
+<h3>Mengaktifkan (sekali, jika mau)</h3>
+<p>Buka <span class="t">Profil</span>, lalu tekan <span class="t">Aktifkan verifikasi dua langkah</span>. Tekan
+<span class="t">Nanti saja</span> untuk kembali tanpa mengaktifkan.</p>
 <ol class="langkah">
   <li>Pasang aplikasi autentikator di HP, misalnya Google Authenticator atau Microsoft Authenticator.</li>
   <li>Di aplikasi itu, tambah akun lalu pindai kode QR di layar. Jika tidak bisa memindai, ketik kode huruf di bawahnya.</li>
@@ -11,8 +14,9 @@ sandi saja tidak cukup untuk membuka akun ini.</p>
 </ol>
 <foto id="S-16">Layar Aktifkan verifikasi dua langkah</foto>
 
-<h3>Setiap kali masuk</h3>
+<h3>Setiap kali masuk (setelah diaktifkan)</h3>
 <ul>
+  <li>Profil menampilkan "Verifikasi dua langkah aktif".</li>
   <li>Setelah kata sandi, Papper meminta kode 6 angka. Buka aplikasi autentikator dan ketik kode untuk Papper.</li>
   <li><b>Setiap 30 hari</b> kode diminta lagi, walaupun HP tetap masuk: "Demi keamanan, masukkan kode verifikasi lagi
     (setiap 30 hari)". Ketik kodenya lalu lanjutkan. Tidak perlu kata sandi.</li>
@@ -22,7 +26,7 @@ sandi saja tidak cukup untuk membuka akun ini.</p>
   <b>HP hilang atau aplikasi autentikator terhapus?</b>
   Akun tidak bisa dibuka tanpa kode. Verifikasi dua langkah akun itu harus dihapus di dasbor Supabase (Authentication,
   Users, pilih akunnya, hapus faktor MFA), oleh pengembang atau superadmin lain yang memegang akses Supabase. Saat masuk
-  berikutnya, aktifkan lagi. Lakukan hanya jika yakin siapa yang meminta. Hal yang sama berlaku untuk akun owner. Pastikan semua HP dan tablet yang dipakai superadmin sudah memakai versi aplikasi
+  berikutnya akun ini masuk dengan kata sandi saja, dan bisa diaktifkan lagi dari Profil. Lakukan hanya jika yakin siapa yang meminta. Hal yang sama berlaku untuk akun owner. Pastikan semua HP dan tablet yang dipakai superadmin sudah memakai versi aplikasi
   terbaru sebelum mengaktifkan, karena versi lama tidak bisa meminta kode.
 </div>
 

@@ -73,9 +73,17 @@ export const roundLabel = (printBatch: number) => `Ronde ${printBatch}`;
  * polling, so a change shows within half a minute. Starts at the built-in
  * defaults so nothing is uncoloured before the first fetch.
  */
-export type AlarmRule = { enabled: boolean; weekdayMinutes: number; weekendMinutes: number };
+export type AlarmRule = {
+  /** The whole kitchen system (kitchen_settings.kitchen_enabled). */
+  kitchenEnabled: boolean;
+  /** The slow-line timer alone. */
+  enabled: boolean;
+  weekdayMinutes: number;
+  weekendMinutes: number;
+};
 
 let alarmRule: AlarmRule = {
+  kitchenEnabled: true,
   enabled: true,
   weekdayMinutes: SLOW_LINE_MINUTES,
   weekendMinutes: SLOW_LINE_MINUTES,
@@ -83,6 +91,17 @@ let alarmRule: AlarmRule = {
 
 export function setAlarmRule(rule: AlarmRule) {
   alarmRule = rule;
+}
+
+/**
+ * False when the superadmin has turned the kitchen system off: no colours, no
+ * sound, no served tracking; a round is only printed or not, as before kitchen
+ * status existed. Screens that render it also read the setting themselves (see
+ * useSlowLineAlarm), so they change at once; this copy serves the code paths
+ * that are not on screen, like the payment question.
+ */
+export function kitchenSystemOn(): boolean {
+  return alarmRule.kitchenEnabled;
 }
 
 /** Saturday or Sunday in Asia/Jakarta (UTC+7, no daylight saving). */
@@ -96,7 +115,7 @@ export function isJakartaWeekend(now: number = Date.now()): boolean {
  * turned the timer off. Yellow is half the alarm time, as 10 was of 20.
  */
 export function lineThresholds(now: number = Date.now()): { warn: number; slow: number } | null {
-  if (!alarmRule.enabled) return null;
+  if (!alarmRule.enabled || !alarmRule.kitchenEnabled) return null;
   const slow = isJakartaWeekend(now) ? alarmRule.weekendMinutes : alarmRule.weekdayMinutes;
   return { warn: Math.floor(slow / 2), slow };
 }
@@ -203,13 +222,18 @@ function roundsOf(lines: KitchenLine[]): RoundStatus[] {
     });
 }
 
-export function roundStateLabel(r: RoundStatus): string {
+export function roundStateLabel(r: RoundStatus, kitchenOn: boolean = kitchenSystemOn()): string {
   if (r.state === "unprinted") return "Belum dicetak";
+  if (!kitchenOn) return "Sudah dicetak";
   if (r.state === "served") return "Tersaji";
   return `Dimasak ${r.servedQty}/${r.totalQty}`;
 }
 
-export function orderKitchenSummary(order: Order, now: number = Date.now()): OrderKitchenSummary {
+export function orderKitchenSummary(
+  order: Order,
+  now: number = Date.now(),
+  kitchenOn: boolean = kitchenSystemOn()
+): OrderKitchenSummary {
   const lines = kitchenLines(order, now);
   const rounds = roundsOf(lines);
   const sum = (f: (l: KitchenLine) => boolean) => lines.filter(f).reduce((s, l) => s + l.quantity, 0);
@@ -225,7 +249,22 @@ export function orderKitchenSummary(order: Order, now: number = Date.now()): Ord
 
   let label: string;
   let tone: OrderKitchenSummary["tone"];
-  if (order.status === "paid") {
+  if (!kitchenOn) {
+    // As before kitchen status: only whether everything went to the kitchen.
+    if (order.status === "paid") {
+      label = "Lunas";
+      tone = "paid";
+    } else if (totalQty === 0) {
+      label = "Kosong";
+      tone = "empty";
+    } else if (unprintedQty > 0) {
+      label = unprintedQty === totalQty ? "Belum dicetak" : `${unprintedQty} belum dicetak`;
+      tone = "unprinted";
+    } else {
+      label = "Sudah dicetak";
+      tone = "served";
+    }
+  } else if (order.status === "paid") {
     label = cookingQty > 0 ? `Lunas · diantar ${servedQty}/${totalQty}` : "Lunas";
     tone = "paid";
   } else if (totalQty === 0) {
@@ -298,7 +337,9 @@ export function notYetServed(
     if (!live(i)) continue;
     const state = itemState(i);
     if (state === "unprinted") unprinted += i.quantity;
-    else if (state === "cooking" && isDineIn) unserved += i.quantity - unitsOut(i);
+    // With the kitchen system off nobody marks lines served, so every
+    // printed line would count: only the unprinted ones are worth asking about.
+    else if (state === "cooking" && isDineIn && alarmRule.kitchenEnabled) unserved += i.quantity - unitsOut(i);
   }
   return { unprinted, unserved };
 }
