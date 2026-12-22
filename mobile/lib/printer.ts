@@ -448,7 +448,7 @@ export async function printTableQrCodes(
         await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.CENTER);
         if (t.area) await BluetoothEscposPrinter.printText(`${t.area}\n`, {});
         await BluetoothEscposPrinter.printText(`${t.label}\n`, { widthtimes: 1, heigthtimes: 1 });
-        await BluetoothEscposPrinter.printText('Pindai untuk memesan\n', {});
+        await BluetoothEscposPrinter.printText('Scan untuk memesan\n', {});
         await BluetoothEscposPrinter.printQRCode(t.url, QR_DOTS, QR_CORRECTION_M);
         await BluetoothEscposPrinter.printText('\n\n\n', {});
       }
