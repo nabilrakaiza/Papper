@@ -429,8 +429,13 @@ Baru, Meja, the pin icon, Gabung meja) follows it. Superadmin, Profil → **Meja
    Adding areas and tables doesn't ask; the bulk add shows its preview.
 5. **Stickers:** **Cetak QR area** on an area's header, or **Cetak QR semua
    area** for every active table, in area order and each area's table order. On the tablet they go to the thermal printer;
-   on the web, to an A4 sheet. Each sticker shows the area's name over the
-   table's code, and the customer's page shows both ("Area Jurang · J3-02").
+   on the web, they become two-sided 8 x 12 cm cards for the table stands, four
+   to an A4 sheet: the QR on the front, "Cara Pesan" on the back. Print them on
+   A4 at **100% scale**, **two-sided, flip on long edge**. Print one sheet
+   first: the line at the bottom must measure 5 cm, and the cut marks on both
+   sides must meet when the sheet is held up to a light. All 48 seats take 12
+   sheets. Both show the area's name with the table's code, and the customer's
+   page shows both ("Area Jurang · J3-02").
 
 The café's seating at launch (48 seats), each area in this order: Area Bar
 B-01…B-05; Deck Atas D-01…D-05; Gazebo Atas GA-01…GA-02; Gazebo Bawah

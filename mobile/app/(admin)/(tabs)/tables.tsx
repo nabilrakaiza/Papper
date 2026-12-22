@@ -4,8 +4,8 @@
 // and down, the order every picker shows); rename, move between areas and
 // retire tables; regenerate a table's QR when its sticker has been copied;
 // set the hours QR ordering is open; print the stickers for one area or all
-// of them (thermal printer on the tablet, an A4 sheet on web), each with its
-// area's name.
+// of them (thermal printer on the tablet; on web, two-sided 8 x 12 cm cards
+// for the table stands, lib/qrCards.ts), each with its area's name.
 //
 // Anything that changes what a printed sticker does or says asks first: Ganti
 // QR (the sticker stops working), Nonaktif (the table stops taking orders),
@@ -41,12 +41,12 @@ import {
   QrCode,
   Search,
 } from "lucide-react-native";
-import { toString as qrToSvg } from "qrcode";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "../../../context/AuthContext";
 import { DiningTableWithToken, NO_AREA_NAME, QrSettings, TableArea } from "../../../types/tables";
 import { tableOrderUrl } from "../../../lib/tableQr";
 import { printTableQrCodes, TableQrSticker } from "../../../lib/printer";
+import { printQrCards } from "../../../lib/printQrCards";
 import {
   compareTables,
   groupByArea,
@@ -60,37 +60,6 @@ import PrinterSelector from "../../../components/PrinterSelector";
 import { isConnectionError, NO_CONNECTION } from "../../../lib/errors";
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-function escapeHtml(s: string) {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-}
-
-/** Web only: an A4 sheet of QR cards in a new window, then the print dialog. */
-async function printSheetOnWeb(tables: TableQrSticker[]) {
-  const cards = await Promise.all(
-    tables.map(async (t) => {
-      const svg = await qrToSvg(t.url, { type: "svg", errorCorrectionLevel: "M", margin: 2 });
-      const area = t.area ? `<div class="area">${escapeHtml(t.area)}</div>` : "";
-      return `<div class="card">${area}<div class="label">${escapeHtml(t.label)}</div>${svg}<div class="hint">Pindai untuk memesan</div></div>`;
-    })
-  );
-  const w = window.open("", "_blank");
-  if (!w) return "Jendela cetak diblokir browser. Izinkan pop-up untuk situs ini.";
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>QR Meja</title>
-<style>
-  @page { size: A4; margin: 12mm; }
-  body { font-family: system-ui, sans-serif; margin: 0; }
-  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8mm; }
-  .card { border: 1px dashed #999; border-radius: 4mm; padding: 5mm; text-align: center; break-inside: avoid; }
-  .card svg { width: 45mm; height: 45mm; }
-  .area { font-size: 10pt; font-weight: 700; color: #444; text-transform: uppercase; letter-spacing: 0.5pt; }
-  .label { font-size: 16pt; font-weight: 800; margin-bottom: 2mm; }
-  .hint { font-size: 9pt; color: #555; margin-top: 1mm; }
-</style></head><body><div class="grid">${cards.join("")}</div>
-<script>window.onload = () => { window.print(); };</script></body></html>`);
-  w.document.close();
-  return null;
-}
 
 function rpcError(error: any, fallback: string, duplicate = "Nama meja sudah dipakai.") {
   if (isConnectionError(error)) return NO_CONNECTION;
@@ -671,8 +640,9 @@ export default function TablesScreen() {
     }
     setError(null);
     if (Platform.OS === "web") {
-      const err = await printSheetOnWeb(items);
+      const err = await printQrCards(items);
       if (err) setError(err);
+      else setNotice("Kartu QR siap dicetak. Pilih A4, skala 100%, bolak-balik, balik di sisi panjang (flip on long edge).");
       return;
     }
     // On the tablet: pick the printer, then print to it.

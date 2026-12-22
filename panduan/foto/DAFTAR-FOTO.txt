@@ -86,7 +86,7 @@ S: akun superadmin, aplikasi di HP (S-01 diambil di HP kasir)
   [x] S-07  Perbandingan Agustus dan September
   [x] S-08  Meja &amp; QR: jam pemesanan QR dan daftar area
   [x] S-09  Menambah J3-01 sampai J3-05 ke Area Jurang
-  [x] S-10  Lembar A4 stiker QR untuk Area Jurang
+  [x] S-10  Lembar kartu QR: sisi depan (kiri) dan sisi belakang (kanan)
   [x] S-11  Halaman Alarm dapur
   [x] S-12  Daftar member dan bagian Promo member
   [x] S-13  Formulir Promo baru: Pastry 15% untuk Januari

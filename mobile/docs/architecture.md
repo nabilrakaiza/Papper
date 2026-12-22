@@ -425,8 +425,14 @@ pauses QR ordering for everyone.
 build uses its own origin). `components/QrCodeView.tsx` draws them with
 `react-native-svg` from the `qrcode` package's matrix; the superadmin prints
 them on the thermal printer (`printTableQrCodes`, the printer module's own
-`printQRCode`) or, on web, as an A4 sheet through the browser. Each sticker
-carries its area's name above the table's code. Printing is per area
+`printQRCode`) or, on web, as cards for the table stands through the browser.
+The cards are 80 x 120 mm, four to an A4 sheet, with the QR on the front and
+"Cara Pesan" on the back (`lib/qrCards.ts` lays them out, `printQrCards.web.ts`
+opens the print window). Each front page is followed by its back page with the
+two columns swapped, so a sheet printed two-sided and turned on its **long**
+edge has every back behind its front. Every back is the same. "Cara Pesan"
+quotes the customer page's buttons, so change both together. Each sticker or
+card carries its area's name with the table's code. Printing is per area
 (**Cetak QR area**) or for every active table (**Cetak QR semua area**), in
 area order.
 
