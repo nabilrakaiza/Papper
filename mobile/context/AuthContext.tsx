@@ -61,6 +61,11 @@ const AuthContext = createContext<AuthContextType>({
   clearAuthError: () => {},
 });
 
+/** How long the startup spinner, or a login, waits before offering a retry. */
+const STARTUP_WAIT_MS = 10_000;
+const NO_ANSWER = "Server belum menjawab. Periksa jaringan Anda, lalu coba lagi.";
+const LOAD_FAILED = "Terjadi kesalahan. Silakan coba lagi.";
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -75,7 +80,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // screen half-way.
   const [setupRequested, setSetupRequested] = useState(false);
 
-  const retryProfile = () => setProfileAttempt((n) => n + 1);
+  const retryProfile = () => {
+    setLoading(true);
+    setProfileAttempt((n) => n + 1);
+  };
 
   // supabase-js runs onAuthStateChange callbacks while holding its internal auth
   // lock, and every supabase.from()/auth.* call awaits that same lock to attach
@@ -101,6 +109,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Restoring the saved login can hang too: an expired token (every morning) is
+  // refreshed over the network before the callback above hears anything. The
+  // refresh carries on behind the retry screen and signs in when it succeeds.
+  useEffect(() => {
+    if (!loading || session) return;
+    const timer = setTimeout(() => {
+      setProfileError(NO_ANSWER);
+      setLoading(false);
+    }, STARTUP_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [loading, session]);
+
   const userId = session?.user.id ?? null;
 
   // Keyed on the access token, not the user id.
@@ -118,7 +138,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     let cancelled = false;
 
-    (async () => {
+    // A request that hangs neither returns nor throws, so nothing below would
+    // ever end the wait. Only the waiting is given up: an answer that comes
+    // later is still used, and clears the error by itself.
+    const slowTimer = setTimeout(() => {
+      setProfileError(NO_ANSWER);
+      setLoading(false);
+    }, STARTUP_WAIT_MS);
+
+    // Every way out goes through here.
+    const finish = () => {
+      clearTimeout(slowTimer);
+      setLoading(false);
+    };
+
+    const loadProfile = async () => {
       const { data, error } = await supabase
         .from("profiles")
         .select("id, role, name")
@@ -134,7 +168,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // them on a screen that cannot work offline either.
       if (error && isConnectionError(error)) {
         setProfileError(NO_CONNECTION);
-        setLoading(false);
+        finish();
         return;
       }
 
@@ -142,7 +176,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.error("Error fetching profile:", error);
         setProfile(null);
         setProfileError(null);
-        setLoading(false);
+        finish();
         return;
       }
 
@@ -154,7 +188,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(prof);
         setGate("inactive");
         setProfileError(null);
-        setLoading(false);
+        finish();
         return;
       }
 
@@ -176,7 +210,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (rejection) {
         setAuthError(rejection);
         setProfile(null);
-        setLoading(false);
+        finish();
         // Don't keep the rejected session around. Safe to await here — we are
         // outside the auth-state-change callback, so no lock is held.
         await supabase.auth.signOut();
@@ -193,7 +227,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (aalError) {
         if (isConnectionError(aalError)) {
           setProfileError(NO_CONNECTION);
-          setLoading(false);
+          finish();
           return;
         }
         console.error("Error reading assurance level:", aalError);
@@ -216,11 +250,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (enrolled) setSetupRequested(false);
       setGate(nextGate);
       setProfileError(null);
-      setLoading(false);
-    })();
+      finish();
+    };
+
+    loadProfile().catch((e) => {
+      if (cancelled) return;
+      console.error("Loading the profile threw:", e);
+      setProfileError(LOAD_FAILED);
+      finish();
+    });
 
     return () => {
       cancelled = true;
+      clearTimeout(slowTimer);
     };
   }, [userId, accessToken, profileAttempt]);
 
