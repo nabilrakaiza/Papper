@@ -35,15 +35,16 @@ type Target = {
  * redirect sends them to. Deliberately one function -- a guard that disagreed
  * with the redirect would hold the spinner forever.
  *
- * Null means there is nothing to decide: a session whose profile could not be
- * fetched, which gets the retry screen rather than a redirect.
+ * Null means there is nothing to decide: a saved login that could not be
+ * restored yet, or a session whose profile could not be fetched. Both get the
+ * retry screen rather than a redirect.
  */
 function targetFor(
   session: unknown,
   role: string | undefined,
   profileError: string | null
 ): Target | null {
-  if (!session) return { group: "(auth)", path: "/(auth)/login" };
+  if (!session) return profileError ? null : { group: "(auth)", path: "/(auth)/login" };
   // The superadmin lands on Ringkasan, the summary of everything.
   if (role === "superadmin") return { group: "(admin)", path: "/(admin)/(tabs)/ringkasan" };
   if (role === "admin") return { group: "(admin)", path: "/(admin)/(tabs)" };
@@ -132,11 +133,12 @@ function RootNavigator() {
     return <Spinner />;
   }
 
-  // A valid session whose profile could not be fetched. Sending the user to log
+  // A saved login that could not be restored in time, or a valid session whose
+  // profile could not be fetched. Sending the user to log
   // in was the worst available option: they cannot sign in without a network
   // either, and the attempt reports itself as a wrong password. Hold here and
   // offer the two things that can actually help.
-  if (session && !profile && profileError) {
+  if (!profile && profileError) {
     return (
       <View className="flex-1 items-center justify-center bg-gray-100 px-8">
         <Text className="text-base font-black text-gray-900 mb-2 text-center">
@@ -148,17 +150,21 @@ function RootNavigator() {
 
         <TouchableOpacity
           onPress={retryProfile}
-          className="w-full bg-blue-500 rounded-2xl py-4 items-center mb-3"
+          disabled={loading}
+          className={`w-full rounded-2xl py-4 items-center mb-3 ${loading ? "bg-blue-300" : "bg-blue-500"}`}
         >
-          <Text className="text-sm font-extrabold text-white">Coba Lagi</Text>
+          <Text className="text-sm font-extrabold text-white">{loading ? "Mencoba..." : "Coba Lagi"}</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          onPress={signOut}
-          className="w-full border-2 border-gray-200 rounded-2xl py-3 items-center"
-        >
-          <Text className="text-sm font-extrabold text-gray-500">Keluar</Text>
-        </TouchableOpacity>
+        {/* Signing out would wait behind a login still being restored. */}
+        {session && (
+          <TouchableOpacity
+            onPress={signOut}
+            className="w-full border-2 border-gray-200 rounded-2xl py-3 items-center"
+          >
+            <Text className="text-sm font-extrabold text-gray-500">Keluar</Text>
+          </TouchableOpacity>
+        )}
       </View>
     );
   }

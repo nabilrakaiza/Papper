@@ -216,9 +216,29 @@ next page load then waits on a lock nothing will ever release. Hit
 repeatedly while testing on `expo start --web` with frequent reloads —
 normal usage doesn't reload nearly often enough to trigger it in practice.
 
-No code fix applied; if it starts happening in real usage rather than during
+The page now offers **Coba Lagi** after 10 seconds instead of spinning forever,
+but the lock itself is not fixed, so a hard refresh is still the way out. If it
+starts happening in real usage rather than during
 rapid manual testing, look at `auth.lock` in `createClient`'s options in
 `lib/supabase.ts`.
+
+### "Tidak bisa memuat profil" at startup or after logging in
+
+The app has a login but could not finish loading the account. It used to sit on
+the loading spinner with no way out but a restart. Now it waits 10 seconds
+(`STARTUP_WAIT_MS` in `context/AuthContext.tsx`) and offers **Coba Lagi**. The
+message says which case it is:
+
+- **"Server belum menjawab"**: no answer in 10 seconds, usually weak Wi-Fi. A
+  late answer is still used, so the screen can clear by itself.
+- **"Tidak ada koneksi internet"**: the request failed outright.
+- **"Terjadi kesalahan"**: something threw. The console has "Loading the
+  profile threw" with the error.
+
+Without **Keluar** on the screen, the saved login itself is still being
+restored: an expired token is refreshed over the network first. Login requests
+are cut off after 20 seconds (`lib/supabase.ts`) so supabase-js can try again;
+other requests are not, because a slow write may still have been saved.
 
 ### An old debug APK behaves strangely after dependency changes
 
