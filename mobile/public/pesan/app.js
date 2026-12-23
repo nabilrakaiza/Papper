@@ -130,6 +130,20 @@
     ]);
   }
 
+  // Main dishes, then drinks, then the extras. The names are the app's own
+  // (data/menu.ts), but the order is the customer's: the app sorts by station.
+  // A category missing here still shows, after these.
+  var CATEGORY_ORDER = [
+    "Nasi", "Ayam", "Sapi", "Udang", "Ikan", "Steak", "Burger", "Pasta", "Paketan",
+    "Coffee", "Drinks", "Milkshake", "Juice",
+    "Snacks", "Pastry", "Dessert", "Additions", "Lain Lain",
+  ];
+
+  function categoryRank(cat) {
+    var i = CATEGORY_ORDER.indexOf(cat);
+    return i < 0 ? CATEGORY_ORDER.length : i;
+  }
+
   function renderMenu() {
     var list = $("menu-list");
     var nav = $("categories");
@@ -142,6 +156,8 @@
       if (!groups[m.category]) { groups[m.category] = []; order.push(m.category); }
       groups[m.category].push(m);
     });
+    // qr_menu sends them A to Z, which unknown categories keep among themselves.
+    order.sort(function (a, b) { return categoryRank(a) - categoryRank(b); });
 
     order.forEach(function (cat, idx) {
       var anchor = "cat-" + idx;
