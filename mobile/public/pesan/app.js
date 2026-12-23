@@ -150,9 +150,20 @@
     setQty(key, state.cart[key].qty + 1);
   }
 
+  // One more of a dish from the menu, asking first where the kitchen needs it.
+  function addOne(item) {
+    if (CHOICES[item.id]) openChoices(item);
+    else addLine(String(item.id), item.id, "");
+  }
+
   // In the menu. A dish with choices always asks again: two portions may not
   // be the same.
+  // The buffets need 20 people and a day's notice, so the table can read about
+  // them but not order one.
+  var AT_CASHIER = { 147: true, 148: true, 149: true };
+
   function menuStepper(item) {
+    if (AT_CASHIER[item.id]) return el("div", { className: "at-cashier", text: "Pesan lewat kasir" });
     var asks = CHOICES[item.id];
     if (!asks && state.cart[item.id]) return lineStepper(String(item.id));
     var qty = asks ? menuQty(item.id) : 0;
@@ -160,7 +171,7 @@
       qty ? el("span", { className: "qty", text: qty + "×" }) : null,
       el("button", {
         className: "add-only", text: "Tambah", disabled: state.canOrder ? null : "disabled",
-        onclick: function () { if (asks) openChoices(item); else addLine(String(item.id), item.id, ""); },
+        onclick: function () { addOne(item); },
       }),
     ]);
   }
@@ -183,6 +194,53 @@
       plus,
     ]);
   }
+
+  // --- photos and descriptions ----------------------------------------------
+
+  var DETAILS = window.PAPPER_DETAILS || {};
+  var detailItem = null;
+  var afterDetail = null; // what to do once the sheet has closed
+
+  function photoUrl(id, small) {
+    return "foto/" + id + (small ? "-s" : "") + ".webp";
+  }
+
+  function openDetail(item) {
+    var more = DETAILS[item.id];
+    detailItem = item;
+    $("detail-photo").hidden = !more.photo;
+    if (more.photo) {
+      // The small one is already here; show it until the large one is.
+      $("detail-photo").style.backgroundImage = "url(" + photoUrl(item.id, true) + ")";
+      $("detail-photo").firstElementChild.src = photoUrl(item.id, false);
+    }
+    $("detail-title").textContent = item.name;
+    $("detail-text").textContent = more.text || "";
+    $("detail-price").textContent = rupiah(item.price);
+    $("detail-add").disabled = !state.canOrder;
+    $("detail-add").hidden = !!AT_CASHIER[item.id];
+    $("detail-cashier").hidden = !AT_CASHIER[item.id];
+    $("detail-sheet").hidden = false;
+    $("detail-sheet").firstElementChild.scrollTop = 0;
+    // So the phone's back button closes the sheet, not the page and its cart.
+    history.pushState({ detail: true }, "");
+  }
+
+  $("detail-close").addEventListener("click", function () { history.back(); });
+  $("detail-sheet").addEventListener("click", function (e) { if (e.target === $("detail-sheet")) history.back(); });
+  $("detail-add").addEventListener("click", function () {
+    var item = detailItem;
+    afterDetail = function () { addOne(item); };
+    history.back();
+  });
+  window.addEventListener("popstate", function () {
+    hideChoices();
+    $("detail-sheet").hidden = true;
+    $("detail-photo").firstElementChild.removeAttribute("src");
+    var next = afterDetail;
+    afterDetail = null;
+    if (next) next();
+  });
 
   // --- choices --------------------------------------------------------------
   //
@@ -327,7 +385,6 @@
   $("choice-add").addEventListener("click", addChosen);
   $("choice-close").addEventListener("click", function () { history.back(); });
   $("choice-sheet").addEventListener("click", function (e) { if (e.target === $("choice-sheet")) history.back(); });
-  window.addEventListener("popstate", hideChoices);
 
   // Main dishes, then drinks, then the extras. The names are the app's own
   // (data/menu.ts), but the order is the customer's: the app sorts by station.
@@ -398,6 +455,22 @@
     if (window.scrollY > start) window.scrollTo(0, start);
   }
 
+  // Name, price, and what we have of a photo and a description. Tapping it
+  // shows both in full.
+  function menuRow(item) {
+    var more = DETAILS[item.id] || {};
+    var about = el(more.text || more.photo ? "button" : "div", { className: "about" }, [
+      more.photo ? el("img", { loading: "lazy", alt: "", width: "76", height: "76", src: photoUrl(item.id, true) }) : null,
+      el("span", { className: "about-text" }, [
+        el("span", { className: "name", text: item.name }),
+        more.text ? el("span", { className: "about-line", text: more.text }) : null,
+        el("span", { className: "price", text: rupiah(item.price) }),
+      ]),
+    ]);
+    if (more.text || more.photo) about.addEventListener("click", function () { openDetail(item); });
+    return el("div", { className: "item" }, [about, menuStepper(item)]);
+  }
+
   function renderMenu() {
     var list = $("menu-list");
     var nav = $("categories");
@@ -429,13 +502,7 @@
       }));
       var section = el("div", { className: "category", id: anchor }, [el("h3", { text: cat })]);
       groups[cat].forEach(function (item) {
-        section.appendChild(el("div", { className: "item" }, [
-          el("div", {}, [
-            el("div", { className: "name", text: item.name }),
-            el("div", { className: "price", text: rupiah(item.price) }),
-          ]),
-          menuStepper(item),
-        ]));
+        section.appendChild(menuRow(item));
       });
       list.appendChild(section);
     });

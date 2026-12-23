@@ -157,6 +157,24 @@ h2 { margin: 10px 0 12px; }
 .call-dismiss { border: 0; background: none; font-size: 24px; line-height: 1; color: #6b7280; padding: 6px 8px; }
 .k-off { background: #fee2e2; color: #b91c1c; }
 
+/* A dish in the menu, and the sheet with its photo and description. */
+.about { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; border: 0; padding: 0; background: none; font: inherit; color: inherit; text-align: left; }
+button.about { cursor: pointer; }
+.about img { flex: none; width: 76px; height: 76px; border-radius: 12px; object-fit: cover; background: #e5e7eb; }
+.about-text { min-width: 0; }
+.about-text > span { display: block; }
+.about-text > .about-line {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  color: #6b7280; font-size: 13px; line-height: 1.35; margin-top: 2px;
+}
+.item > .stepper { flex: none; }
+.at-cashier { flex: none; width: 84px; text-align: center; font-size: 13px; font-weight: 700; line-height: 1.3; color: #92400e; }
+.detail-cashier { margin: 0; padding: 14px; border-radius: 14px; background: #ffedd5; color: #92400e; text-align: center; font-weight: 800; }
+.detail-photo { background: #e5e7eb center/cover; border-radius: 16px; overflow: hidden; margin-bottom: 14px; aspect-ratio: 1; max-height: 56vh; width: 100%; }
+.detail-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.detail-text { margin: 8px 0; font-size: 16px; line-height: 1.5; color: #374151; }
+.detail-price { margin: 0 0 14px; font-weight: 900; font-size: 18px; }
+
 /* Choosing a spice level, a sauce, or what is in a package. */
 .choice-head { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 8px; }
 .choice-head h3 { margin: 0; font-size: 15px; font-weight: 900; }
