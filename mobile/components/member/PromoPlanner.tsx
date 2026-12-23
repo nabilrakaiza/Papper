@@ -669,7 +669,7 @@ export function PromoPlanner({ isSuperadmin }: { isSuperadmin: boolean }) {
       <View className="flex-row items-start gap-1.5 mb-2">
         <CalendarClock size={12} color="#9ca3af" style={{ marginTop: 2 }} />
         <Text className="text-[11px] font-bold text-gray-400 flex-1">
-          Hanya untuk member aktif. Kasir memasangnya dengan tombol Promo di panel member. Promo bisa diubah sampai
+          Hanya untuk member. Kasir memasangnya dengan tombol Promo di panel member. Promo bisa diubah sampai
           bulannya mulai, lalu terkunci{isSuperadmin ? " dan hanya bisa diakhiri lebih awal dengan alasan" : ""}.
           {isSuperadmin ? "" : " Hanya superadmin yang membuat dan mengakhiri promo."}
         </Text>

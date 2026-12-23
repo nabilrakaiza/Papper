@@ -22,29 +22,14 @@ function rupiah(n: number): string {
   return "Rp " + Math.round(n).toLocaleString("id-ID");
 }
 
-function dateLabel(iso: string): string {
-  return new Date(iso).toLocaleDateString("id-ID", {
+/** "1990-12-31" → "31 Desember 1990". */
+function birthdayLabel(iso: string): string {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString("id-ID", {
     day: "numeric",
-    month: "short",
+    month: "long",
     year: "numeric",
-    timeZone: "Asia/Jakarta",
+    timeZone: "UTC",
   });
-}
-
-/** True when the order carries the "Member Baru" line. */
-export function hasMembershipLine(order: Order, settings: MemberSettings | null): boolean {
-  const id = settings?.membership_menu_id;
-  return id != null && order.items.some((i) => i.menuId === id);
-}
-
-/**
- * True when the order sells a membership but nobody is linked to receive it.
- * The payment screen refuses to take payment then: the database would grant
- * no membership year without a member, and the customer would have paid for
- * nothing.
- */
-export function membershipNeedsMember(order: Order, settings: MemberSettings | null): boolean {
-  return hasMembershipLine(order, settings) && !order.memberId;
 }
 
 type Props = {
@@ -54,21 +39,25 @@ type Props = {
   disabled: boolean;
   /** Reload the order after a change, so totals and lines update. */
   onChanged: () => Promise<void>;
+  /** True while the customer still has to be asked about a promo that fits. */
+  onAskPromo: (asking: boolean) => void;
 };
 
 /**
  * The member block on the payment screen: link a member by WhatsApp number,
- * see their status, stamps, birthday and this month's promos, and put a
+ * see their stamps, birthday and this month's promos, and put a
  * benefit or a promo on an eligible line. Every check is the database's; the buttons shown here
  * are only the ones likely to be accepted.
  */
-export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
+export function MemberPanel({ order, settings, disabled, onChanged, onAskPromo }: Props) {
   const [card, setCard] = useState<MemberCard | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  // The line waiting on "is it going into their tumbler?" before the discount.
-  const [tumblerItem, setTumblerItem] = useState<OrderItem | null>(null);
+  // The line waiting on "have you seen their ID?" before the birthday treat.
+  const [birthdayItem, setBirthdayItem] = useState<OrderItem | null>(null);
+  // The member who said no to this month's promo on this order.
+  const [promoDeclinedBy, setPromoDeclinedBy] = useState<number | null>(null);
   // The promo buttons, priced by the database for this order as it stands.
   const [quote, setQuote] = useState<PromoQuote | null>(null);
 
@@ -104,6 +93,26 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
     };
   }, [order.id, order.status, order.memberId, benefitSignature]);
 
+  const lineLocked = (i: OrderItem) => paymentFor(order, i.customerNum ?? 1) !== undefined;
+
+  /** The promos the database would accept on this line now, with the amount. */
+  const promosFor = (i: OrderItem) =>
+    !card || i.discountKind || lineLocked(i)
+      ? []
+      : (quote?.options ?? []).filter((o) => o.item_id === i.id);
+
+  // A promo fits this order and nobody has said yes or no to it. Uses can be
+  // limited, so it is the customer's choice: the payment screen waits for it.
+  // Months without a promo never get here.
+  const askPromo =
+    order.status === "unpaid" &&
+    (quote?.applied.length ?? 0) === 0 &&
+    promoDeclinedBy !== order.memberId &&
+    order.items.some((i) => promosFor(i).length > 0);
+  useEffect(() => {
+    onAskPromo(askPromo);
+  }, [askPromo, onAskPromo]);
+
   if (!settings) return null;
 
   const run = async (action: () => Promise<string | null>) => {
@@ -120,62 +129,30 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
 
   const frozen = disabled || busy || order.status !== "unpaid";
   const anyBenefit = order.items.some((i) => i.discountKind);
-  const membershipLine = hasMembershipLine(order, settings);
-  const usedOnOrder = (kind: MemberBenefitKind) => order.items.some((i) => i.discountKind === kind);
-  const lineLocked = (i: OrderItem) => paymentFor(order, i.customerNum ?? 1) !== undefined;
-
-  const drinks = settings.drink_categories;
-  const rewards = settings.reward_categories;
+  // The birthday treat needs an order of a minimum size, counted the way the
+  // database does: menu prices of every line, before discounts and tax.
+  const spend = order.items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  const birthdayShort = Math.max(settings.birthday_min_spend - spend, 0);
 
   /** Which benefits could go on this line right now. */
   const optionsFor = (i: OrderItem): MemberBenefitKind[] => {
     if (!card || i.menuId == null || !i.category || i.discountKind || lineLocked(i)) return [];
+    if (!settings.reward_categories.includes(i.category)) return [];
     const options: MemberBenefitKind[] = [];
-    const isDrink = drinks.includes(i.category);
-    const isReward = rewards.includes(i.category);
-    if (isDrink && membershipLine && !usedOnOrder("welcome")) options.push("welcome");
-    if (card.status === "active") {
-      if (isReward && card.reward_available) options.push("reward");
-      if (isReward && card.birthday_available) options.push("birthday");
-      if (isDrink && !usedOnOrder("tumbler")) options.push("tumbler");
-    }
+    if (card.reward_available) options.push("reward");
+    if (card.birthday_available && birthdayShort === 0) options.push("birthday");
     return options;
   };
 
-  const amountFor = (i: OrderItem, kind: MemberBenefitKind) =>
-    kind === "tumbler"
-      ? Math.min(i.price, settings.tumbler_discount)
-      : Math.min(i.price, settings.reward_cap);
+  /** Both benefits make one unit free, up to the cap. */
+  const amountFor = (i: OrderItem) => Math.min(i.price, settings.reward_cap);
 
-  /** The promos the database would accept on this line now, with the amount. */
-  const promosFor = (i: OrderItem) =>
-    !card || card.status !== "active" || i.discountKind || lineLocked(i)
-      ? []
-      : (quote?.options ?? []).filter((o) => o.item_id === i.id);
   const appliedPromo = (i: OrderItem) => quote?.applied.find((a) => a.item_id === i.id);
+
+  const rewardsReady = card ? Math.floor(card.stamps / card.stamps_per_reward) : 0;
 
   const lines = order.items.filter(
     (i) => i.discountKind || optionsFor(i).length > 0 || promosFor(i).length > 0
-  );
-
-  const statusBadge = card && (
-    <View
-      className={`rounded-full px-2.5 py-0.5 ${
-        card.status === "active" ? "bg-green-100" : card.status === "expired" ? "bg-red-100" : "bg-amber-100"
-      }`}
-    >
-      <Text
-        className={`text-[11px] font-extrabold ${
-          card.status === "active" ? "text-green-700" : card.status === "expired" ? "text-red-600" : "text-amber-700"
-        }`}
-      >
-        {card.status === "active"
-          ? `Aktif s/d ${card.expires_at ? dateLabel(card.expires_at) : "-"}`
-          : card.status === "expired"
-            ? `Berakhir ${card.expires_at ? dateLabel(card.expires_at) : ""}`
-            : "Belum aktif"}
-      </Text>
-    </View>
   );
 
   return (
@@ -198,37 +175,19 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
       </View>
 
       {!order.memberId ? (
-        <>
-          <MemberLookup
-            disabled={frozen}
-            onSelect={(m) => run(() => setOrderMember(order.id, m.id))}
-          />
-          {membershipLine && (
-            <Text className="text-xs font-bold text-red-500 mt-2">
-              Pesanan ini membeli Member Baru. Cari atau daftarkan membernya dulu sebelum bayar.
-            </Text>
-          )}
-        </>
+        <MemberLookup
+          disabled={frozen}
+          onSelect={(m) => run(() => setOrderMember(order.id, m.id))}
+        />
       ) : loading && !card ? (
         <ActivityIndicator size="small" color="#7c3aed" />
       ) : card ? (
         <>
-          <View className="flex-row items-center justify-between flex-wrap gap-2">
-            <View>
-              <Text className="text-base font-black text-gray-900">{card.name}</Text>
-              <Text className="text-xs font-bold text-gray-400">{formatPhone(card.phone)}</Text>
-            </View>
-            {statusBadge}
-          </View>
+          <Text className="text-base font-black text-gray-900">{card.name}</Text>
+          <Text className="text-xs font-bold text-gray-400">{formatPhone(card.phone)}</Text>
 
-          {card.status === "pending" && membershipLine && (
-            <Text className="text-xs font-bold text-amber-700 mt-2">
-              Membership aktif setelah pesanan ini dibayar.
-            </Text>
-          )}
-
-          {/* Stamps */}
-          <View className="flex-row items-center gap-1.5 mt-3">
+          {/* Stamps: fifteen dots do not fit one line on a phone. */}
+          <View className="flex-row flex-wrap items-center gap-1.5 mt-3">
             {Array.from({ length: card.stamps_per_reward }, (_, k) => (
               <View
                 key={k}
@@ -245,23 +204,27 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
             <View className="flex-row items-center gap-1.5 mt-1.5">
               <Gift size={13} color="#7c3aed" />
               <Text className="text-xs font-bold text-violet-700">
-                Reward tersedia: 1 minuman/dessert gratis s/d {rupiah(settings.reward_cap)}
+                {rewardsReady > 1 ? `${rewardsReady} reward tersedia` : "Reward tersedia"}: 1 minuman, dessert atau
+                pastry gratis s/d {rupiah(settings.reward_cap)}
               </Text>
             </View>
           )}
           <Text className="text-[11px] font-bold text-gray-400 mt-1">
-            1 stempel tiap pesanan di atas {rupiah(settings.stamp_min_total)} (setelah diskon & pajak), diberikan saat lunas.
+            1 stempel tiap kelipatan {rupiah(settings.stamp_every)} dari total (setelah diskon & pajak), diberikan saat
+            lunas. {card.stamps_per_reward} stempel = 1 reward.
           </Text>
 
           {/* Birthday */}
           {card.days_to_birthday !== null && (
             <View className="flex-row items-center gap-1.5 mt-2">
               <Cake size={13} color={card.birthday_available ? "#db2777" : "#9ca3af"} />
-              <Text className={`text-xs font-bold ${card.birthday_available ? "text-pink-600" : "text-gray-400"}`}>
+              <Text className={`shrink text-xs font-bold ${card.birthday_available ? "text-pink-600" : "text-gray-400"}`}>
                 {card.birthday_available
-                  ? "Hadiah ulang tahun bisa dipakai sekarang"
+                  ? birthdayShort > 0
+                    ? `Hadiah ulang tahun: minimal pesanan ${rupiah(settings.birthday_min_spend)}, kurang ${rupiah(birthdayShort)}`
+                    : "Hadiah ulang tahun bisa dipakai sekarang"
                   : card.birthday_used
-                    ? "Hadiah ulang tahun tahun ini sudah dipakai"
+                    ? "Hadiah ulang tahun ini sudah dipakai"
                     : card.days_to_birthday > 0
                       ? `Ulang tahun dalam ${card.days_to_birthday} hari`
                       : `Ulang tahun ${-card.days_to_birthday} hari lalu`}
@@ -270,7 +233,7 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
           )}
 
           {/* This month's promos: applied per line below, priced by the database. */}
-          {card.status === "active" && (card.promos ?? []).length > 0 && (
+          {(card.promos ?? []).length > 0 && (
             <View className="bg-white rounded-2xl px-3 py-2.5 mt-3">
               <View className="flex-row items-center gap-1.5 mb-1">
                 <Tag size={13} color="#7c3aed" />
@@ -299,8 +262,26 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
             </View>
           )}
 
+          {askPromo && (
+            <View className="bg-pink-50 border-2 border-pink-200 rounded-2xl px-3 py-2.5 mt-3">
+              <Text className="text-sm font-extrabold text-pink-700">
+                Tanya pelanggan dulu: mau pakai promo ini?
+              </Text>
+              <Text className="text-xs font-bold text-gray-600 mt-0.5">
+                Kalau mau, tekan tombol Promo di itemnya. Pembayaran bisa dilanjutkan setelah dijawab.
+              </Text>
+              <TouchableOpacity
+                onPress={() => setPromoDeclinedBy(order.memberId ?? null)}
+                disabled={frozen}
+                className="self-start bg-white border-2 border-gray-200 rounded-xl px-3 py-1.5 mt-2"
+              >
+                <Text className="text-xs font-extrabold text-gray-600">Tidak pakai promo</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
           {/* A free-text promo from the old editor: shown as text, applied by hand. */}
-          {card.promo && card.status === "active" && (
+          {card.promo && (
             <View className="bg-white rounded-2xl px-3 py-2.5 mt-3">
               <View className="flex-row items-center gap-1.5">
                 <Megaphone size={13} color="#7c3aed" />
@@ -345,8 +326,8 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
                         <TouchableOpacity
                           key={kind}
                           onPress={() =>
-                            kind === "tumbler"
-                              ? setTumblerItem(i)
+                            kind === "birthday"
+                              ? setBirthdayItem(i)
                               : run(() => applyMemberBenefit(i.id!, kind))
                           }
                           disabled={frozen}
@@ -355,7 +336,7 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
                           }`}
                         >
                           <Text className={`text-xs font-extrabold ${frozen ? "text-gray-400" : "text-violet-700"}`}>
-                            {BENEFIT_LABEL[kind]} −{rupiah(amountFor(i, kind))}
+                            {BENEFIT_LABEL[kind]} −{rupiah(amountFor(i))}
                           </Text>
                         </TouchableOpacity>
                       ))}
@@ -389,22 +370,22 @@ export function MemberPanel({ order, settings, disabled, onChanged }: Props) {
       {busy && <ActivityIndicator size="small" color="#7c3aed" style={{ marginTop: 8 }} />}
       {!!error && <Text className="text-xs font-bold text-red-500 mt-2">{error}</Text>}
 
-      {/* The till can't see the cup, so the cashier confirms it. The discount
-          is for the drink served in the member's own tumbler, not in ours. */}
+      {/* Anyone can register with today's date as their birthday, so the
+          cashier looks at an ID before the treat is given. */}
       <ConfirmDialog
-        visible={tumblerItem !== null}
-        title="Diisi ke tumbler member?"
-        message={`Diskon tumbler hanya untuk minuman yang diisi ke tumbler milik member, bukan ke gelas atau cup dari kami.${
-          tumblerItem ? `\n\n${tumblerItem.name}: −${rupiah(Math.min(tumblerItem.price, settings.tumbler_discount))}` : ""
-        }`}
-        confirmLabel="Ya, di tumbler"
-        cancelLabel="Bukan"
+        visible={birthdayItem !== null}
+        title="Tanggal lahir sudah dicocokkan?"
+        message={`Lihat KTP atau identitas lain dulu. Hadiah ulang tahun hanya sekali tiap ulang tahun.${
+          card?.birthday ? `\n\nTanggal lahir terdaftar: ${birthdayLabel(card.birthday)}` : ""
+        }${birthdayItem ? `\n${birthdayItem.name}: −${rupiah(amountFor(birthdayItem))}` : ""}`}
+        confirmLabel="Ya, cocok"
+        cancelLabel="Batal"
         onConfirm={() => {
-          const item = tumblerItem;
-          setTumblerItem(null);
-          if (item) run(() => applyMemberBenefit(item.id!, "tumbler"));
+          const item = birthdayItem;
+          setBirthdayItem(null);
+          if (item) run(() => applyMemberBenefit(item.id!, "birthday"));
         }}
-        onCancel={() => setTumblerItem(null)}
+        onCancel={() => setBirthdayItem(null)}
       />
     </View>
   );

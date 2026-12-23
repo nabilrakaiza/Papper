@@ -1,6 +1,7 @@
-// Talking to the member functions (supabase/migrations/20261209180100_members.sql).
+// Talking to the member functions (supabase/migrations/20261209180100_members.sql,
+// as changed by 20261224120000_free_membership.sql).
 //
-// Every rule — who is active, how many stamps, whether a benefit may be used —
+// Every rule — how many stamps, whether a benefit may be used —
 // is decided by the database. These wrappers only carry the calls and turn the
 // database's refusal codes into sentences a cashier can act on.
 import { useCallback, useEffect, useState } from "react";
@@ -27,9 +28,8 @@ const REFUSAL_TEXT: Record<MemberRefusal, string> = {
   no_member: "Tautkan member ke pesanan dulu.",
   already_applied: "Item ini sudah memakai benefit lain.",
   not_eligible: "Benefit ini tidak berlaku untuk item ini.",
-  no_membership_line: "Minuman paket hanya untuk pesanan yang membeli Member Baru.",
   already_used: "Benefit ini sudah dipakai.",
-  not_active: "Membership tidak aktif.",
+  not_active: "Member ini tidak aktif.",
   not_enough_stamps: "Stempel belum cukup.",
   not_birthday: "Di luar periode ulang tahun.",
   invalid_phone: "Nomor WhatsApp tidak valid.",
@@ -40,7 +40,7 @@ const REFUSAL_TEXT: Record<MemberRefusal, string> = {
   no_data_consent: "Pelanggan harus setuju datanya disimpan.",
   promo_inactive: "Promo ini sedang tidak berjalan.",
   outside_window: "Di luar hari atau jam promo.",
-  min_spend: "Belanja belum mencapai minimum promo.",
+  min_spend: "Belanja belum mencapai minimum.",
   needs_two: "Beli 1 gratis 1 butuh minimal 2 item yang sama di baris ini.",
   order_limit: "Batas promo per pesanan sudah tercapai.",
   member_limit: "Jatah promo member ini bulan ini sudah habis.",
@@ -91,7 +91,7 @@ export async function fetchMemberSettings(): Promise<Result<MemberSettings>> {
   const { data, error } = await supabase
     .from("member_settings")
     .select(
-      "reward_cap, stamps_per_reward, stamp_min_total, tumbler_discount, birthday_window_days, membership_days, drink_categories, reward_categories, membership_menu_id"
+      "reward_cap, stamps_per_reward, stamp_every, birthday_window_days, birthday_min_spend, reward_categories"
     )
     .single();
   if (error || !data) return { data: null, error: failure(error) };
@@ -101,7 +101,7 @@ export async function fetchMemberSettings(): Promise<Result<MemberSettings>> {
 
 /**
  * The member settings, loaded once per app session and shared. Null while
- * loading, and on a database without the member migration — every member
+ * loading, and on a database without the member migrations — every member
  * affordance hides itself then.
  */
 export function useMemberSettings(): {
@@ -206,7 +206,7 @@ export async function eraseMember(memberId: number): Promise<string | null> {
 
 export async function fetchMemberDirectory(
   search: string,
-  filter: "active" | "expiring" | "expired" | "pending" | "consent" | null
+  filter: "consent" | null
 ): Promise<Result<MemberListRow[]>> {
   const { data, error } = await supabase.rpc("member_directory", {
     p_search: search.trim() || null,
@@ -223,7 +223,7 @@ export async function fetchMemberHistory(memberId: number): Promise<Result<Membe
 }
 
 export async function fetchPromoExport(): Promise<
-  Result<{ name: string; phone: string; consent_at: string | null; active: boolean }[]>
+  Result<{ name: string; phone: string; consent_at: string | null }[]>
 > {
   const { data, error } = await supabase.rpc("member_promo_export");
   if (error) return { data: null, error: failure(error) };
@@ -231,11 +231,11 @@ export async function fetchPromoExport(): Promise<
 }
 
 /** The consenting members as CSV, for WhatsApp Business broadcast lists or a spreadsheet. */
-export function promoCsv(rows: { name: string; phone: string; active: boolean }[]): string {
+export function promoCsv(rows: { name: string; phone: string }[]): string {
   const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
   return [
-    "nama,whatsapp,status",
-    ...rows.map((r) => [esc(r.name), r.phone, r.active ? "aktif" : "tidak aktif"].join(",")),
+    "nama,whatsapp",
+    ...rows.map((r) => [esc(r.name), r.phone].join(",")),
   ].join("\n");
 }
 

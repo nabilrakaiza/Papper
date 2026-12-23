@@ -343,7 +343,7 @@ where the account has it.
 | `push_devices`, `push_sends` | no client access at all; see [Push notifications](#push-notifications) |
 | `member_settings` | staff read; only `superadmin` updates, and only the setting columns |
 | `members` | `cashier`, `admin`, `superadmin` read (not `owner`); writes only through `register_member` / `update_member` / `erase_member` |
-| `member_periods`, `member_stamps`, `member_redemptions` | no client access; written by triggers and `apply_member_benefit`, read through the member RPCs |
+| `member_periods` (unused), `member_stamps`, `member_redemptions` | no client access; written by triggers and `apply_member_benefit`, read through the member RPCs |
 | `member_promos` | staff and `owner` read; only `superadmin` inserts, updates and deletes, and the `guard_member_promo` trigger narrows that to the calendar rules (see [Members](#members)) |
 
 `toggle_menu_availability(p_menu_id)` is a `SECURITY DEFINER` RPC any
@@ -508,14 +508,17 @@ money: the till proposes, the database decides.
   `app.pin_verified` works for cancellation. The trigger also refuses changing
   `menu_id` or `price` on a discounted row, so a free coffee can't be edited
   into something else. The columns lock with the rest of the row at payment.
-- **Stamps and memberships are never written by the client.** The tables have
-  no client grants; a trigger on `orders` grants them at payment and takes them
-  back when the order leaves `paid`, so reopening an order to shrink it below
-  Rp 100.000 costs the stamp.
+- **Stamps are never written by the client.** The table has no client grants; a
+  trigger on `orders` grants them at payment and takes them back when the order
+  leaves `paid`, so an order reopened and shrunk earns only what it is now
+  worth.
 - **A reward is reserved when applied**, so two open tabs can't spend the same
-  six stamps. `apply_member_benefit` locks the member row while it checks.
+  stamps. `apply_member_benefit` locks the member row while it checks.
 - **The birthday can't be moved to farm treats.** Once set, only a
-  superadmin can change it (`update_member` returns `birthday_locked`).
+  superadmin can change it (`update_member` returns `birthday_locked`), and
+  there is one treat per birthday. Joining is free and the treat works the same
+  day, so the first date is only as good as the ID the cashier checks: the till
+  asks them to confirm, and `created_by` and the redemption record who did.
 - **`orders.member_id` is frozen** once the order is paid, and while it carries
   a benefit, by the `guard_order_member` trigger.
 - **Promos are priced by the database.** `apply_member_promo` checks the
@@ -554,7 +557,7 @@ money: the till proposes, the database decides.
   exports it is responsible for where it goes.
 - A deletion request is `erase_member` (superadmin): it blanks the name, phone
   and birthday, clears both consents and marks the row erased. The stamps and
-  periods stay, anonymous, so past sales figures don't change.
+  benefits stay, anonymous, so past sales figures don't change.
 
 ## Hardening applied
 

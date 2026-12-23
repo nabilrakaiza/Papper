@@ -17,7 +17,7 @@ import { clampPercent, itemsSubtotal, orderTotal } from "../../../lib/constants"
 import { groupItems } from "../../../lib/orderItems";
 import { benefitLabel } from "../../../lib/memberBenefits";
 import { useMemberSettings } from "../../../lib/members";
-import { MemberPanel, membershipNeedsMember } from "@/components/member/MemberPanel";
+import { MemberPanel } from "@/components/member/MemberPanel";
 import { unprintedLatestBatch } from "../../../lib/receiptLayout";
 import {
   amountCollected,
@@ -390,6 +390,8 @@ export default function PaymentScreen() {
   const [methodOfPayment, setMethodOfPayment] = useState<PaymentMethod>("Cash");
   const [paymentAmount, setPaymentAmount] = useState("");
   const [editWarning, setEditWarning] = useState(false);
+  // A member promo fits this order and the customer has not been asked yet.
+  const [askPromo, setAskPromo] = useState(false);
   // The "pay anyway?" question: what it says, and the payment to go ahead with
   // if the cashier says yes. Null when nothing is being asked.
   const [payAnyway, setPayAnyway] = useState<{ message: string; proceed: () => void } | null>(null);
@@ -413,8 +415,6 @@ export default function PaymentScreen() {
   }
 
   const subtotal = itemsSubtotal(order.items);
-  // Selling a membership with nobody to give it to: refuse to take the money.
-  const needsMember = membershipNeedsMember(order, memberSettings);
   const discountPct = parseFloat(discount) || 0;
 
   // Prevent discount from exceeding 100% or dropping below 0%
@@ -776,6 +776,7 @@ export default function PaymentScreen() {
           settings={memberSettings}
           disabled={busy}
           onChanged={refetch}
+          onAskPromo={setAskPromo}
         />
 
         {/* Order summary */}
@@ -900,7 +901,7 @@ export default function PaymentScreen() {
                 customerNum={num}
                 discountPct={effectiveDiscount}
                 taxPct={effectiveTax}
-                busy={busy || needsMember}
+                busy={busy || askPromo}
                 onPay={handlePayerPaid}
                 onReprint={printShare}
               />
@@ -995,16 +996,16 @@ export default function PaymentScreen() {
         ) : (
           <TouchableOpacity
             onPress={() => handleConfirm()}
-            disabled={busy || !methodOfPayment || needsMember}
+            disabled={busy || !methodOfPayment || askPromo}
             style={{ width: "100%", maxWidth: 640 }}
             className={`rounded-2xl py-4 items-center shadow ${
-              busy || !methodOfPayment || needsMember ? 'bg-gray-400 shadow-gray-400/30' : 'bg-green-400 shadow-green-600/30'
+              busy || !methodOfPayment || askPromo ? 'bg-gray-400 shadow-gray-400/30' : 'bg-green-400 shadow-green-600/30'
             }`}
           >
             {busy ? (
               <ActivityIndicator size="small" color="white" />
-            ) : needsMember ? (
-              <Text className="text-sm font-extrabold text-white">Tautkan member dulu</Text>
+            ) : askPromo ? (
+              <Text className="text-sm font-extrabold text-white">Tanyakan promo dulu</Text>
             ) : (
               <Text className="text-sm font-extrabold text-white">
                 {!correcting

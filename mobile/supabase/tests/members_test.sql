@@ -1,5 +1,5 @@
 -- Rule tests for the member system (20261209180000, 20261209180100,
--- 20261212100700).
+-- 20261212100700, 20261212110000, 20261224120000).
 --
 -- Run against a throwaway local Postgres holding every migration and the
 -- Supabase stubs described in docs/development.md (#testing-migrations-locally), and the
@@ -28,15 +28,13 @@ begin
 end $$;
 
 insert into menus (name, price, category, available, is_active) values
-  ('T Member Baru', 50000,  'Lain Lain', true, true),
+  ('T Croissant',   25000,  'Pastry',    true, true),
   ('T Kopi',        28000,  'Coffee',    true, true),
   ('T Kue Mahal',   55000,  'Dessert',   true, true),
   ('T Steak',       120000, 'Steak',     true, true),
   ('T Pas 100',     100000, 'Steak',     true, true),
   ('T Teh',         15000,  'Drinks',    true, true),
   ('T Nasi',        20000,  'Nasi',      true, true);
-
-update member_settings set membership_menu_id = (select id from menus where name = 'T Member Baru');
 
 create or replace function t_ok(p_cond boolean, p_msg text) returns void
 language plpgsql as $$
@@ -130,54 +128,67 @@ begin
   r := register_member('Ani lagi', '+62 812 3456 7890', null, false, true);
   perform t_ok(r->>'reason' = 'phone_taken' and (r->>'member_id')::bigint = m, 'same number in another format is refused');
   perform t_ok(register_member('X', '123', null, false, true)->>'reason' = 'invalid_phone', 'short number refused');
-  perform t_ok(t_card(m)->>'status' = 'pending', 'unpaid member is pending');
+  perform t_ok(t_card(m)->>'status' = 'active' and t_card(m)->>'expires_at' is null,
+               'registering is joining: active at once, no expiry');
+  perform t_ok((t_card(m)->>'stamps')::int = 0, 'and starts with no stamps');
   perform t_raises('insert into members (name, phone) values (''Hack'', ''6281111111111'')', 'direct insert into members refused');
 end $$;
 
 -- ---------------------------------------------------------------------------
--- Joining: Member Baru + welcome drink
+-- Settings the free scheme starts with
 -- ---------------------------------------------------------------------------
 
 do $$
-declare m bigint := (select id from members where name = 'Ani'); o bigint; r jsonb; c jsonb;
+declare v member_settings := (select x from member_settings x);
 begin
-  o := t_order(m, array['T Member Baru', 'T Kopi', 'T Teh']);
-  perform t_ok(t_apply(o, 'T Teh', 'tumbler')->>'reason' = 'not_active', 'tumbler refused before membership is paid');
-  perform t_ok(t_apply(o, 'T Member Baru', 'welcome')->>'reason' = 'not_eligible', 'welcome only on a drink');
-  r := t_apply(o, 'T Kopi', 'welcome');
-  perform t_ok((r->>'ok')::boolean and (r->>'amount')::int = 28000, 'welcome drink free');
-  perform t_ok(t_apply(o, 'T Teh', 'welcome')->>'reason' = 'already_used', 'one welcome drink per membership order');
-  perform t_ok(t_pay(o) = 71500, 'joining order total: (50000+28000-28000+15000)*1.1');
-  c := t_card(m);
-  perform t_ok(c->>'status' = 'active', 'member active after payment');
-  perform t_ok((c->>'stamps')::int = 0, 'membership line excluded from stamp total (15000*1.1 < 100k)');
-  perform t_ok((c->>'expires_at')::timestamptz between now() + interval '364 days' and now() + interval '366 days', 'expires in a year');
+  perform t_ok(v.stamp_every = 50000 and v.stamps_per_reward = 15 and v.reward_cap = 40000,
+               '1 stamp per 50000, 15 stamps a reward, capped at 40000');
+  perform t_ok('Pastry' = any (v.reward_categories) and 'Dessert' = any (v.reward_categories), 'pastries count as a reward');
+  perform t_ok(v.birthday_min_spend = 100000, 'birthday treat needs an order of 100000');
+  perform t_ok(v.membership_menu_id is null, 'nothing is sold as a membership');
 end $$;
 
 -- ---------------------------------------------------------------------------
--- Stamps
+-- Stamps: one per full 50000 of the final total
 -- ---------------------------------------------------------------------------
 
 do $$
-declare m bigint := (select id from members where name = 'Ani'); o bigint;
+declare m bigint := (select id from members where name = 'Ani'); o bigint; h jsonb;
 begin
   o := t_order(m, array['T Steak']);                    -- 132000
+  perform t_ok((t_card(m)->>'stamps')::int = 0, 'nothing before the order is paid');
   perform t_pay(o);
-  perform t_ok((t_card(m)->>'stamps')::int = 1, 'stamp for a 132k order');
+  perform t_ok((t_card(m)->>'stamps')::int = 2, '132000 earns 2');
+  h := member_history(m)->'stamps'->0;
+  perform t_ok((h->>'stamps')::int = 2 and (h->>'order_total')::int = 132000, 'history says how many and for what total');
 
-  o := t_order(m, array['T Pas 100'], 0, 0);            -- exactly 100000
+  o := t_order(m, array['T Pas 100'], 50, 0);           -- exactly 50000
   perform t_pay(o);
-  perform t_ok((t_card(m)->>'stamps')::int = 1, 'no stamp at exactly 100k');
+  perform t_ok((t_card(m)->>'stamps')::int = 3, 'exactly 50000 earns 1, after the order discount');
 
-  o := t_order(m, array['T Pas 100', 'T Teh'], 13, 0);  -- 115000 * 0.87 = 100050
+  o := t_order(m, array['T Kopi', 'T Nasi'], 0, 0);     -- 48000
   perform t_pay(o);
-  perform t_ok((t_card(m)->>'stamps')::int = 2, 'stamp just over 100k after the order discount');
+  perform t_ok((t_card(m)->>'stamps')::int = 3, '48000 earns none');
 
-  o := t_order(m, array['T Pas 100', 'T Teh'], 13, 0);  -- tumbler: 112000 * 0.87 = 97440
-  perform t_ok((t_apply(o, 'T Teh', 'tumbler')->>'amount')::int = 3000, 'tumbler discount 3000');
-  perform t_ok(t_apply(o, 'T Pas 100', 'tumbler')->>'reason' in ('already_applied', 'not_eligible', 'already_used'), 'one tumbler per order');
-  perform t_ok(t_pay(o) = 97440, 'tumbler comes off before the % and tax');
-  perform t_ok((t_card(m)->>'stamps')::int = 2, 'line discount counts against the stamp threshold');
+  o := t_order(m, array['T Kopi', 'T Nasi'], 0, 10);    -- 52800
+  perform t_pay(o);
+  perform t_ok((t_card(m)->>'stamps')::int = 4, 'tax counts: 48000 + 10% earns 1');
+
+  o := t_order(null, array['T Steak']);
+  perform t_pay(o);
+  perform t_ok(not exists (select 1 from orders where id = o and member_id is not null)
+               and (t_card(m)->>'stamps')::int = 4, 'an order without a member earns nobody anything');
+end $$;
+
+-- The paid membership's benefits are gone, politely, for builds that still ask.
+do $$
+declare m bigint := (select id from members where name = 'Ani'); o bigint;
+begin
+  o := t_order(m, array['T Kopi']);
+  perform t_ok(t_apply(o, 'T Kopi', 'tumbler')->>'reason' = 'not_eligible', 'no tumbler discount');
+  perform t_ok(t_apply(o, 'T Kopi', 'welcome')->>'reason' = 'not_eligible', 'no package drink');
+  perform t_raises(format('select apply_member_benefit(%s, %L)', t_item(o, 'T Kopi'), 'gratis'), 'unknown benefit refused');
+  perform t_raises(format('select apply_member_benefit(%s, null)', t_item(o, 'T Kopi')), 'no benefit named, refused');
 end $$;
 
 -- ---------------------------------------------------------------------------
@@ -185,20 +196,24 @@ end $$;
 -- ---------------------------------------------------------------------------
 
 do $$
-declare m bigint := (select id from members where name = 'Ani'); o bigint;
+declare
+  today date := (now() at time zone 'Asia/Jakarta')::date;
+  m bigint; o bigint;
 begin
-  o := t_order(m, array['T Kopi']);
+  -- A member with a treat to give: their birthday is today.
+  m := (register_member('Kolom', '081200000010', make_date(1992, extract(month from today)::int, least(extract(day from today)::int, 28)), false, true)->>'member_id')::bigint;
+  o := t_order(m, array['T Kopi', 'T Steak']);
   perform t_raises(format('update order_items set discount_amount = 1000, discount_kind = %L where order_id = %s', 'reward', o),
                    'direct discount write refused');
   perform t_raises(format('insert into order_items (order_id, menu_id, name, price, quantity, print_batch, discount_amount, discount_kind)
                            select %s, id, name, price, 1, 1, 5000, %L from menus where name = %L', o, 'reward', 'T Kopi'),
                    'insert with a discount refused');
-  perform t_ok((t_apply(o, 'T Kopi', 'tumbler')->>'ok')::boolean, 'tumbler applied');
+  perform t_ok((t_apply(o, 'T Kopi', 'birthday')->>'ok')::boolean, 'benefit applied');
   perform t_raises(format('update order_items set price = 1 where id = %s', t_item(o, 'T Kopi')),
                    'repricing a discounted line refused');
   perform t_ok((remove_member_benefit(t_item(o, 'T Kopi'))->>'ok')::boolean, 'benefit removed');
   perform t_ok((select discount_amount from order_items where id = t_item(o, 'T Kopi')) = 0, 'discount cleared');
-  perform t_ok((t_apply(o, 'T Kopi', 'tumbler')->>'ok')::boolean, 'tumbler re-applied');
+  perform t_ok((t_apply(o, 'T Kopi', 'birthday')->>'ok')::boolean, 'removing gives the treat back');
   perform t_pay(o);
   perform t_ok(remove_member_benefit(t_item(o, 'T Kopi'))->>'reason' = 'order_closed', 'benefit frozen once paid');
   perform t_raises(format('update orders set member_id = null where id = %s', o), 'member frozen once paid');
@@ -212,23 +227,31 @@ select set_config('request.jwt.claim.sub', (select id::text from profiles where 
 set role authenticated;
 
 -- ---------------------------------------------------------------------------
--- Rewards: 6 stamps, reserved on apply, returned on cancel
+-- Rewards: 15 stamps, reserved on apply, returned on cancel
 -- ---------------------------------------------------------------------------
 
 do $$
 declare m bigint := (select id from members where name = 'Ani'); o bigint; o2 bigint; i int; r jsonb;
 begin
-  for i in 1..4 loop
+  for i in 1..5 loop
     o := t_order(m, array['T Steak']); perform t_pay(o);
   end loop;
-  perform t_ok((t_card(m)->>'stamps')::int = 6, 'six stamps');
-  perform t_ok((t_card(m)->>'reward_available')::boolean, 'reward available at six');
+  perform t_ok((t_card(m)->>'stamps')::int = 14 and not (t_card(m)->>'reward_available')::boolean, '14 stamps: not yet');
+  o := t_order(m, array['T Kopi']);
+  perform t_ok(t_apply(o, 'T Kopi', 'reward')->>'reason' = 'not_enough_stamps', 'reward refused at 14');
 
-  o := t_order(m, array['T Kue Mahal', 'T Nasi']);
+  o := t_order(m, array['T Steak']); perform t_pay(o);
+  perform t_ok((t_card(m)->>'stamps')::int = 16 and (t_card(m)->>'reward_available')::boolean, 'reward available at 16');
+
+  o := t_order(m, array['T Kue Mahal', 'T Nasi', 'T Croissant']);
   perform t_ok(t_apply(o, 'T Nasi', 'reward')->>'reason' = 'not_eligible', 'reward not on food');
+  r := t_apply(o, 'T Croissant', 'reward');
+  perform t_ok((r->>'amount')::int = 25000, 'reward on a pastry');
+  r := remove_member_benefit(t_item(o, 'T Croissant'));
+  perform t_ok((t_card(m)->>'stamps')::int = 16, 'removing it returns the stamps');
   r := t_apply(o, 'T Kue Mahal', 'reward');
   perform t_ok((r->>'amount')::int = 40000, 'reward capped at 40000 on a 55000 dessert');
-  perform t_ok((t_card(m)->>'stamps')::int = 0, 'stamps reserved as soon as the reward is applied');
+  perform t_ok((t_card(m)->>'stamps')::int = 1, '15 stamps reserved as soon as it is applied, the rest kept');
 
   o2 := t_order(m, array['T Kopi']);
   perform t_ok(t_apply(o2, 'T Kopi', 'reward')->>'reason' = 'not_enough_stamps', 'same reward cannot be spent twice across open orders');
@@ -236,11 +259,11 @@ begin
 
   r := cancel_order_with_pin_v2(o, '123456');
   perform t_ok((r->>'ok')::boolean, 'order cancelled with PIN');
-  perform t_ok((t_card(m)->>'stamps')::int = 6, 'cancelling returns the reward');
+  perform t_ok((t_card(m)->>'stamps')::int = 16, 'cancelling returns the reward');
 
   perform t_ok((t_apply(o2, 'T Kopi', 'reward')->>'amount')::int = 28000, 'reward on a cheaper drink covers its price');
   perform t_pay(o2);
-  perform t_ok((t_card(m)->>'stamps')::int = 0, 'reward spent');
+  perform t_ok((t_card(m)->>'stamps')::int = 1, 'reward spent; a free order earns nothing');
 end $$;
 
 -- ---------------------------------------------------------------------------
@@ -252,21 +275,21 @@ declare m bigint := (select id from members where name = 'Ani'); o bigint; r jso
 begin
   o := t_order(m, array['T Steak']);
   perform t_pay(o);
-  perform t_ok((t_card(m)->>'stamps')::int = 1, 'stamp earned');
+  perform t_ok((t_card(m)->>'stamps')::int = 3, 'stamps earned');
 
   r := reopen_order_with_pin(o, '123456');
   perform t_ok((r->>'ok')::boolean, 'order reopened with PIN');
-  perform t_ok((t_card(m)->>'stamps')::int = 0, 'stamp withdrawn while reopened');
+  perform t_ok((t_card(m)->>'stamps')::int = 1, 'stamps withdrawn while reopened');
 
   perform t_pay(o);
-  perform t_ok((t_card(m)->>'stamps')::int = 1, 'repaid unchanged: one stamp, not two');
+  perform t_ok((t_card(m)->>'stamps')::int = 3, 'repaid unchanged: the same 2, not 4');
 
   r := reopen_order_with_pin(o, '123456');
   delete from order_items where order_id = o;
   insert into order_items (order_id, menu_id, name, price, quantity, print_batch)
-  select o, id, name, price, 1, 1 from menus where name = 'T Nasi';
+  select o, id, name, price, 3, 1 from menus where name = 'T Nasi';   -- 66000
   perform t_pay(o);
-  perform t_ok((t_card(m)->>'stamps')::int = 0, 'corrected below 100k: stamp gone');
+  perform t_ok((t_card(m)->>'stamps')::int = 2, 'corrected to 66000: 1 stamp instead of 2');
 end $$;
 
 -- ---------------------------------------------------------------------------
@@ -283,59 +306,55 @@ end $$;
 do $$
 declare
   today date := (now() at time zone 'Asia/Jakarta')::date;
-  b bigint; late bigint; o bigint; r jsonb;
+  b bigint; late bigint; none bigint; o bigint; r jsonb;
 begin
   b    := (register_member('Budi', '081200000001', make_date(1991, extract(month from today - 7)::int, extract(day from today - 7)::int), false, true)->>'member_id')::bigint;
   late := (register_member('Cici', '081200000002', make_date(1991, extract(month from today + 8)::int, extract(day from today + 8)::int), false, true)->>'member_id')::bigint;
+  none := (register_member('Eka',  '081200000003', null, false, true)->>'member_id')::bigint;
 
-  o := t_order(b, array['T Member Baru']); perform t_pay(o);
-  o := t_order(late, array['T Member Baru']); perform t_pay(o);
-
-  perform t_ok((t_card(b)->>'birthday_available')::boolean, 'birthday 7 days ago is in the window');
+  perform t_ok((t_card(b)->>'birthday_available')::boolean, 'birthday 7 days ago is in the window, on the day they register');
   perform t_ok(not (t_card(late)->>'birthday_available')::boolean, 'birthday 8 days ahead is not');
+  perform t_ok(not (t_card(none)->>'birthday_available')::boolean and not (t_card(none)->>'birthday_used')::boolean,
+               'no birthday on file, no treat');
 
-  o := t_order(late, array['T Kopi']);
+  o := t_order(late, array['T Kopi', 'T Steak']);
   perform t_ok(t_apply(o, 'T Kopi', 'birthday')->>'reason' = 'not_birthday', 'outside the window refused');
+  o := t_order(none, array['T Kopi', 'T Steak']);
+  perform t_ok(t_apply(o, 'T Kopi', 'birthday')->>'reason' = 'not_birthday', 'no birthday on file refused');
 
-  o := t_order(b, array['T Kue Mahal']);
-  perform t_ok((t_apply(o, 'T Kue Mahal', 'birthday')->>'amount')::int = 40000, 'birthday treat capped');
+  o := t_order(b, array['T Kue Mahal', 'T Kopi']);      -- 83000
+  perform t_ok(t_apply(o, 'T Kue Mahal', 'birthday')->>'reason' = 'min_spend', 'under 100000 refused');
+  insert into order_items (order_id, menu_id, name, price, quantity, print_batch)
+  select o, id, name, 17000, 1, 1 from menus where name = 'T Nasi';   -- exactly 100000 with the treat
+  perform t_ok((t_apply(o, 'T Kue Mahal', 'birthday')->>'amount')::int = 40000, 'treat on their first order, capped');
+  perform t_ok(t_apply(o, 'T Kopi', 'birthday')->>'reason' = 'already_used', 'one item, not two');
+  set constraints member_promo_min_spend immediate;
+  perform t_raises(format('delete from order_items where id = %s', t_item(o, 'T Kopi')),
+                   'taking the rest off under the treat refused');
+  set constraints member_promo_min_spend deferred;
   perform t_pay(o);
-  o := t_order(b, array['T Kopi']);
-  perform t_ok(t_apply(o, 'T Kopi', 'birthday')->>'reason' = 'already_used', 'one birthday per membership year');
+  perform t_ok((t_card(b)->>'birthday_used')::boolean, 'card says it is used');
+  o := t_order(b, array['T Kopi', 'T Steak']);
+  perform t_ok(t_apply(o, 'T Kopi', 'birthday')->>'reason' = 'already_used', 'once per birthday');
 
   perform t_ok(update_member(b, p_birthday => date '1991-06-01')->>'reason' = 'birthday_locked', 'cashier cannot move a birthday');
 end $$;
 
--- ---------------------------------------------------------------------------
--- Renewal chains; lapsed members earn nothing
--- ---------------------------------------------------------------------------
-
-do $$
-declare m bigint := (select id from members where name = 'Ani'); o bigint; before_end timestamptz;
-begin
-  before_end := (t_card(m)->>'expires_at')::timestamptz;
-  o := t_order(m, array['T Member Baru']); perform t_pay(o);
-  perform t_ok((t_card(m)->>'expires_at')::timestamptz = before_end + interval '365 days', 'early renewal adds a year to the current end');
-end $$;
-
+-- Which birthday a treat belongs to, around New Year, and the year after.
 reset role;
-update member_periods set starts_at = now() - interval '400 days', ends_at = now() - interval '1 day'
-where member_id = (select id from members where name = 'Cici');
+do $$
+begin
+  perform t_ok(member_birthday_year(date '1990-12-30', date '2026-12-28') = 2026
+               and member_birthday_year(date '1990-12-30', date '2027-01-02') = 2026,
+               'before and after New Year is the same birthday');
+  perform t_ok(member_birthday_year(date '1990-01-03', date '2026-12-30') = 2027, 'a January birthday celebrated early is next year''s');
+end $$;
+update member_redemptions set birthday_year = birthday_year - 1
+where kind = 'birthday' and member_id = (select id from members where name = 'Budi');
 select set_config('request.jwt.claim.sub', (select id::text from profiles where role = 'cashier' limit 1), false);
 set role authenticated;
-
-do $$
-declare m bigint := (select id from members where name = 'Cici'); o bigint;
-begin
-  perform t_ok(t_card(m)->>'status' = 'expired', 'lapsed member shows expired');
-  o := t_order(m, array['T Steak']); perform t_pay(o);
-  perform t_ok((t_card(m)->>'stamps')::int = 0, 'no stamp while expired');
-  o := t_order(m, array['T Kopi']);
-  perform t_ok(t_apply(o, 'T Kopi', 'tumbler')->>'reason' = 'not_active', 'no tumbler discount while expired');
-  o := t_order(m, array['T Member Baru']); perform t_pay(o);
-  perform t_ok(t_card(m)->>'status' = 'active', 'renewal after a lapse reactivates');
-  perform t_ok((t_card(m)->>'expires_at')::timestamptz > now() + interval '364 days', 'and starts from now');
-end $$;
+select t_ok((t_card((select id from members where name = 'Budi'))->>'birthday_available')::boolean,
+            'last year''s treat does not block this year''s');
 
 -- ---------------------------------------------------------------------------
 -- Promos (20261212110000): planned by a superadmin, priced by the database
@@ -570,13 +589,13 @@ begin
   perform t_pay(o);
 end $$;
 
--- Only active members.
+-- Any registered member, from the first order; never an order without one.
 do $$
 declare d bigint; o bigint;
 begin
   d := (register_member('Dedi', '081200000009', null, false, true)->>'member_id')::bigint;
   o := t_order(d, array['T Kopi']);
-  perform t_ok(t_promo_apply(o, 'T Kopi', 'P harga')->>'reason' = 'not_active', 'pending member gets no promo');
+  perform t_ok((t_promo_apply(o, 'T Kopi', 'P harga')->>'ok')::boolean, 'a member who just registered gets the promo');
   o := t_order(null, array['T Kopi']);
   perform t_ok(t_promo_apply(o, 'T Kopi', 'P harga')->>'reason' = 'no_member', 'no member, no promo');
 end $$;
@@ -635,7 +654,10 @@ begin
   r := owner_member_report(current_date - 1, current_date + 1);
   perform t_ok((r->'members'->>'total')::int >= 3, 'owner member report counts members');
   perform t_ok((r->'benefits'->'reward'->>'amount')::int = 28000, 'owner report: paid reward rupiah');
-  perform t_ok((r->'benefits'->'welcome'->>'count')::int = 1, 'owner report: welcome drinks');
+  perform t_ok((r->'benefits'->'birthday'->>'count')::int = 2, 'owner report: birthday treats');
+  perform t_ok((r->'sales'->>'joins')::int = (r->'members'->>'total')::int
+               and (r->'members'->>'active')::int = (r->'members'->>'total')::int, 'everyone registered today is a new, active member');
+  perform t_ok((r->>'stamps_earned')::int >= 17, 'owner report adds up stamps, not orders');
   perform t_raises('update member_settings set reward_cap = 1', 'owner cannot change settings');
   -- Promos: 11000 + 11000 (percent) + 5000 + 8000 + 20000 + 12000.
   perform t_ok((r->'benefits'->'promo'->>'amount')::int = 67000, 'owner report: promo rupiah with the other benefits');
@@ -666,6 +688,10 @@ begin
   update member_settings set reward_cap = 35000;
   perform t_ok((select reward_cap from member_settings) = 35000, 'superadmin can change the cap');
   update member_settings set reward_cap = 40000;
+  update member_settings set stamp_every = 25000;
+  perform t_ok((select stamp_every from member_settings) = 25000, 'and the rupiah per stamp');
+  perform t_raises('update member_settings set stamp_every = 0', 'which cannot be zero');
+  update member_settings set stamp_every = 50000;
 end $$;
 
 -- Erasing a member clears both consents along with the data.
@@ -677,6 +703,8 @@ begin
   perform t_ok((select phone is null and birthday is null and data_consent_at is null
                        and consent_at is null and not promo_consent from members where id = m),
                'erased: data and both consents cleared');
+  perform t_ok(not (member_card(m)->>'reward_available')::boolean and member_card(m)->>'status' = 'expired',
+               'an erased member is no longer active');
 end $$;
 
 reset role;

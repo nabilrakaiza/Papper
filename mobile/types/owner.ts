@@ -140,21 +140,15 @@ export type PurchaseReport = {
   daily: { date: string; spend: number; purchases: number }[];
 };
 
-/** owner_member_report (20261209180100_members.sql): counts and money, no personal data. */
+/** owner_member_report (20261224120000_free_membership.sql): counts and money, no personal data. */
 export type MemberReport = {
   members: {
     total: number;
-    active: number;
-    /** Active, with the membership running out within 30 days. */
-    expiring: number;
-    expired: number;
-    /** Registered, membership not paid yet. */
-    pending: number;
     /** Agreed to promotional messages. */
     consent: number;
   };
-  /** Membership years bought in the range: first ones and renewals. */
-  sales: { joins: number; renewals: number };
+  /** Members registered in the range. */
+  sales: { joins: number };
   stamps_earned: number;
   /** Per benefit kind, on orders paid in the range. */
   benefits: Partial<Record<"tumbler" | "reward" | "birthday" | "welcome" | "promo", { count: number; amount: number }>>;

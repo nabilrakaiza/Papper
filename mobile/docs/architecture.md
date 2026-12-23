@@ -100,7 +100,7 @@ app/
     pembayaran.tsx         payment-method mix
     pesanan.tsx            every order in the range, with its lines and payments
     pembelian.tsx          purchase spending per stock item and bahan non-stok, unit price changes
-    member.tsx             member counts, joins and renewals, stamps, what benefits cost; no names or numbers
+    member.tsx             member counts, new members, stamps, what benefits cost; no names or numbers
 ```
 
 The owner pages read from the `owner_*` report functions (see
@@ -319,26 +319,23 @@ displays them and calls the RPCs in `lib/members.ts`.
        │                                        │
        ▼                                        ▼
   payment/[id] ── MemberPanel ── apply_member_benefit(item, kind)
-       │            (status, stamps,     apply_member_promo(item, promo)
-       │             birthday, promos)   → order_items.discount_amount
+       │            (stamps, birthday,   apply_member_promo(item, promo)
+       │             promos)             → order_items.discount_amount
        │                                 → member_redemptions
        ▼
-  order paid ── trigger ──▶ member_periods (membership line)
-                            member_stamps  (total > Rp 100.000)
+  order paid ── trigger ──▶ member_stamps (1 per full Rp 50.000)
 ```
 
 - Promos: the superadmin plans them in `PromoPlanner` (direct writes to
   `member_promos`, locked by a trigger once the month starts; ending early is
   `end_member_promo`). The panel asks `member_promo_quote(order)` which promo
-  buttons to show and for how much, so the app never prices a promo itself;
+  buttons to show and for how much, so the app never prices a promo itself.
+  While an offered promo is neither applied nor turned down, the panel reports
+  it through `onAskPromo` and the payment screen holds its pay button;
   `lib/memberPromos.ts` only puts the rules into words.
 - A member is linked by phone number, from new-order or the payment screen.
   `RegisterMemberSheet` signs up a new one, with an explicit, unticked consent
-  box for promotional messages.
-- Selling membership is ringing up the "Member Baru" menu chosen in Member
-  settings. The payment screen refuses to take payment for an order holding
-  that line until a member is linked, since the database would otherwise have
-  nobody to give the year to.
+  box for promotional messages. Joining is free and takes effect at once.
 - Benefits are buttons on each eligible line in `MemberPanel`. The panel
   re-reads the member card after every change and asks `OrderContext` to
   refetch, so the totals on screen are the database's.

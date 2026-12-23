@@ -39,8 +39,8 @@ export function parseBirthday(input: string): string | null | undefined {
 /**
  * The short form at the till: name, WhatsApp number, birthday, the customer's
  * agreement to store that data (required) and consent to promotional messages
- * (optional). Registering does not make anyone a member yet: the membership
- * year starts when an order carrying "Member Baru" is paid.
+ * (optional). Registering is joining: it is free, takes effect at once and
+ * does not expire.
  */
 export function RegisterMemberSheet({ visible, initialPhone, onRegistered, onClose }: Props) {
   const [name, setName] = useState("");
@@ -98,7 +98,7 @@ export function RegisterMemberSheet({ visible, initialPhone, onRegistered, onClo
             <ScrollView keyboardShouldPersistTaps="handled">
               <Text className="text-lg font-black text-gray-900 mb-1">Daftar Member</Text>
               <Text className="text-xs font-bold text-gray-400 mb-5">
-                Membership aktif setelah pesanan berisi “Member Baru” dibayar.
+                Gratis dan langsung aktif, tanpa masa berlaku.
               </Text>
 
               <Text className={label}>Nama</Text>
@@ -123,7 +123,7 @@ export function RegisterMemberSheet({ visible, initialPhone, onRegistered, onClo
               <Text className={label}>Tanggal Lahir (opsional)</Text>
               <BirthdayField value={birthday} onChange={setBirthday} />
               <Text className="text-[11px] font-bold text-gray-400 -mt-3 mb-4">
-                Untuk hadiah ulang tahun. Setelah tersimpan hanya superadmin yang bisa mengubahnya.
+                Untuk hadiah ulang tahun. Cocokkan dengan KTP: setelah tersimpan hanya superadmin yang bisa mengubahnya.
               </Text>
 
               {/* UU PDP: two separate boxes, both unticked by default, each saying what it is
