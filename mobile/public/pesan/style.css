@@ -28,8 +28,22 @@ body {
 .spinner { width: 32px; height: 32px; border: 4px solid #dbeafe; border-top-color: #3a7bd5; border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .notice { background: #fff7ed; color: #c2410c; font-weight: 700; font-size: 14px; padding: 10px 14px; border-radius: 14px; margin-bottom: 10px; }
+.menu-tools { position: sticky; top: 52px; z-index: 4; background: #f3f4f6; padding-top: 8px; }
+.search { position: relative; }
+/* 16px: iPhones zoom the page in when a smaller field is tapped. */
+.search input {
+  width: 100%; border: 1px solid #e5e7eb; border-radius: 14px; padding: 11px 44px 11px 14px;
+  font: inherit; font-size: 16px; font-weight: 700; color: inherit; background: #fff; -webkit-appearance: none; appearance: none;
+}
+.search input::-webkit-search-cancel-button { display: none; }
+.search input:focus { outline: 2px solid #3a7bd5; outline-offset: -1px; }
+.search-clear {
+  position: absolute; right: 2px; top: 0; bottom: 0; width: 42px; border: 0; background: none;
+  font-size: 24px; line-height: 1; color: #6b7280;
+}
+.search-info { color: #6b7280; font-weight: 700; font-size: 14px; margin: 10px 4px 0; overflow-wrap: anywhere; }
 .categories {
-  position: sticky; top: 52px; z-index: 4; display: flex; gap: 8px; overflow-x: auto;
+  display: flex; gap: 8px; overflow-x: auto;
   padding: 8px 0; background: #f3f4f6; scrollbar-width: none;
 }
 .categories::-webkit-scrollbar { display: none; }
