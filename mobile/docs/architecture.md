@@ -376,7 +376,7 @@ so it is served by the same Vercel deployment as the web app, at
 `/pesan/?t=<token>`; Vercel serves files before applying the SPA rewrite. It
 needs the Supabase URL and publishable key, which it cannot read from
 `EXPO_PUBLIC_*`, so `scripts/writePesanConfig.js` writes `dist/pesan/config.js`
-after the export (`npm run build:web`). It calls the four anon RPCs with plain
+after the export (`npm run build:web`). It calls the six anon RPCs with plain
 `fetch`, polls `table_request_status` after sending (see
 [Kitchen status](#kitchen-status) for what it shows once accepted), and keeps
 the request id in `localStorage` so a reload shows the status again. Categories
@@ -387,7 +387,34 @@ itself; `ALSO` in `app.js` lets Indonesian words find English names ("es kopi"
 finds the iced coffees). Under the
 menu and the status it shows **Pesanan meja ini** from `table_bill`: the whole
 table's orders this visit, each item's state and the running total, refreshed
-every 15 seconds while the table is open and hidden once it is closed.
+every 15 seconds while the table is open and hidden once it is closed. A
+floating **Tagihan · Rp …** button jumps to it from anywhere in the menu, and
+becomes **Ke atas** once it is on screen.
+
+**Lihat buku menu dengan foto** shows the café's printed menu: ten page images
+in `public/pesan/menu/` (about 1.1 MB in all, loaded only when opened), with the
+PDF as a download. They are pictures of the printed menu, so its prices do not
+follow the app's: when prices change, replace `01.webp` to `10.webp` and
+`Menu-Nabawi-Cafe.pdf` (and `BOOK_PAGES` in `app.js` if the number of pages
+changes).
+
+The customer's **name is required** before sending (at least one letter,
+checked in `askTable`), and remembered on the phone for the next round. Only
+the page asks for it: the database still accepts a request without one, which
+then carries the table's label.
+
+**Customer requests** (`20261223100000_table_calls.sql`) are the things that are
+not an order: the bill, cutlery, tissue, a table to clear, a waiter, or
+something typed. **Panggil kasir** floats over the menu and the status; a kind
+is chosen, a note can be added (required for Lainnya), and it is sent with
+`submit_table_call`. The page lists what this phone asked for and polls
+`table_call_status` every 5 seconds while one is going. On the cashier's order
+list a violet banner names the table and the request; in the queue it is
+**Terima**, then **Selesai** (or **Tolak**), through `set_table_call_status`.
+The button only shows while `qr_settings.calls_enabled` is on, which staff
+switch in the queue (also reached from the Meja sheet), separately from pausing
+orders. The page hides it against a database without the functions, and the app
+hides its switch the same way.
 
 **When an order changes table** (the pin icon, `set_order_table`, or Gabung
 meja, `merge_orders`), the table it left closes as soon as it has no unpaid
@@ -592,7 +619,15 @@ The cashier also gets:
 
 - **New table request:** `assets/sounds/table_request.wav` every 10 s until the
   queue is opened on this tablet, then every 2 minutes while anything is still
-  pending.
+  pending. With the queue already open, a new one rings once.
+- **Customer request** (bill, cutlery, waiter, ...): the same rhythm with
+  `assets/sounds/table_call.wav`, until it is accepted.
+
+**Each kind has its own sound** (`lib/alarmSounds.ts`): a two-note falling chime
+for an order, four quick rising notes played twice for a request, and three
+bursts of sharp beeps (`slow_order.wav`) for late food. Alarms due at the same
+moment play one after the other. The cashier's Profil has **Coba suara alarm**
+to hear each one and check the volume.
 
 "Seen" and "muted" are per device and are forgotten on restart, on purpose: a
 restart should not be a way to silence something nobody dealt with. A line

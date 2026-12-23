@@ -101,5 +101,10 @@ clock is the mock's, Saturday 3 Oct 2026:
 Running `ambil.sh` for K-02, K-04, K-07, K-09, A-02 or A-07 would replace them
 with the older mock screens, without the newer buttons. Retake those on the
 local stack instead.
-- P-01 (retaken 23 December 2026 for Cari menu): the same way, with a made-up
-  menu at 412 px. P-05 and P-06 still show the page before the search box.
+
+### Photos retaken 23 December 2026
+
+P-01, P-02, P-05, P-06 (the current customer page) and the new P-08, P-09 and
+K-31 (customer requests) come from the web build against the local test stack,
+with invented orders: the customer page at 412 px, the cashier's queue through a
+temporary route under `app/(admin)`, deleted afterwards.

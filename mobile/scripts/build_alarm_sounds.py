@@ -4,6 +4,9 @@ Generated rather than downloaded so there is no licence to track. Run with
 `python3 scripts/build_alarm_sounds.py`; the WAVs are committed.
 
 - table_request.wav: a two-note chime, for a new QR table order.
+- table_call.wav:    four quick rising notes, twice, for a customer request (the
+                     bill, cutlery, a waiter). Rising and melodic, so it is not
+                     taken for the falling order chime or the late beeps.
 - slow_order.wav:    three bursts of three higher beeps (about 4 s), for a line
                      past its waiting time. One burst alone was under a second
                      and easy to miss in a busy kitchen.
@@ -42,5 +45,7 @@ def write(name, samples):
 
 
 write("table_request.wav", tone(880, 0.45, decay=3) + tone(659, 0.7, decay=2.5))
+RISE = tone(523, 0.16, decay=5) + tone(659, 0.16, decay=5) + tone(784, 0.16, decay=5) + tone(1047, 0.6, decay=4)
+write("table_call.wav", RISE + silence(0.25) + RISE)
 BURST = sum([tone(1320, 0.18, vol=0.7, decay=6) + silence(0.08) for _ in range(3)], [])
 write("slow_order.wav", BURST + silence(0.6) + BURST + silence(0.6) + BURST)

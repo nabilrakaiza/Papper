@@ -2,13 +2,16 @@
 // time. Accepting merges the request into an open order (the table's own, by
 // default) or opens a new one, through accept_table_request, which does it in
 // one transaction. The caller prints the kitchen ticket afterwards.
+//
+// Customer requests (the bill, cutlery, a waiter, ...) sit above them, since
+// someone is waiting at the table: Terima, then Selesai.
 import { useEffect, useMemo, useState } from "react";
 import { View, Text, Modal, ScrollView, TouchableOpacity, ActivityIndicator, Switch } from "react-native";
-import { X, QrCode, AlertTriangle } from "lucide-react-native";
+import { X, QrCode, AlertTriangle, HandPlatter } from "lucide-react-native";
 import { useTableRequests } from "../context/TableRequestContext";
 import { useOrders } from "../context/OrderContext";
 import { Order } from "../types/order";
-import { TableRequest } from "../types/tables";
+import { TableCall, TableRequest, TABLE_CALL_NAMES } from "../types/tables";
 import ConfirmDialog from "./ConfirmDialog";
 
 function formatRupiah(amount: number): string {
@@ -243,6 +246,74 @@ function RequestCard({
   );
 }
 
+function CallCard({ call, onError }: { call: TableCall; onError: (message: string | null) => void }) {
+  const { setCallStatus } = useTableRequests();
+  const minutes = useMinutesSince(call.createdAt);
+  const [busy, setBusy] = useState(false);
+  const accepted = call.status === "accepted";
+
+  const update = async (status: "accepted" | "done" | "rejected") => {
+    setBusy(true);
+    onError(null);
+    const { error } = await setCallStatus(call.id, status);
+    setBusy(false);
+    if (error) onError(error);
+  };
+
+  return (
+    <View
+      className={`rounded-2xl px-4 py-4 mb-3 border ${accepted ? "bg-white border-gray-200" : "bg-violet-50 border-violet-300"}`}
+    >
+      <View className="flex-row items-start justify-between gap-2">
+        <View className="flex-1">
+          <Text className="text-base font-black text-gray-800">
+            {call.tableArea && (
+              <Text className="text-xs font-extrabold text-gray-400">{call.tableArea} · </Text>
+            )}
+            {call.tableLabel}
+          </Text>
+          <Text className="text-lg font-black text-violet-700 mt-0.5">{TABLE_CALL_NAMES[call.kind] ?? "Lainnya"}</Text>
+          {call.note && <Text className="text-sm font-bold text-orange-500">{call.note}</Text>}
+        </View>
+        <Text className={`text-xs font-extrabold ${minutes >= 5 ? "text-red-500" : "text-gray-400"}`}>
+          {minutes} mnt lalu
+        </Text>
+      </View>
+
+      {!call.tableWasOpen && !accepted && (
+        <Text className="text-xs font-bold text-amber-700 mt-2">
+          Meja belum dibuka. Cek dulu apakah ada pelanggan di meja ini.
+        </Text>
+      )}
+
+      <View className="flex-row items-center gap-3 mt-3">
+        {accepted ? (
+          <Text className="flex-1 text-xs font-extrabold text-green-600">Diterima, sedang ditangani</Text>
+        ) : (
+          <TouchableOpacity
+            disabled={busy}
+            onPress={() => update("rejected")}
+            className={`flex-1 border-2 border-red-100 bg-white rounded-2xl py-3 items-center ${busy ? "opacity-40" : ""}`}
+          >
+            <Text className="text-sm font-extrabold text-red-500">Tolak</Text>
+          </TouchableOpacity>
+        )}
+        <TouchableOpacity
+          disabled={busy}
+          onPress={() => update(accepted ? "done" : "accepted")}
+          className={`${accepted ? "flex-1 bg-green-500" : "flex-[2] bg-violet-600"} rounded-2xl py-3 items-center ${busy ? "opacity-40" : ""}`}
+        >
+          {busy ? (
+            <ActivityIndicator size="small" color="#fff" />
+          ) : (
+            <Text className="text-sm font-extrabold text-white">{accepted ? "Selesai" : "Terima"}</Text>
+          )}
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
 export default function TableRequestQueue({
   visible,
   onClose,
@@ -252,9 +323,11 @@ export default function TableRequestQueue({
   onClose: () => void;
   onAccepted: (orderId: number) => void;
 }) {
-  const { requests, settings, setEnabled } = useTableRequests();
+  const { requests, calls, settings, setEnabled, setCallsEnabled } = useTableRequests();
   const [error, setError] = useState<string | null>(null);
   const [toggling, setToggling] = useState(false);
+  // Unanswered first; both halves keep oldest first.
+  const sortedCalls = [...calls.filter((c) => c.status === "pending"), ...calls.filter((c) => c.status === "accepted")];
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -290,6 +363,30 @@ export default function TableRequestQueue({
           </View>
         )}
 
+        {/* Null: the database has no customer requests yet. */}
+        {settings?.callsEnabled != null && (
+          <View className="mx-4 mb-3 bg-white rounded-2xl px-4 py-3 flex-row items-center justify-between">
+            <View className="flex-1">
+              <Text className="text-sm font-extrabold text-gray-700">
+                Permintaan pelanggan {settings.callsEnabled ? "aktif" : "dimatikan"}
+              </Text>
+              <Text className="text-[11px] font-bold text-gray-400">
+                Tombol minta bill, alat makan, atau pelayan di halaman QR
+              </Text>
+            </View>
+            <Switch
+              value={settings.callsEnabled}
+              disabled={toggling}
+              onValueChange={async (v) => {
+                setToggling(true);
+                const { error } = await setCallsEnabled(v);
+                setToggling(false);
+                setError(error);
+              }}
+            />
+          </View>
+        )}
+
         {error && (
           <View className="mx-4 mb-3 bg-red-50 border border-red-100 rounded-2xl px-4 py-3">
             <Text className="text-xs font-bold text-red-500">{error}</Text>
@@ -297,9 +394,26 @@ export default function TableRequestQueue({
         )}
 
         <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}>
-          {requests.length === 0 && (
+          {sortedCalls.length > 0 && (
+            <View className="mb-2">
+              <View className="flex-row items-center gap-2 mb-2 px-1">
+                <HandPlatter size={15} color="#7c3aed" />
+                <Text className="text-xs font-extrabold text-violet-700">PERMINTAAN PELANGGAN</Text>
+              </View>
+              {sortedCalls.map((c) => (
+                <CallCard key={c.id} call={c} onError={setError} />
+              ))}
+            </View>
+          )}
+          {requests.length === 0 && sortedCalls.length === 0 && (
             <View className="items-center mt-24">
-              <Text className="text-gray-300 font-bold text-sm">Tidak ada pesanan meja yang menunggu.</Text>
+              <Text className="text-gray-300 font-bold text-sm">Tidak ada pesanan atau permintaan yang menunggu.</Text>
+            </View>
+          )}
+          {requests.length > 0 && sortedCalls.length > 0 && (
+            <View className="flex-row items-center gap-2 mb-2 px-1">
+              <QrCode size={15} color="#f97316" />
+              <Text className="text-xs font-extrabold text-orange-600">PESANAN MEJA</Text>
             </View>
           )}
           {requests.map((r) => (

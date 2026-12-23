@@ -3,7 +3,7 @@ html, body { margin: 0; }
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Nunito", sans-serif;
   background: #f3f4f6; color: #1f2937; -webkit-tap-highlight-color: transparent;
-  padding-bottom: 96px;
+  padding-bottom: 150px;
 }
 [hidden] { display: none !important; }
 .top {
@@ -84,19 +84,20 @@ h2 { margin: 10px 0 12px; }
 }
 .field { display: block; margin: 14px 0; font-weight: 800; font-size: 14px; }
 .total-row { display: flex; justify-content: space-between; font-size: 16px; margin: 12px 4px 16px; }
+.total-row strong { flex: none; padding-left: 10px; }
 .error { background: #fef2f2; color: #dc2626; font-weight: 700; font-size: 14px; padding: 10px 14px; border-radius: 14px; margin-bottom: 12px; }
 .status-card { background: #fff; border-radius: 20px; padding: 24px 18px; text-align: center; margin: 12px 0; }
 .status-card h1 { font-size: 20px; margin: 8px 0 6px; }
 .status-card p { color: #6b7280; font-weight: 600; margin: 0; }
 .status-icon { font-size: 40px; }
 .status-line { display: flex; justify-content: space-between; padding: 8px 4px; border-bottom: 1px solid #e5e7eb; font-weight: 700; }
+.status-line > div:last-child { flex: none; padding-left: 10px; }
 .status-line small { display: block; color: #f97316; font-weight: 700; }
 .k-badge { display: inline-block; margin: 4px 0 0 6px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 800; }
 .k-waiting { background: #f3f4f6; color: #6b7280; }
 .k-cooking { background: #ffedd5; color: #c2410c; }
 .k-served { background: #dcfce7; color: #15803d; }
 .k-received { background: #dbeafe; color: #1d4ed8; }
-.bill-jump { display: block; width: 100%; text-align: left; border: 0; background: #ecfdf5; color: #047857; font: inherit; font-weight: 800; font-size: 14px; padding: 10px 14px; border-radius: 14px; margin-bottom: 10px; cursor: pointer; }
 .table-bill { max-width: 608px; margin: 8px auto 96px; padding: 14px; background: #fff; border-radius: 18px; box-sizing: border-box; }
 @media (max-width: 640px) { .table-bill { margin-left: 16px; margin-right: 16px; } }
 .table-bill h2 { margin: 0 0 6px; }
@@ -106,3 +107,69 @@ h2 { margin: 10px 0 12px; }
 
 /* "Tutup" under the moved-order notice. */
 #moved-close { display: block; margin: 12px auto 0; }
+
+/* The floating buttons (the table's bill, the cashier), the request sheet, and
+   what this phone has asked for. */
+.float-bar {
+  position: fixed; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 6;
+  display: flex; gap: 8px; max-width: 640px; margin: 0 auto; padding: 0 16px; pointer-events: none;
+}
+.float-bar.above-cart { bottom: calc(84px + env(safe-area-inset-bottom)); }
+.float-bar button {
+  pointer-events: auto; border: 0; border-radius: 999px; padding: 13px 16px; font: inherit; font-weight: 900; font-size: 14px;
+  white-space: nowrap; color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.25); cursor: pointer;
+}
+/* A bill in the millions beside it, on a small phone. */
+@media (max-width: 400px) {
+  .float-bar button { padding: 13px 14px; font-size: 13px; }
+  .float-bar .roomy { display: none; }
+}
+.bill-jump { background: #047857; }
+.call-open { background: #1e3a8a; margin-left: auto; }
+.sheet {
+  position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.45);
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.sheet-card {
+  width: 100%; max-width: 640px; max-height: 92vh; overflow-y: auto; background: #fff;
+  border-radius: 22px 22px 0 0; padding: 16px 18px calc(20px + env(safe-area-inset-bottom));
+}
+.sheet-head { display: flex; align-items: center; justify-content: space-between; }
+.sheet-head h2 { margin: 0; font-size: 20px; }
+.sheet-close { border: 0; background: none; font-size: 30px; line-height: 1; color: #6b7280; padding: 4px 10px; margin-right: -10px; }
+.sheet-table { margin: 2px 0 14px; color: #6b7280; font-weight: 700; font-size: 14px; }
+.sheet-table strong { color: #1e3a8a; }
+.call-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.call-kinds button {
+  display: flex; align-items: center; gap: 10px; text-align: left; border: 0; border-radius: 16px; padding: 14px 12px;
+  font: inherit; font-weight: 800; font-size: 15px; background: #eff6ff; color: #1e3a8a;
+}
+.call-icon { font-size: 22px; }
+.call-back { display: block; margin: 14px auto 0; }
+.calls { max-width: 640px; margin: 0 auto; padding: 12px 16px 0; }
+.call {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: #fff; border: 2px solid #dbeafe; border-radius: 16px; padding: 10px 14px; margin-bottom: 8px;
+}
+.call-text small { display: block; color: #6b7280; font-weight: 700; overflow-wrap: anywhere; }
+.call .k-badge { margin-left: 6px; }
+.call-text small + .k-badge { margin-left: 0; }
+.call-dismiss { border: 0; background: none; font-size: 24px; line-height: 1; color: #6b7280; padding: 6px 8px; }
+.k-off { background: #fee2e2; color: #b91c1c; }
+
+/* The printed menu: a full-screen list of its pages. */
+.book-open {
+  display: block; width: 100%; text-align: left; border: 0; border-radius: 14px; padding: 12px 14px; margin-bottom: 10px;
+  font: inherit; font-weight: 800; font-size: 14px; background: #ffedd5; color: #9a3412; cursor: pointer;
+}
+.book { position: fixed; inset: 0; z-index: 11; background: #f3f4f6; overflow-y: auto; }
+.book-shown { overflow: hidden; }
+.book-head {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 12px;
+  background: #fef9c3; padding: 10px 18px; box-shadow: 0 1px 0 rgba(0,0,0,.06);
+}
+.book-head strong { flex: 1; font-size: 18px; font-weight: 900; }
+.book-head a { color: #3a7bd5; font-weight: 800; font-size: 14px; }
+.book-pages { max-width: 820px; margin: 0 auto; padding: 10px; }
+.book-pages img { display: block; width: 100%; height: auto; border-radius: 10px; margin-bottom: 10px; background: #fff; }
+.book .fineprint { padding: 0 18px 12px; }

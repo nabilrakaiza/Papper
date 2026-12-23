@@ -5,8 +5,8 @@
 -- the table's bill on the QR page (20261212100500), the 30-day two-step
 -- re-check (20261212100800), an order moving to another table
 -- (20261212100900), table areas with bulk add (20261212120000), the
--- kitchen system switch (20261219100000) and the tables' order within an
--- area (20261219110000).
+-- kitchen system switch (20261219100000), the tables' order within an
+-- area (20261219110000) and customer requests (20261223100000).
 --
 -- Run like members_test.sql: against a throwaway local Postgres holding every
 -- migration, the Supabase stubs and the staff accounts from fixtures.sql. It
@@ -1081,5 +1081,143 @@ select s_ok((select sort_order from tables where label = 'S Meja 1')
 select s_ok((select count(distinct sort_order) = count(*) from tables where area_id = (select area from s_so)),
   'move renumbers the area 1, 2, 3 ...');
 reset role;
+
+-- ---------------------------------------------------------------------------
+-- Customer requests from the QR page (20261223100000)
+-- ---------------------------------------------------------------------------
+
+insert into tables (label) values ('S Panggil 1'), ('S Panggil 2');
+create temporary table s_call as
+select (select id from tables where label = 'S Panggil 1') as t1,
+       (select token from tables where label = 'S Panggil 1') as tok1,
+       (select token from tables where label = 'S Panggil 2') as tok2,
+       null::uuid as bill;
+grant select, update on s_call to anon, authenticated;
+update qr_settings set enabled = true, opens_at = '00:00', closes_at = '00:00';
+
+-- Off until staff turn it on: older tablets show no calls.
+select s_as(null);
+set role anon;
+select s_ok((public.table_call_status((select tok1 from s_call)) ->> 'available')::boolean = false,
+  'calls start switched off');
+select s_ok(public.submit_table_call((select tok1 from s_call), 'bill') ->> 'reason' = 'disabled',
+  'switched off: a call is refused');
+select s_raises($$select * from public.table_calls$$, 'anon cannot read table_calls');
+select s_raises($$insert into public.table_calls (table_id, kind) values (1, 'bill')$$, 'anon cannot insert a call');
+select s_raises($$select public.set_table_calls_enabled(true)$$, 'anon cannot turn calls on');
+select s_raises($$select public.set_table_call_status(1, 'done')$$, 'anon cannot handle a call');
+reset role;
+
+select s_as('00000000-0000-0000-0000-0000000000e4');
+set role authenticated;
+select s_raises($$select public.set_table_calls_enabled(true)$$, 'kitchen cannot turn calls on');
+reset role;
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select public.set_table_calls_enabled(true);
+reset role;
+
+select s_as(null);
+set role anon;
+select s_ok((public.table_call_status((select tok1 from s_call)) ->> 'available')::boolean, 'cashier turned calls on');
+select s_ok(public.submit_table_call('salah', 'bill') ->> 'reason' = 'invalid_table', 'call: wrong token');
+select s_ok(public.submit_table_call((select tok1 from s_call), 'pizza') ->> 'reason' = 'invalid_kind', 'call: unknown kind');
+select s_ok(public.submit_table_call((select tok1 from s_call), 'other', '  ') ->> 'reason' = 'note_required',
+  'call: Lainnya needs a note');
+update s_call set bill = (public.submit_table_call(tok1, 'bill') ->> 'call_id')::uuid;
+select s_ok((select bill from s_call) is not null, 'call: bill sent');
+select s_ok((public.submit_table_call((select tok1 from s_call), 'bill') ->> 'call_id')::uuid = (select bill from s_call),
+  'call: asking twice is the same call');
+select s_ok(jsonb_array_length(public.table_call_status((select tok1 from s_call), array[(select bill from s_call)]) -> 'calls') = 1,
+  'call status: this phone''s call');
+select s_ok(jsonb_array_length(public.table_call_status((select tok2 from s_call), array[(select bill from s_call)]) -> 'calls') = 0,
+  'call status: not with another table''s token');
+select s_ok(jsonb_array_length(public.table_call_status((select tok1 from s_call)) -> 'calls') = 0,
+  'call status: nothing without the id');
+select s_ok((public.submit_table_call((select tok1 from s_call), 'other', E'Kursi\x1b@ bayi') ->> 'ok')::boolean, 'call: Lainnya with a note');
+select s_ok((public.submit_table_call((select tok1 from s_call), 'cutlery', '2 sendok') ->> 'ok')::boolean, 'call: third waiting');
+select s_ok(public.submit_table_call((select tok1 from s_call), 'waiter') ->> 'reason' = 'too_many_pending',
+  'call: at most three waiting per table');
+reset role;
+select s_ok((select note !~ '[[:cntrl:]]' from table_calls where kind = 'other' and table_id = (select t1 from s_call)),
+  'call: control characters stripped from the note');
+select s_ok((select not table_was_open from table_calls where public_id = (select bill from s_call)),
+  'call: flagged as from an unopened table');
+
+-- Who sees and handles it.
+select s_as('00000000-0000-0000-0000-0000000000e1');
+set role authenticated;
+select s_ok((select count(*) from table_calls) = 0, 'pending account reads no calls');
+select s_raises($$select public.set_table_call_status(1, 'done')$$, 'pending account cannot handle a call');
+reset role;
+select s_as('00000000-0000-0000-0000-0000000000e4');
+set role authenticated;
+select s_raises($$select public.set_table_call_status((select max(id) from table_calls), 'done')$$, 'kitchen cannot handle a call');
+reset role;
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select s_ok((select count(*) from table_calls where table_id = (select t1 from s_call)) = 3, 'cashier reads the calls');
+select s_raises($$update table_calls set status = 'done'$$, 'cashier cannot write table_calls directly');
+select s_raises($$select public.set_table_call_status((select max(id) from table_calls), 'pending')$$, 'cannot go back to pending');
+select s_ok((public.set_table_call_status((select id from table_calls where public_id = (select bill from s_call)), 'accepted') ->> 'ok')::boolean,
+  'cashier accepts the bill call');
+select s_ok(public.set_table_call_status((select id from table_calls where public_id = (select bill from s_call)), 'accepted') ->> 'reason' = 'already_handled',
+  'a second tablet accepting is told so');
+select s_ok(public.set_table_call_status((select id from table_calls where public_id = (select bill from s_call)), 'rejected') ->> 'reason' = 'already_handled',
+  'an accepted call cannot be rejected');
+reset role;
+select s_ok((select accepted_by = (select id from profiles where role = 'cashier' and name = 'Kasir') and accepted_at is not null
+             from table_calls where public_id = (select bill from s_call)), 'call: who accepted is kept');
+
+select s_as(null);
+set role anon;
+select s_ok(public.table_call_status((select tok1 from s_call), array[(select bill from s_call)]) -> 'calls' -> 0 ->> 'status' = 'accepted',
+  'the phone sees it accepted');
+select s_ok((public.submit_table_call((select tok1 from s_call), 'bill') ->> 'call_id')::uuid <> (select bill from s_call),
+  'asking again after it was accepted is a new call');
+reset role;
+
+select s_as((select id from profiles where role = 'cashier' and name = 'Kasir'));
+set role authenticated;
+select s_ok((public.set_table_call_status((select id from table_calls where public_id = (select bill from s_call)), 'done') ->> 'ok')::boolean,
+  'cashier finishes it');
+reset role;
+
+-- Left alone, they close themselves.
+update table_calls set created_at = now() - interval '31 minutes' where status = 'pending' and kind = 'cutlery';
+update table_calls set status = 'accepted', accepted_at = now() - interval '3 hours' where status = 'pending' and kind = 'other';
+select public.expire_stale_table_calls();
+select s_ok((select status from table_calls where kind = 'cutlery' and table_id = (select t1 from s_call)) = 'expired',
+  'unanswered for 30 minutes: expired');
+select s_ok((select status from table_calls where kind = 'other' and table_id = (select t1 from s_call)) = 'done',
+  'accepted two hours ago: done');
+
+-- Rate limit: ten in 15 minutes, whatever happened to them.
+insert into table_calls (table_id, kind, status) select (select t1 from s_call), 'waiter', 'done' from generate_series(1, 10);
+select s_as(null);
+set role anon;
+select s_ok(public.submit_table_call((select tok1 from s_call), 'tissue') ->> 'reason' = 'rate_limited', 'call: ten in 15 minutes');
+reset role;
+
+-- Outside the hours only an open table can call. A one-minute window an hour ago.
+update qr_settings set
+  opens_at = ((now() - interval '1 hour') at time zone 'Asia/Jakarta')::time,
+  closes_at = ((now() - interval '59 minutes') at time zone 'Asia/Jakarta')::time;
+select s_as(null);
+set role anon;
+select s_ok(public.submit_table_call((select tok2 from s_call), 'waiter') ->> 'reason' = 'closed', 'after hours: refused');
+reset role;
+update tables set opened_at = now(), closed_at = null where label = 'S Panggil 2';
+select s_as(null);
+set role anon;
+select s_ok((public.submit_table_call((select tok2 from s_call), 'bill') ->> 'ok')::boolean, 'after hours: an open table can still call');
+reset role;
+update qr_settings set opens_at = '00:00', closes_at = '00:00';
+-- Pausing orders does not stop calls.
+update qr_settings set enabled = false;
+set role anon;
+select s_ok((public.submit_table_call((select tok2 from s_call), 'waiter') ->> 'ok')::boolean, 'orders paused: calls still arrive');
+reset role;
+update qr_settings set enabled = true, calls_enabled = false;
 
 do $$ begin raise notice 'all security tests passed'; end $$;

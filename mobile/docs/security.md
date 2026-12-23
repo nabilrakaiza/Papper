@@ -339,7 +339,7 @@ where the account has it.
 | `order_override_log` | admins read only; writes come from the definer functions. Read through `override_log_report` for names, since `profiles` is own-row-only |
 | `admin_correction_log` | `superadmin` read only; writes come from `correct_stock` / `delete_expense_entry` |
 | `tables` | staff read of `id, label, is_active, created_at` only (column grant — the `token` is not readable by a select); writes only through the superadmin RPCs |
-| `qr_settings`, `table_requests`, `table_request_items` | staff read; no write grant — every write is a definer RPC that checks the caller's role |
+| `qr_settings`, `table_requests`, `table_request_items`, `table_calls` | staff read; no write grant — every write is a definer RPC that checks the caller's role |
 | `member_settings` | staff read; only `superadmin` updates, and only the setting columns |
 | `members` | `cashier`, `admin`, `superadmin` read (not `owner`); writes only through `register_member` / `update_member` / `erase_member` |
 | `member_periods`, `member_stamps`, `member_redemptions` | no client access; written by triggers and `apply_member_benefit`, read through the member RPCs |
@@ -364,7 +364,7 @@ APK already ships. So this is the one feature where an unauthenticated caller
 writes to the database, and it is built so that the write can only ever be a
 **request** a cashier has to accept.
 
-**What `anon` can do — exactly four functions, nothing else.** `anon` holds no
+**What `anon` can do — exactly six functions, nothing else.** `anon` holds no
 privilege on any table in `public` (see "Hardening applied"), and the
 migration grants it EXECUTE on:
 
@@ -374,6 +374,8 @@ migration grants it EXECUTE on:
 | `submit_table_order(token, items, name)` | adds a `pending` row to `table_requests` with its lines |
 | `table_request_status(token, request_id)` | reads back one request — needs both the token and the request's random `public_id`. Once accepted, it adds each of **that request's own items'** kitchen state and whether the order is paid; never the rest of the order, another table's lines, or anything after a merge beyond those same items |
 | `table_bill(token)` | the bill for the table the token belongs to, **only while that table is open** (Buka meja or an unpaid order; paying the last bill closes it): this visit's orders, their item names, quantities, notes, amounts, kitchen state, discount, tax and total, and the name on each order. No payment method, member, staff or anything from an earlier group. A photo of the sticker shows nothing once the table is closed |
+| `submit_table_call(token, kind, note)` | adds a `pending` row to `table_calls`: the bill, cutlery, a waiter, ... It never touches orders, stock or the printer |
+| `table_call_status(token, call_ids)` | whether requests are offered now, and the status of the calls whose random `public_id` the phone holds |
 
 Every other new function has EXECUTE revoked from `anon` by name, because this
 project's default privileges give `anon` EXECUTE on new functions (the same
@@ -395,6 +397,10 @@ is printed on a sticker anyone can photograph, so the design assumes it leaks:
   in `qr_settings` and whenever a staff member pauses it. Pending requests
   expire after 10 minutes. Submissions from one table are serialised by a row
   lock on its `tables` row, so two phones cannot both slip under the limit.
+- **Customer requests are bounded too.** Per table: 3 waiting and 10 in 15
+  minutes; 40 waiting overall. Outside the QR hours only an open table can send
+  one, so a photographed sticker cannot ring the tablets at night. Staff can
+  switch them off without pausing orders.
 - **An empty table's orders are marked for checking ("Buka meja").** A table
   is open (`table_open_reason`, `20261211100100_table_open_gate.sql`) when
   staff tapped Buka meja in the last 30 minutes or it has an unpaid order;

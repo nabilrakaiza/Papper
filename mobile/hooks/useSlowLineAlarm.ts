@@ -11,35 +11,14 @@
 // on purpose: a restart should not be a way to silence something nobody dealt
 // with.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createAudioPlayer, setAudioModeAsync, AudioPlayer } from "expo-audio";
 import { useKeepAwake } from "expo-keep-awake";
 import { Order } from "../types/order";
+import { Alarm, loadAlarm, playAlarm, unloadAlarm } from "../lib/alarmSounds";
 import { alarmApplies, waitingLines } from "../lib/kitchenStatus";
 import { useKitchenSettings } from "./useKitchenSettings";
 
 export const ALARM_TICK_MS = 10_000;
 const SLOW_REPEAT_MS = 3 * 60_000;
-
-export function playAlarm(player: AudioPlayer | null) {
-  if (!player) return;
-  // An alarm that fails must never take the screen down with it.
-  player
-    .seekTo(0)
-    .then(() => player.play())
-    .catch((e) => console.warn("Alarm sound failed:", e));
-}
-
-export function loadAlarm(source: number): AudioPlayer | null {
-  // Ring through the hardware silent switch on iOS; on Android this plays on
-  // the media stream, so the tablet's media volume has to be up.
-  setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
-  try {
-    return createAudioPlayer(source);
-  } catch (e) {
-    console.warn("Alarm sound unavailable:", e);
-    return null;
-  }
-}
 
 export function useSlowLineAlarm(orders: Order[]) {
   useKeepAwake();
@@ -48,7 +27,7 @@ export function useSlowLineAlarm(orders: Order[]) {
   const { settings, refetch: refetchKitchen } = useKitchenSettings();
   const kitchenEnabled = settings?.kitchenEnabled ?? true;
 
-  const player = useRef<AudioPlayer | null>(null);
+  const alarm = useRef<Alarm | null>(null);
   const rung = useRef<Set<string>>(new Set());
   const lastRing = useRef(0);
   const [muted, setMuted] = useState<Set<string>>(new Set());
@@ -57,10 +36,10 @@ export function useSlowLineAlarm(orders: Order[]) {
   latest.current = { orders, muted };
 
   useEffect(() => {
-    player.current = loadAlarm(require("../assets/sounds/slow_order.wav"));
+    alarm.current = loadAlarm("late");
     return () => {
-      player.current?.remove();
-      player.current = null;
+      unloadAlarm(alarm.current);
+      alarm.current = null;
     };
   }, []);
 
@@ -83,7 +62,7 @@ export function useSlowLineAlarm(orders: Order[]) {
     }
 
     if (newlyOverdue || (anyOverdue && now - lastRing.current >= SLOW_REPEAT_MS)) {
-      playAlarm(player.current);
+      playAlarm(alarm.current);
       lastRing.current = now;
     }
   }, []);

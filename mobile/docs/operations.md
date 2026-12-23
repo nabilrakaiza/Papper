@@ -505,6 +505,25 @@ at the top under **Sedang dipakai**; the **Dipakai** chip shows only those.
   money for an order with lines not yet sent to the kitchen, or (dine-in) not
   yet served. Print the missing round first if it should still be made.
 
+- **Customer requests** (minta bill, alat makan, tisu, bersihkan meja, panggil
+  pelayan, lainnya): a violet bar on the cashier names the table and what it
+  wants. **Lihat** → **Terima** when someone goes, **Selesai** when it is done.
+  Switched on or off with **Permintaan pelanggan** in the queue, reached from
+  **Meja** → **Atur pesan QR & permintaan pelanggan**.
+
+### Rolling out customer requests (20261223100000)
+
+Any order is safe, because requests start switched off:
+
+1. Apply `20261223100000_table_calls.sql`. The app on the tablets ignores the
+   new table and column.
+2. Publish the customer page. No button shows yet.
+3. Install the new APK on **every** cashier tablet: an older one shows no
+   requests and does not ring for them.
+4. On one of them, **Meja** → **Atur pesan QR & permintaan pelanggan** → turn
+   **Permintaan pelanggan** on. The button appears on customers' phones when
+   they open or return to the page.
+
 ### Rolling out the kitchen switch, optional two-step and Ringkasan (20261219100000)
 
 `20261219100000_kitchen_switch.sql` adds `kitchen_settings.kitchen_enabled`

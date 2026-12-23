@@ -650,6 +650,17 @@ with; `table_id`; `customer_name` (≤ 40, optional); `status` (`pending`,
 `name`, `price`, `quantity` (1–20), `note` (≤ 120). Name and price are copied
 from `menus` when the request is made, like `order_items`.
 
+<a id="customer-requests"></a>
+**`table_calls`** (`20261223100000`) holds customer requests that are not
+orders: `public_id`; `table_id`; `kind` (`bill`, `cutlery`, `tissue`, `clean`,
+`waiter`, `other`); `note` (≤ 120, required for `other`); `status` (`pending` →
+`accepted` → `done`, or `rejected`, `expired`); `table_was_open`; `accepted_at`,
+`accepted_by`, `closed_at`, `closed_by`. `qr_settings.calls_enabled` (off until
+staff turn it on) decides whether the page offers them. Unanswered for 30
+minutes they expire, and one accepted two hours ago counts as done, both lazily
+(`expire_stale_table_calls`). Tests: the last section of
+`supabase/tests/security_test.sql`.
+
 **Expiry is lazy.** There is no pg_cron here, so every queue function first
 flips pendings older than 10 minutes to `expired`, and the cashier app hides
 them too.
@@ -931,6 +942,10 @@ Failed attempts are recorded deliberately — the lockout counts them.
 | `accept_table_request(bigint, bigint, boolean)` | jsonb | staff. Merges a request into an order (or a new one) and deducts stock in one transaction; `{ ok, order_id, print_batch, created }` |
 | `reject_table_request(bigint, text)` | jsonb | staff |
 | `set_qr_ordering_enabled(boolean)` | void | staff — the cashier's pause switch |
+| `submit_table_call(text, text, text)` | jsonb | **anon.** Queues a customer request (token, kind, note); the same request already pending is returned, not repeated. `{ ok, call_id, status }` or `{ ok: false, reason }` |
+| `table_call_status(text, uuid[])` | jsonb | **anon.** Whether this table can send requests now (`available`), and the status of up to 10 calls by their `public_id` |
+| `set_table_call_status(bigint, text)` | jsonb | staff. `accepted`, `done` or `rejected`; `already_handled` when another tablet was first |
+| `set_table_calls_enabled(boolean)` | void | staff. Whether the customer page offers requests |
 | `list_tables_with_tokens()` | jsonb | superadmin. The only way to read a token |
 | `create_table(text)`, `update_table(bigint, text, boolean)` | jsonb, void | superadmin. A duplicate label raises `23505` |
 | `regenerate_table_token(bigint)` | text | superadmin. New token; that table's pending requests are rejected |
@@ -940,7 +955,7 @@ Failed attempts are recorded deliberately — the lockout counts them.
 | `table_bill(text)` | jsonb | **anon.** While the table is open, this visit's orders on it: lines with kitchen state and units out (`received` and 0 while the kitchen system is off), rates and total. See [The table's bill](#the-tables-bill-on-the-qr-page) |
 | `merge_orders(bigint, bigint)` | jsonb | staff (not `kitchen`). "Gabung meja" — see [Kitchen status](#kitchen-status) |
 | `stamp_kitchen_times()` | trigger | owns `order_items.sent_at`, `served_at`, `served_by` |
-| `expire_stale_table_requests()`, `qr_is_open()`, `clean_customer_text(text, int)`, `new_table_token()` | | internal helpers; no API role may execute them |
+| `expire_stale_table_requests()`, `expire_stale_table_calls()`, `table_calls_blocked(bigint)`, `qr_is_open()`, `clean_customer_text(text, int)`, `new_table_token()` | | internal helpers; no API role may execute them |
 | `order_total(numeric, int, int)` | bigint | `orderTotal()` in SQL: float8 arithmetic, `floor(x + 0.5)`. Immutable |
 | `guard_line_discount()` | trigger | refuses line-discount writes without `app.member_benefit`; see [Line discounts](#line-discounts) |
 | `caller_role()` | text | the caller's `profiles.role`; used by member policies and RPCs |
@@ -1150,7 +1165,8 @@ Tests: section 5 and the `kitchen off` checks in `supabase/tests/security_test.s
 ### Realtime publication
 
 `supabase_realtime` holds `menus`, `order_payments`, `table_requests`, `orders`
-and `order_items` (the last two since `20261212100000`). It is
+and `order_items` (the last two since `20261212100000`), and `table_calls`
+(since `20261223100000`). It is
 dashboard-managed on the hosted project, so each migration that adds a table
 checks `pg_publication_tables` first. Realtime applies RLS per subscriber, so
 a device only receives rows it may select.

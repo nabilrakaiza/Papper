@@ -1,62 +1,60 @@
-// The cashier tablet's alarms: the 20-minute slow-line alarm it shares with
-// the kitchen/bar monitor (useSlowLineAlarm), plus a chime for new QR table
-// orders — every 10 seconds until someone opens the queue on this tablet, then
-// a reminder every 2 minutes while anything is still waiting there.
+// The cashier tablet's alarms, each with its own sound (lib/alarmSounds.ts):
+// the slow-line alarm it shares with the kitchen/bar monitor
+// (useSlowLineAlarm), a chime for new QR table orders, and another for customer
+// requests (the bill, cutlery, a waiter, ...). The last two ring every 10
+// seconds until someone opens the queue on this tablet, then remind every 2
+// minutes while anything there is still unanswered. With the queue already
+// open a new one rings once: the tablet may have been left on that screen.
 import { useCallback, useEffect, useRef } from "react";
-import { AudioPlayer } from "expo-audio";
 import { Order } from "../types/order";
-import { TableRequest } from "../types/tables";
-import { ALARM_TICK_MS, loadAlarm, playAlarm, useSlowLineAlarm } from "./useSlowLineAlarm";
+import { TableCall, TableRequest } from "../types/tables";
+import { Alarm, AlarmKind, loadAlarm, playAlarm, unloadAlarm } from "../lib/alarmSounds";
+import { ALARM_TICK_MS, useSlowLineAlarm } from "./useSlowLineAlarm";
 
-const REQUEST_REMINDER_MS = 2 * 60_000;
+const REMINDER_MS = 2 * 60_000;
 
-export function useCashierAlarms({
-  requests,
-  orders,
-  queueOpen,
-}: {
-  requests: TableRequest[];
-  orders: Order[];
-  queueOpen: boolean;
-}) {
-  const slow = useSlowLineAlarm(orders);
-
-  const player = useRef<AudioPlayer | null>(null);
+/** Rings `kind` while any of `ids` is waiting, as described above. */
+function useWaitingChime(kind: AlarmKind, ids: number[], queueOpen: boolean) {
+  const alarm = useRef<Alarm | null>(null);
   const seen = useRef<Set<number>>(new Set());
   const lastRing = useRef(0);
+  const wasOpen = useRef(false);
 
   // The interval reads these, not the props it closed over.
-  const latest = useRef({ requests, queueOpen });
-  latest.current = { requests, queueOpen };
+  const latest = useRef({ ids, queueOpen });
+  latest.current = { ids, queueOpen };
 
   useEffect(() => {
-    player.current = loadAlarm(require("../assets/sounds/table_request.wav"));
+    alarm.current = loadAlarm(kind);
     return () => {
-      player.current?.remove();
-      player.current = null;
+      unloadAlarm(alarm.current);
+      alarm.current = null;
     };
-  }, []);
+  }, [kind]);
 
   const check = useCallback(() => {
-    const { requests, queueOpen } = latest.current;
+    const { ids, queueOpen } = latest.current;
     const now = Date.now();
 
+    const unseen = ids.some((id) => !seen.current.has(id));
+    // Opening the queue is what silences it, so that alone does not ring.
+    const justOpened = queueOpen && !wasOpen.current;
+    wasOpen.current = queueOpen;
     if (queueOpen) {
-      requests.forEach((r) => seen.current.add(r.id));
+      ids.forEach((id) => seen.current.add(id));
     }
-    const unseen = requests.some((r) => !seen.current.has(r.id));
-    if (requests.length === 0) {
+    if (ids.length === 0) {
       lastRing.current = 0;
-    } else if (unseen) {
-      playAlarm(player.current);
+    } else if (unseen && !justOpened) {
+      playAlarm(alarm.current);
       lastRing.current = now;
-    } else if (!queueOpen) {
+    } else {
       // Everything here has been looked at but is still waiting: remind, less
       // often. The first pass only starts the clock.
-      if (lastRing.current === 0) {
+      if (lastRing.current === 0 || justOpened) {
         lastRing.current = now;
-      } else if (now - lastRing.current >= REQUEST_REMINDER_MS) {
-        playAlarm(player.current);
+      } else if (now - lastRing.current >= REMINDER_MS) {
+        playAlarm(alarm.current);
         lastRing.current = now;
       }
     }
@@ -67,11 +65,27 @@ export function useCashierAlarms({
     return () => clearInterval(interval);
   }, [check]);
 
-  // A new request rings at once rather than at the next tick.
-  const newestRequest = requests.length ? requests[requests.length - 1].id : 0;
+  // A new one rings at once rather than at the next tick.
+  const newest = ids.length ? Math.max(...ids) : 0;
   useEffect(() => {
     check();
-  }, [newestRequest, queueOpen, check]);
+  }, [newest, queueOpen, check]);
+}
 
+export function useCashierAlarms({
+  requests,
+  calls,
+  orders,
+  queueOpen,
+}: {
+  requests: TableRequest[];
+  calls: TableCall[];
+  orders: Order[];
+  queueOpen: boolean;
+}) {
+  const slow = useSlowLineAlarm(orders);
+  useWaitingChime("order", requests.map((r) => r.id), queueOpen);
+  // An accepted call is being dealt with: it stays listed but stops ringing.
+  useWaitingChime("call", calls.filter((c) => c.status === "pending").map((c) => c.id), queueOpen);
   return slow;
 }

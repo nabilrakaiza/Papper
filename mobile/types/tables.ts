@@ -62,8 +62,39 @@ export type TableRequest = {
   items: TableRequestItem[];
 };
 
+/** What a customer can ask for from the table QR page, besides an order. */
+export type TableCallKind = "bill" | "cutlery" | "tissue" | "clean" | "waiter" | "other";
+
+export const TABLE_CALL_NAMES: Record<TableCallKind, string> = {
+  bill: "Minta bill",
+  cutlery: "Alat makan",
+  tissue: "Tisu",
+  clean: "Bersihkan meja",
+  waiter: "Panggil pelayan",
+  other: "Lainnya",
+};
+
+/** A customer request (table_calls) that is still going. */
+export type TableCall = {
+  id: number;
+  tableId: number;
+  tableLabel: string;
+  tableArea: string | null;
+  kind: TableCallKind;
+  note: string | null;
+  /** pending: nobody has answered. accepted: someone is on it. */
+  status: "pending" | "accepted";
+  tableWasOpen: boolean;
+  createdAt: Date;
+};
+
 export type QrSettings = {
   enabled: boolean;
+  /**
+   * Whether the customer page offers requests (bill, cutlery, waiter, ...).
+   * Null against a database without them: the app then shows nothing of it.
+   */
+  callsEnabled: boolean | null;
   /** "HH:MM", Asia/Jakarta. */
   opensAt: string;
   closesAt: string;

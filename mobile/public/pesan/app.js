@@ -1,9 +1,9 @@
 // The customer's QR ordering page.
 //
 // Reads the table token from ?t=, shows that table's menu, and sends the cart
-// to the cashier's queue. Everything goes through four Supabase RPCs as the
-// anonymous role — qr_menu, submit_table_order, table_request_status,
-// table_bill — which
+// to the cashier's queue. Everything goes through six Supabase RPCs as the
+// anonymous role (qr_menu, submit_table_order, table_request_status,
+// table_bill, submit_table_call, table_call_status), which
 // check the token themselves and take prices from the menu, never from here.
 // Nothing this page sends is trusted; see docs/security.md#table-qr-ordering.
 //
@@ -17,6 +17,8 @@
   var storageKey = "papper_pesan_" + token;
   var POLL_MS = 5000;
   var BILL_POLL_MS = 15000;
+  var callsKey = "papper_panggil_" + token;
+  var nameKey = "papper_nama";
 
   var state = {
     menu: [],
@@ -26,8 +28,14 @@
     pollTimer: null,
     billTimer: null,
     billAt: 0,
+    billTotal: 0,
+    bill: null, // the last table_bill answer
     view: "loading",
     query: "",
+    callsAvailable: false,
+    calls: [], // what this phone asked for: { id, kind, note, status }
+    callKind: null,
+    callTimer: null,
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -59,10 +67,17 @@
     });
     $("cart-bar").hidden = view !== "menu" || cartCount() === 0 || !state.canOrder;
     state.view = view;
+    renderCalls();
     // The status view re-renders on every poll; ask for the bill at most every
     // few seconds, not each time.
-    if (view !== "menu" && view !== "status") $("table-bill").hidden = true;
-    else if (Date.now() - state.billAt > 4000) refreshBill();
+    if (view !== "menu" && view !== "status") {
+      $("table-bill").hidden = true;
+      $("bill-jump").hidden = true;
+    } else {
+      // Back from the cart: what was there a moment ago, then what is new.
+      renderBill(state.bill);
+      if (Date.now() - state.billAt > 4000) refreshBill();
+    }
     window.scrollTo(0, 0);
   }
 
@@ -257,6 +272,7 @@
     $("cart-count").textContent = count + " item";
     $("cart-bar-total").textContent = rupiah(cartTotal());
     $("cart-bar").hidden = $("view-menu").hidden || count === 0 || !state.canOrder;
+    renderCalls();
   }
 
   // --- cart ----------------------------------------------------------------
@@ -318,6 +334,14 @@
   // only leaves on "Ya, kirim".
   function askTable() {
     $("submit-error").hidden = true;
+    // The cashier calls the order by name. At least one letter, so a dot or a
+    // space is not a name.
+    if (!/\p{L}/u.test($("customer-name").value)) {
+      $("submit-error").textContent = "Isi nama Anda dulu, supaya kasir mudah memanggil.";
+      $("submit-error").hidden = false;
+      $("customer-name").focus();
+      return;
+    }
     $("confirm-table-label").textContent = state.tableLabel;
     $("submit").hidden = true;
     $("confirm-table").hidden = false;
@@ -360,7 +384,11 @@
         return;
       }
       state.cart = {};
-      try { localStorage.setItem(storageKey, res.request_id); } catch (e) { /* private mode */ }
+      try {
+        localStorage.setItem(storageKey, res.request_id);
+        // So a second round does not ask again.
+        localStorage.setItem(nameKey, $("customer-name").value.trim());
+      } catch (e) { /* private mode */ }
       watchStatus(res.request_id);
     }).catch(function () {
       button.disabled = false;
@@ -532,8 +560,22 @@
     });
     $("bill-total").textContent = rupiah(total);
     box.hidden = false;
-    $("bill-jump").textContent = "Pesanan meja ini · " + rupiah(total) + " ↓";
-    $("bill-jump").hidden = state.view !== "menu";
+    state.billTotal = total;
+    $("bill-jump").hidden = false;
+    renderBillJump();
+  }
+
+  // Down to the bill from anywhere in the menu, and back up once it is on
+  // screen.
+  function billOnScreen() {
+    return $("table-bill").getBoundingClientRect().top < window.innerHeight * 0.6;
+  }
+
+  function renderBillJump() {
+    if ($("bill-jump").hidden) return;
+    // "Tagihan", not "Pesanan": the cart bar just below says "Lihat pesanan".
+    var text = billOnScreen() ? "↑ Ke atas" : "🧾 Tagihan · " + (state.billTotal ? rupiah(state.billTotal) : "Lunas");
+    if ($("bill-jump").textContent !== text) $("bill-jump").textContent = text;
   }
 
   function refreshBill() {
@@ -542,6 +584,7 @@
     state.billAt = Date.now();
     rpc("table_bill", { p_token: token })
       .then(function (res) {
+        state.bill = res;
         renderBill(res);
         // Keep it current while the table is open; a closed table has
         // nothing to show until someone orders again.
@@ -552,8 +595,222 @@
       });
   }
 
+  // --- the printed menu ------------------------------------------------------
+
+  var BOOK_PAGES = 10;
+
+  function openBook() {
+    var pages = $("book-pages");
+    if (!pages.children.length) {
+      for (var i = 1; i <= BOOK_PAGES; i++) {
+        // width and height hold the page's place, so later ones wait until
+        // they are scrolled to.
+        pages.appendChild(el("img", {
+          loading: "lazy", width: "1240", height: "1754", alt: "Buku menu halaman " + i,
+          src: "menu/" + (i < 10 ? "0" : "") + i + ".webp",
+        }));
+      }
+    }
+    $("book").hidden = false;
+    document.body.classList.add("book-shown");
+    // So the phone's back button closes the book, not the page and its cart.
+    history.pushState({ book: true }, "");
+  }
+
+  function hideBook() {
+    $("book").hidden = true;
+    document.body.classList.remove("book-shown");
+  }
+
+  $("book-open").addEventListener("click", openBook);
+  $("book-close").addEventListener("click", function () { history.back(); });
+  window.addEventListener("popstate", hideBook);
+
+  // --- requests to the cashier ---------------------------------------------
+  //
+  // The bill, cutlery, a waiter: not an order. The cashier accepts it, then
+  // marks it done. Offered only while staff have it turned on; against a
+  // database without table_call_status the button simply never shows.
+
+  var CALLS = [
+    { kind: "bill", icon: "🧾", name: "Minta bill", hint: "Catatan (opsional), mis. bayar QRIS" },
+    { kind: "cutlery", icon: "🍴", name: "Alat makan", hint: "Catatan (opsional), mis. 2 sendok, 1 piring" },
+    { kind: "tissue", icon: "🧻", name: "Tisu", hint: "Catatan (opsional)" },
+    { kind: "clean", icon: "🧽", name: "Bersihkan meja", hint: "Catatan (opsional)" },
+    { kind: "waiter", icon: "🙋", name: "Panggil pelayan", hint: "Catatan (opsional)" },
+    { kind: "other", icon: "💬", name: "Lainnya", hint: "Tulis yang Anda butuhkan" },
+  ];
+
+  var CALL_STATUS = {
+    pending: ["Menunggu kasir", "k-waiting"],
+    accepted: ["Kasir segera datang", "k-received"],
+    done: ["Selesai", "k-served"],
+    rejected: ["Tidak bisa dipenuhi, silakan ke kasir", "k-off"],
+    expired: ["Belum ditanggapi, silakan ke kasir", "k-off"],
+  };
+
+  var CALL_REASONS = {
+    invalid_table: "QR meja ini sudah tidak berlaku. Silakan ke kasir.",
+    disabled: "Permintaan lewat QR sedang dimatikan. Silakan ke kasir.",
+    closed: "Permintaan lewat QR sedang tutup. Silakan ke kasir.",
+    note_required: "Tulis dulu yang Anda butuhkan.",
+    too_many_pending: "Masih ada 3 permintaan dari meja ini yang menunggu kasir. Tunggu sebentar, ya.",
+    rate_limited: "Terlalu banyak permintaan dari meja ini. Silakan ke kasir.",
+    busy: "Kasir sedang sangat sibuk. Silakan coba lagi sebentar lagi.",
+  };
+
+  function callInfo(kind) {
+    return CALLS.filter(function (c) { return c.kind === kind; })[0] || CALLS[CALLS.length - 1];
+  }
+
+  function callIsOpen(call) {
+    return call.status === "pending" || call.status === "accepted";
+  }
+
+  // Only the ones still going are remembered: a finished one shows until it is
+  // closed or the page is reloaded, and never greets the next visit.
+  function saveCalls() {
+    var ids = state.calls.filter(callIsOpen).map(function (c) { return c.id; });
+    try { localStorage.setItem(callsKey, JSON.stringify(ids)); } catch (e) { /* private mode */ }
+  }
+
+  function savedCallIds() {
+    try {
+      var ids = JSON.parse(localStorage.getItem(callsKey) || "[]");
+      return Array.isArray(ids) ? ids : [];
+    } catch (e) { return []; }
+  }
+
+  function renderCalls() {
+    var here = state.view === "menu" || state.view === "status";
+    $("call-open").hidden = !here || !state.callsAvailable;
+    $("float-bar").classList.toggle("above-cart", !$("cart-bar").hidden);
+    var box = $("calls");
+    box.textContent = "";
+    // One remembered from before a reload has no kind until the server answers.
+    var known = state.calls.filter(function (c) { return c.kind; });
+    box.hidden = !here || known.length === 0;
+    known.forEach(function (call) {
+      var info = callInfo(call.kind);
+      var s = CALL_STATUS[call.status] || CALL_STATUS.pending;
+      box.appendChild(el("div", { className: "call" }, [
+        el("div", { className: "call-text" }, [
+          el("strong", { text: info.icon + " " + info.name }),
+          call.note ? el("small", { text: call.note }) : null,
+          el("span", { className: "k-badge " + s[1], text: s[0] }),
+        ]),
+        callIsOpen(call) ? null : el("button", {
+          className: "call-dismiss", text: "×", "aria-label": "Tutup",
+          onclick: function () {
+            state.calls = state.calls.filter(function (c) { return c.id !== call.id; });
+            renderCalls();
+          },
+        }),
+      ]));
+    });
+  }
+
+  function refreshCalls() {
+    if (state.callTimer) { clearTimeout(state.callTimer); state.callTimer = null; }
+    var again = function (ms) {
+      // A poll already waiting was replaced by a newer one.
+      if (state.callTimer) clearTimeout(state.callTimer);
+      state.callTimer = document.hidden ? null : setTimeout(refreshCalls, ms);
+    };
+    var open = state.calls.filter(callIsOpen).map(function (c) { return c.id; });
+    return rpc("table_call_status", { p_token: token, p_call_ids: open.slice(-10) })
+      .then(function (res) {
+        state.callsAvailable = !!(res && res.ok && res.available);
+        var byId = {};
+        ((res && res.calls) || []).forEach(function (c) { byId[c.id] = c; });
+        // One the server no longer knows is dropped; one sent while this
+        // question was on its way is kept.
+        state.calls = state.calls.filter(function (c) {
+          return open.indexOf(c.id) < 0 || byId[c.id];
+        }).map(function (c) { return byId[c.id] || c; });
+        saveCalls();
+        renderCalls();
+        if (state.calls.some(callIsOpen)) again(POLL_MS);
+      })
+      .catch(function () {
+        if (state.calls.some(callIsOpen)) again(POLL_MS * 2);
+      });
+  }
+
+  function openCalls() {
+    $("call-table").textContent = state.tableLabel;
+    pickCall(null);
+    $("call-sheet").hidden = false;
+  }
+
+  function closeCalls() {
+    $("call-sheet").hidden = true;
+  }
+
+  // Choosing shows the note and the send button: one stray tap on "Minta bill"
+  // must not send someone to the table.
+  function pickCall(info) {
+    state.callKind = info ? info.kind : null;
+    $("call-title").textContent = info ? info.icon + " " + info.name : "Butuh apa?";
+    $("call-kinds").hidden = !!info;
+    $("call-form").hidden = !info;
+    $("call-error").hidden = true;
+    $("call-note").value = "";
+    if (info) $("call-note-label").textContent = info.hint;
+    if (info && info.kind === "other") $("call-note").focus();
+  }
+
+  function callError(text) {
+    $("call-error").textContent = text;
+    $("call-error").hidden = false;
+  }
+
+  function sendCall() {
+    var kind = state.callKind;
+    var note = $("call-note").value.trim();
+    if (!kind || $("call-send").disabled) return;
+    if (kind === "other" && !note) { callError(CALL_REASONS.note_required); return; }
+    $("call-send").disabled = true;
+    $("call-error").hidden = true;
+    rpc("submit_table_call", { p_token: token, p_kind: kind, p_note: note || null })
+      .then(function (res) {
+        $("call-send").disabled = false;
+        if (!res || !res.ok) {
+          callError(CALL_REASONS[res && res.reason] || "Permintaan gagal dikirim. Silakan coba lagi.");
+          return;
+        }
+        if (!state.calls.some(function (c) { return c.id === res.call_id; })) {
+          state.calls.push({ id: res.call_id, kind: kind, note: note || null, status: res.status });
+        }
+        saveCalls();
+        closeCalls();
+        renderCalls();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        refreshCalls();
+      })
+      .catch(function () {
+        $("call-send").disabled = false;
+        callError("Tidak ada koneksi. Periksa internet Anda lalu coba lagi.");
+      });
+  }
+
+  CALLS.forEach(function (info) {
+    $("call-kinds").appendChild(el("button", { onclick: function () { pickCall(info); } }, [
+      el("span", { className: "call-icon", text: info.icon }),
+      el("span", { text: info.name }),
+    ]));
+  });
+  $("call-open").addEventListener("click", openCalls);
+  $("call-close").addEventListener("click", closeCalls);
+  $("call-back").addEventListener("click", function () { pickCall(null); });
+  $("call-send").addEventListener("click", sendCall);
+  $("call-note").addEventListener("keydown", function (e) { if (e.key === "Enter") sendCall(); });
+  $("call-sheet").addEventListener("click", function (e) { if (e.target === $("call-sheet")) closeCalls(); });
+
   document.addEventListener("visibilitychange", function () {
-    if (!document.hidden) refreshBill();
+    if (document.hidden) return;
+    refreshBill();
+    refreshCalls();
   });
 
   // --- start ---------------------------------------------------------------
@@ -608,8 +865,14 @@
   });
   $("open-cart").addEventListener("click", showCart);
   $("bill-jump").addEventListener("click", function () {
-    $("table-bill").scrollIntoView({ behavior: "smooth", block: "start" });
+    if (billOnScreen()) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    var top = $("table-bill").getBoundingClientRect().top + window.scrollY - document.querySelector(".top").offsetHeight - 10;
+    window.scrollTo({ top: top, behavior: "smooth" });
   });
+  window.addEventListener("scroll", renderBillJump, { passive: true });
   $("cart-back").addEventListener("click", showMenu);
   $("submit").addEventListener("click", askTable);
   $("confirm-yes").addEventListener("click", submit);
@@ -635,9 +898,13 @@
     return;
   }
 
+  try { $("customer-name").value = localStorage.getItem(nameKey) || ""; } catch (e) { /* private mode */ }
+
   loadMenu(true)
     .then(function (ok) {
       if (!ok) return;
+      state.calls = savedCallIds().map(function (id) { return { id: id, kind: null, note: null, status: "pending" }; });
+      refreshCalls();
       var saved = null;
       try { saved = localStorage.getItem(storageKey); } catch (e) { /* ignore */ }
       if (saved) watchStatus(saved);
