@@ -22,7 +22,8 @@
 
   var state = {
     menu: [],
-    cart: {}, // menu id -> { qty, note }
+    cart: {}, // line key -> { id: menu id, qty, choice, note }; see lineKey
+    choosing: null, // the open choice sheet: { item, picked: [{ option index: count }] }
     canOrder: false,
     tableLabel: "",
     pollTimer: null,
@@ -109,10 +110,23 @@
   }
 
   function cartTotal() {
-    return Object.keys(state.cart).reduce(function (sum, id) {
-      var item = findMenu(id);
-      return sum + (item ? item.price * state.cart[id].qty : 0);
+    return Object.keys(state.cart).reduce(function (sum, key) {
+      var item = findMenu(state.cart[key].id);
+      return sum + (item ? item.price * state.cart[key].qty : 0);
     }, 0);
+  }
+
+  // How many of one menu are in the cart, whatever was chosen for them.
+  function menuQty(id) {
+    return Object.keys(state.cart).reduce(function (n, key) {
+      return n + (String(state.cart[key].id) === String(id) ? state.cart[key].qty : 0);
+    }, 0);
+  }
+
+  function dropMenu(id) {
+    Object.keys(state.cart).forEach(function (key) {
+      if (String(state.cart[key].id) === String(id)) delete state.cart[key];
+    });
   }
 
   function findMenu(id) {
@@ -120,31 +134,200 @@
     return null;
   }
 
-  function setQty(id, qty) {
-    if (qty <= 0) delete state.cart[id];
-    else state.cart[id] = { qty: Math.min(qty, 20), note: (state.cart[id] && state.cart[id].note) || "" };
+  function renderCurrent() {
     if (!$("view-cart").hidden) renderCart();
     else renderMenu();
   }
 
-  function stepper(item) {
-    var line = state.cart[item.id];
-    if (!line) {
-      return el("div", { className: "stepper" }, [
-        el("button", {
-          className: "add-only", text: "Tambah", disabled: state.canOrder ? null : "disabled",
-          onclick: function () { setQty(item.id, 1); },
-        }),
-      ]);
-    }
-    var plus = el("button", { text: "+", "aria-label": "Tambah satu", onclick: function () { setQty(item.id, line.qty + 1); } });
+  function setQty(key, qty) {
+    if (qty <= 0) delete state.cart[key];
+    else state.cart[key].qty = Math.min(qty, 20);
+    renderCurrent();
+  }
+
+  function addLine(key, id, choice) {
+    if (!state.cart[key]) state.cart[key] = { id: id, qty: 0, choice: choice, note: "" };
+    setQty(key, state.cart[key].qty + 1);
+  }
+
+  // In the menu. A dish with choices always asks again: two portions may not
+  // be the same.
+  function menuStepper(item) {
+    var asks = CHOICES[item.id];
+    if (!asks && state.cart[item.id]) return lineStepper(String(item.id));
+    var qty = asks ? menuQty(item.id) : 0;
+    return el("div", { className: "stepper" }, [
+      qty ? el("span", { className: "qty", text: qty + "×" }) : null,
+      el("button", {
+        className: "add-only", text: "Tambah", disabled: state.canOrder ? null : "disabled",
+        onclick: function () { if (asks) openChoices(item); else addLine(String(item.id), item.id, ""); },
+      }),
+    ]);
+  }
+
+  function lineStepper(key) {
+    var line = state.cart[key];
+    var asks = CHOICES[line.id];
+    var plus = el("button", {
+      text: "+", "aria-label": "Tambah satu",
+      onclick: function () {
+        // Every package is its own line, so another one is chosen afresh.
+        if (asks && asks.separate) openChoices(findMenu(line.id));
+        else setQty(key, line.qty + 1);
+      },
+    });
     if (line.qty >= 20) plus.disabled = true;
     return el("div", { className: "stepper" }, [
-      el("button", { text: "−", "aria-label": "Kurangi satu", onclick: function () { setQty(item.id, line.qty - 1); } }),
+      el("button", { text: "−", "aria-label": "Kurangi satu", onclick: function () { setQty(key, line.qty - 1); } }),
       el("span", { className: "qty", text: String(line.qty) }),
       plus,
     ]);
   }
+
+  // --- choices --------------------------------------------------------------
+  //
+  // Dishes the kitchen cannot make without an answer. The page asks before the
+  // dish goes in the cart, and sends the answer at the front of the line's
+  // note, so the queue, the kitchen ticket and the kitchen screen show it with
+  // no change of their own.
+  //
+  // By menu id, which a rename does not change. A dish deleted and made again
+  // gets a new id and must be changed here. `count` asks for that many in all
+  // (one per person); without it, exactly one. `short` is what goes in the
+  // note: the server cuts a note at NOTE_MAX characters.
+
+  var NOTE_MAX = 120;
+
+  function sauce() {
+    return { groups: [{ title: "Pilih saus", options: [{ name: "Mushroom" }, { name: "Black Pepper" }, { name: "Barbeque" }] }] };
+  }
+
+  var LIWET_CHICKEN = [
+    { name: "Ayam Bakar, Paha", short: "Bakar Paha" }, { name: "Ayam Bakar, Dada", short: "Bakar Dada" },
+    { name: "Ayam Goreng, Paha", short: "Goreng Paha" }, { name: "Ayam Goreng, Dada", short: "Goreng Dada" },
+  ];
+
+  // The longest answer for four people is exactly NOTE_MAX.
+  function liwet(people) {
+    return {
+      separate: true,
+      groups: [
+        { title: "Pilih " + people + " ayam", noun: "ayam", count: people, options: LIWET_CHICKEN },
+        { title: "Pilih " + people + " minuman", noun: "minuman", count: people, options: [
+          { name: "Es Teh Manis", short: "Es Teh Manis" }, { name: "Teh Manis Panas", short: "Teh Manis Hot" },
+          { name: "Es Teh Tawar", short: "Es Tawar" }, { name: "Teh Tawar Panas", short: "Tawar Hot" },
+          { name: "Air Mineral Biasa", short: "Mineral Biasa" }, { name: "Air Mineral Dingin", short: "Mineral Es" },
+        ] },
+      ],
+    };
+  }
+
+  var CHOICES = {
+    8: { groups: [{ title: "Pilih tingkat pedas", options: [{ name: "Original" }, { name: "Sedang" }, { name: "Pedas" }] }] }, // Nasi Goreng Oriental
+    24: sauce(), // Wagyu Meltique
+    25: sauce(), // Crispy Chicken Steak
+    4: { groups: [{ title: "Pilih ayam", options: LIWET_CHICKEN }] }, // Paket Nasi Liwet, for one, no drink
+    9: liwet(2), // Nasi Liwet 2 PX
+    5: liwet(4), // Nasi Liwet Kastrol 4 PX
+  };
+
+  function pickedCount(picked) {
+    return Object.keys(picked).reduce(function (n, i) { return n + picked[i]; }, 0);
+  }
+
+  // Two of the same package can differ, so each keeps its own line; the same
+  // sauce twice is one line of two.
+  var packageNumber = 0;
+  function lineKey(item, choice) {
+    return item.id + "|" + (CHOICES[item.id].separate ? ++packageNumber : choice);
+  }
+
+  // "Pedas", or "2 Bakar Paha, 1 Es Teh Manis, 1 Mineral Es".
+  function choiceText(groups, picked) {
+    var parts = [];
+    groups.forEach(function (group, g) {
+      group.options.forEach(function (option, i) {
+        var n = picked[g][i];
+        if (n) parts.push(group.count ? n + " " + option.short : option.short || option.name);
+      });
+    });
+    return parts.join(", ");
+  }
+
+  // The choice, then what the customer typed.
+  function lineNote(line) {
+    return [line.choice, line.note.trim()].filter(Boolean).join(". ").slice(0, NOTE_MAX);
+  }
+
+  function openChoices(item) {
+    state.choosing = { item: item, picked: CHOICES[item.id].groups.map(function () { return {}; }) };
+    $("choice-title").textContent = item.name;
+    $("choice-price").textContent = rupiah(item.price);
+    renderChoices();
+    $("choice-sheet").hidden = false;
+    $("choice-sheet").firstElementChild.scrollTop = 0;
+    // So the phone's back button closes the sheet, not the page and its cart.
+    history.pushState({ choices: true }, "");
+  }
+
+  function hideChoices() {
+    $("choice-sheet").hidden = true;
+    state.choosing = null;
+  }
+
+  function renderChoices() {
+    var picked = state.choosing.picked;
+    var groups = CHOICES[state.choosing.item.id].groups;
+    var box = $("choice-groups");
+    var missing = null;
+    box.textContent = "";
+
+    groups.forEach(function (group, g) {
+      var have = pickedCount(picked[g]);
+      var need = group.count || 1;
+      if (have < need && !missing) missing = group.count ? "Pilih " + (need - have) + " " + group.noun + " lagi" : group.title;
+      box.appendChild(el("div", { className: "choice-head" }, [
+        el("h3", { text: group.title }),
+        group.count ? el("span", { className: "k-badge " + (have === need ? "k-served" : "k-waiting"), text: have + " dari " + need }) : null,
+      ]));
+      group.options.forEach(function (option, i) {
+        var n = picked[g][i] || 0;
+        if (!group.count) {
+          box.appendChild(el("button", {
+            className: "choice" + (n ? " chosen" : ""), "aria-pressed": n ? "true" : "false",
+            text: (n ? "✓ " : "") + option.name,
+            onclick: function () { picked[g] = {}; picked[g][i] = 1; renderChoices(); },
+          }));
+          return;
+        }
+        var less = el("button", { text: "−", "aria-label": "Kurangi " + option.name, onclick: function () { picked[g][i] = n - 1; renderChoices(); } });
+        var more = el("button", { text: "+", "aria-label": "Tambah " + option.name, onclick: function () { picked[g][i] = n + 1; renderChoices(); } });
+        less.disabled = n === 0;
+        more.disabled = have >= need;
+        box.appendChild(el("div", { className: "choice" + (n ? " chosen" : "") }, [
+          el("span", { text: option.name }),
+          el("div", { className: "stepper" }, [less, el("span", { className: "qty", text: String(n) }), more]),
+        ]));
+      });
+    });
+
+    $("choice-add").disabled = !!missing;
+    $("choice-add").textContent = missing || "Tambahkan";
+  }
+
+  function addChosen() {
+    if (!state.choosing) return;
+    var item = state.choosing.item;
+    var choice = choiceText(CHOICES[item.id].groups, state.choosing.picked);
+    hideChoices();
+    history.back();
+    addLine(lineKey(item, choice), item.id, choice);
+  }
+
+  $("choice-add").addEventListener("click", addChosen);
+  $("choice-close").addEventListener("click", function () { history.back(); });
+  $("choice-sheet").addEventListener("click", function (e) { if (e.target === $("choice-sheet")) history.back(); });
+  window.addEventListener("popstate", hideChoices);
 
   // Main dishes, then drinks, then the extras. The names are the app's own
   // (data/menu.ts), but the order is the customer's: the app sorts by station.
@@ -251,7 +434,7 @@
             el("div", { className: "name", text: item.name }),
             el("div", { className: "price", text: rupiah(item.price) }),
           ]),
-          stepper(item),
+          menuStepper(item),
         ]));
       });
       list.appendChild(section);
@@ -280,22 +463,26 @@
   function renderCart() {
     var box = $("cart-lines");
     box.textContent = "";
-    Object.keys(state.cart).forEach(function (id) {
-      var item = findMenu(id);
+    Object.keys(state.cart).forEach(function (key) {
+      var line = state.cart[key];
+      var item = findMenu(line.id);
       if (!item) return;
-      var line = state.cart[id];
-      var note = el("input", { maxlength: "120", placeholder: "Catatan (mis. tidak pedas)" });
+      // What is left of the note after the choice and ". ".
+      var room = NOTE_MAX - (line.choice ? line.choice.length + 2 : 0);
+      var note = el("input", { maxlength: String(room), placeholder: line.choice ? "Catatan lain (opsional)" : "Catatan (mis. tidak pedas)" });
       note.value = line.note;
       note.addEventListener("input", function () { line.note = note.value; });
       box.appendChild(el("div", { className: "line" }, [
         el("div", { className: "row" }, [
           el("div", {}, [
             el("div", { className: "name", text: item.name }),
+            line.choice ? el("div", { className: "chosen-text", text: line.choice.replace(/(\d) /g, "$1\u00a0") }) : null,
             el("div", { className: "price", text: rupiah(item.price * line.qty) }),
           ]),
-          stepper(item),
+          lineStepper(key),
         ]),
-        note,
+        // A package with everything different leaves no room to type.
+        room >= 10 ? note : null,
       ]));
     });
     $("cart-total").textContent = rupiah(cartTotal());
@@ -359,9 +546,9 @@
     button.disabled = true;
     $("submit-error").hidden = true;
 
-    var items = Object.keys(state.cart).map(function (id) {
-      var note = state.cart[id].note.trim();
-      return { menu_id: Number(id), quantity: state.cart[id].qty, note: note || null };
+    var items = Object.keys(state.cart).map(function (key) {
+      var line = state.cart[key];
+      return { menu_id: Number(line.id), quantity: line.qty, note: lineNote(line) || null };
     });
 
     rpc("submit_table_order", {
@@ -378,7 +565,7 @@
         $("submit-error").textContent = text;
         $("submit-error").hidden = false;
         if (res && res.reason === "unavailable") {
-          if (res.menu_id != null) delete state.cart[res.menu_id];
+          if (res.menu_id != null) dropMenu(res.menu_id);
           loadMenu(true);
         }
         return;
@@ -833,7 +1020,7 @@
       state.canOrder = !!(res.enabled && res.open);
 
       // Drop anything in the cart that is no longer on the menu.
-      Object.keys(state.cart).forEach(function (id) { if (!findMenu(id)) delete state.cart[id]; });
+      Object.keys(state.cart).forEach(function (key) { if (!findMenu(state.cart[key].id)) delete state.cart[key]; });
 
       var notice = $("notice");
       if (!res.enabled) {

@@ -105,6 +105,6 @@ local stack instead.
 ### Photos retaken 23 December 2026
 
 P-01, P-02, P-05, P-06 (the current customer page) and the new P-08, P-09 and
-K-31 (customer requests) come from the web build against the local test stack,
+K-31 (customer requests), and P-10 (choosing what is in a package), come from the web build against the local test stack,
 with invented orders: the customer page at 412 px, the cashier's queue through a
 temporary route under `app/(admin)`, deleted afterwards.

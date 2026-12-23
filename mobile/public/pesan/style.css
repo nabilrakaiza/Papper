@@ -157,6 +157,19 @@ h2 { margin: 10px 0 12px; }
 .call-dismiss { border: 0; background: none; font-size: 24px; line-height: 1; color: #6b7280; padding: 6px 8px; }
 .k-off { background: #fee2e2; color: #b91c1c; }
 
+/* Choosing a spice level, a sauce, or what is in a package. */
+.choice-head { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 8px; }
+.choice-head h3 { margin: 0; font-size: 15px; font-weight: 900; }
+.choice-head .k-badge { margin: 0; }
+.choice {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 50px;
+  border: 2px solid transparent; border-radius: 14px; padding: 6px 12px; margin-bottom: 8px;
+  font: inherit; font-weight: 800; font-size: 15px; text-align: left; background: #f3f4f6; color: inherit;
+}
+.choice.chosen { background: #eff6ff; border-color: #3a7bd5; color: #1e3a8a; }
+#choice-add { margin-top: 14px; }
+.chosen-text { color: #c2410c; font-weight: 700; font-size: 14px; margin-top: 2px; }
+
 /* The printed menu: a full-screen list of its pages. */
 .book-open {
   display: block; width: 100%; text-align: left; border: 0; border-radius: 14px; padding: 12px 14px; margin-bottom: 10px;
