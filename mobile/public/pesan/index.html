@@ -31,7 +31,14 @@
       <div id="notice" class="notice" hidden></div>
       <!-- The bill sits under the menu; this points to it from the top. -->
       <button id="bill-jump" class="bill-jump" hidden></button>
-      <nav id="categories" class="categories"></nav>
+      <div id="menu-tools" class="menu-tools">
+        <div class="search">
+          <input id="search" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" placeholder="Cari menu" aria-label="Cari menu">
+          <button id="search-clear" class="search-clear" aria-label="Hapus pencarian" hidden>&times;</button>
+        </div>
+        <nav id="categories" class="categories"></nav>
+      </div>
+      <p id="search-info" class="search-info" role="status" hidden></p>
       <div id="menu-list"></div>
       <p class="fineprint">Harga belum termasuk pajak. Pembayaran di kasir setelah selesai makan.</p>
     </section>

@@ -381,7 +381,10 @@ after the export (`npm run build:web`). It calls the four anon RPCs with plain
 [Kitchen status](#kitchen-status) for what it shows once accepted), and keeps
 the request id in `localStorage` so a reload shows the status again. Categories
 show main dishes first, then drinks, then snacks, desserts and Additions
-(`CATEGORY_ORDER` in `app.js`; a new category goes last until added there). Under the
+(`CATEGORY_ORDER` in `app.js`; a new category goes last until added there).
+**Cari menu** filters by name and category as the customer types, on the phone
+itself; `ALSO` in `app.js` lets Indonesian words find English names ("es kopi"
+finds the iced coffees). Under the
 menu and the status it shows **Pesanan meja ini** from `table_bill`: the whole
 table's orders this visit, each item's state and the running total, refreshed
 every 15 seconds while the table is open and hidden once it is closed.

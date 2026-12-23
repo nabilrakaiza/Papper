@@ -27,6 +27,7 @@
     billTimer: null,
     billAt: 0,
     view: "loading",
+    query: "",
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -144,6 +145,61 @@
     return i < 0 ? CATEGORY_ORDER.length : i;
   }
 
+  // --- search ---------------------------------------------------------------
+
+  // Many menu names are in English; customers type Indonesian. Each word here
+  // also finds names with a word starting like one of these.
+  var ALSO = {
+    es: ["ice", "iced"], dingin: ["iced"], panas: ["hot"], hangat: ["hot"],
+    kopi: ["coffee"], teh: ["tea"], jus: ["juice"], susu: ["milk"], air: ["water"], krim: ["cream"],
+    minuman: ["drinks", "coffee", "juice", "milkshake"],
+    ayam: ["chicken"], sapi: ["beef"], daging: ["beef"], nasi: ["rice"], telur: ["egg"], telor: ["telur", "egg"],
+    keju: ["cheese"], bawang: ["onion"], kentang: ["fries"], sambal: ["sambel"], sambel: ["sambal"], roti: ["pastry"],
+    coklat: ["choco"], cokelat: ["choco", "coklat"], stroberi: ["strawberry"], alpukat: ["avocado"], alpokat: ["avocado"],
+    mangga: ["mango"], jeruk: ["orange"], pisang: ["banana"], leci: ["lychee"], jahe: ["ginger"], naga: ["dragon"],
+  };
+
+  function words(text) {
+    return String(text || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  }
+
+  function startsAny(list, start) {
+    return list.some(function (w) { return w.indexOf(start) === 0; });
+  }
+
+  // Every typed word must be found in the item's name or category. Short words
+  // match only the start of a word, so "es" does not find every "cheese".
+  function matches(item, typed) {
+    var own = words(item.name).concat(words(item.category));
+    return typed.every(function (w) {
+      // "es" is a whole word ("Es Coklat") or "iced", not the start of "espresso".
+      if (w === "es" ? own.indexOf(w) >= 0 : startsAny(own, w)) return true;
+      if (w.length >= 4 && own.some(function (o) { return o.indexOf(w) > 0; })) return true;
+      return Object.keys(ALSO).some(function (key) {
+        // Also while still typing the word: "mangg" already finds Mango.
+        var hit = key === w || (w.length >= 3 && key.indexOf(w) === 0);
+        return hit && ALSO[key].some(function (other) { return startsAny(own, other); });
+      });
+    });
+  }
+
+  function setSearch(text) {
+    state.query = text;
+    if ($("search").value !== text) $("search").value = text;
+    $("search-clear").hidden = !text;
+  }
+
+  // Bring the results up under the search box when it is typed in from
+  // further down the menu.
+  function searchChanged() {
+    setSearch($("search").value);
+    renderMenu();
+    var tools = $("menu-tools");
+    var top = $("search-info").hidden ? $("menu-list").offsetTop : $("search-info").offsetTop;
+    var start = Math.max(0, top - tools.offsetHeight - document.querySelector(".top").offsetHeight - 10);
+    if (window.scrollY > start) window.scrollTo(0, start);
+  }
+
   function renderMenu() {
     var list = $("menu-list");
     var nav = $("categories");
@@ -152,7 +208,9 @@
 
     var groups = {};
     var order = [];
-    state.menu.forEach(function (m) {
+    var typed = words(state.query);
+    var shown = typed.length ? state.menu.filter(function (m) { return matches(m, typed); }) : state.menu;
+    shown.forEach(function (m) {
       if (!groups[m.category]) { groups[m.category] = []; order.push(m.category); }
       groups[m.category].push(m);
     });
@@ -167,7 +225,8 @@
           Array.prototype.forEach.call(nav.children, function (b) { b.classList.remove("active"); });
           e.currentTarget.classList.add("active");
           var target = document.getElementById(anchor);
-          if (target) window.scrollTo({ top: target.offsetTop - 110, behavior: "smooth" });
+          var covered = document.querySelector(".top").offsetHeight + $("menu-tools").offsetHeight;
+          if (target) window.scrollTo({ top: target.offsetTop - covered - 6, behavior: "smooth" });
         },
       }));
       var section = el("div", { className: "category", id: anchor }, [el("h3", { text: cat })]);
@@ -183,7 +242,14 @@
       list.appendChild(section);
     });
 
-    if (order.length === 0) {
+    nav.hidden = typed.length > 0;
+    var info = $("search-info");
+    info.hidden = typed.length === 0;
+    info.textContent = shown.length
+      ? shown.length + " menu ditemukan"
+      : "Menu \"" + state.query.trim() + "\" tidak ditemukan. Coba kata lain, atau tanya pelayan kami.";
+
+    if (state.menu.length === 0) {
       list.appendChild(el("p", { className: "fineprint", text: "Belum ada menu yang tersedia." }));
     }
 
@@ -221,6 +287,7 @@
   }
 
   function showMenu() {
+    setSearch("");
     show("menu");
     renderMenu();
   }
@@ -531,6 +598,14 @@
     });
   }
 
+  $("search").addEventListener("input", searchChanged);
+  // The results are already there; Cari on the keyboard just puts it away.
+  $("search").addEventListener("keydown", function (e) { if (e.key === "Enter") $("search").blur(); });
+  $("search-clear").addEventListener("click", function () {
+    setSearch("");
+    renderMenu();
+    $("search").focus();
+  });
   $("open-cart").addEventListener("click", showCart);
   $("bill-jump").addEventListener("click", function () {
     $("table-bill").scrollIntoView({ behavior: "smooth", block: "start" });

@@ -101,3 +101,5 @@ clock is the mock's, Saturday 3 Oct 2026:
 Running `ambil.sh` for K-02, K-04, K-07, K-09, A-02 or A-07 would replace them
 with the older mock screens, without the newer buttons. Retake those on the
 local stack instead.
+- P-01 (retaken 23 December 2026 for Cari menu): the same way, with a made-up
+  menu at 412 px. P-05 and P-06 still show the page before the search box.
