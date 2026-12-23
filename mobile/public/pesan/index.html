@@ -112,6 +112,21 @@
     <p class="fineprint">Harga dan ketersediaan yang berlaku ada di daftar pesan. Tutup buku menu ini untuk memesan.</p>
   </div>
 
+  <!-- A dish's photo and description, from details.js. -->
+  <div id="detail-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="detail-title" hidden>
+    <div class="sheet-card">
+      <div id="detail-photo" class="detail-photo"><img alt=""></div>
+      <div class="sheet-head">
+        <h2 id="detail-title"></h2>
+        <button id="detail-close" class="sheet-close" aria-label="Tutup">&times;</button>
+      </div>
+      <p id="detail-text" class="detail-text"></p>
+      <p id="detail-price" class="detail-price"></p>
+      <button id="detail-add" class="primary">Tambah</button>
+      <p id="detail-cashier" class="detail-cashier" hidden>Pesan lewat kasir</p>
+    </div>
+  </div>
+
   <!-- What the kitchen must know before it can make the dish. Which dishes ask,
        and what, is CHOICES in app.js. -->
   <div id="choice-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="choice-title" hidden>
@@ -158,6 +173,7 @@
   <!-- Written at build time by scripts/writePesanConfig.js: the Supabase URL and
        publishable key, the same public values the app ships with. -->
   <script src="config.js"></script>
+  <script src="details.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

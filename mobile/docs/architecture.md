@@ -401,6 +401,18 @@ note, so the queue, the kitchen ticket and the kitchen screen show it unchanged.
 Only the page asks; the database does not refuse an order without an answer.
 Keep the longest answer within the 120 characters the server keeps of a note.
 
+Dishes can have a photo and a description, shown small in the list and in full
+when tapped. Both live in the page, not the database: `public/pesan/details.js`
+holds the text by menu id, and `photo: true` there means `foto/<id>.webp` (up to
+900 px, square) and `foto/<id>-s.webp` (176 px) exist. A dish missing from the file
+shows its name and price as before. As with `CHOICES`, a dish deleted and made
+again needs its new id. A change here only needs the website published, not a
+new app.
+
+The buffets (`AT_CASHIER` in `app.js`) need 20 people and a day's notice, so they
+say **Pesan lewat kasir** instead of having a Tambah button. Only the page holds
+them back; the database would still accept one.
+
 **Lihat buku menu dengan foto** shows the café's printed menu: ten page images
 in `public/pesan/menu/` (about 1.1 MB in all, loaded only when opened), with the
 PDF as a download. They are pictures of the printed menu, so its prices do not
