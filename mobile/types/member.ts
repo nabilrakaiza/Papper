@@ -1,23 +1,18 @@
-// Shapes returned by the member functions (supabase/migrations/20261209180100_members.sql).
+// Shapes returned by the member functions (supabase/migrations/20261209180100_members.sql,
+// as changed by 20261224120000_free_membership.sql).
 import { MemberBenefitKind } from "./order";
-
-export type MemberStatus = "active" | "expired" | "pending";
 
 /** `member_settings`: one row, editable by a superadmin. Money in rupiah. */
 export type MemberSettings = {
   reward_cap: number;
   stamps_per_reward: number;
-  /** An order's final total must be OVER this for a stamp. */
-  stamp_min_total: number;
-  tumbler_discount: number;
+  /** One stamp for every full this-many rupiah of an order's final total. */
+  stamp_every: number;
   birthday_window_days: number;
-  membership_days: number;
-  /** Menu categories the tumbler discount and the welcome drink apply to. */
-  drink_categories: string[];
+  /** Menu prices of the whole order, before discounts and tax, a birthday treat needs. 0 = none. */
+  birthday_min_spend: number;
   /** Menu categories the reward and the birthday treat apply to. */
   reward_categories: string[];
-  /** The "Member Baru" menu item. Null until a superadmin picks it. */
-  membership_menu_id: number | null;
 };
 
 /** `member_card()`: what the till shows for one member. */
@@ -30,9 +25,6 @@ export type MemberCard = {
   birthday: string | null;
   promo_consent: boolean;
   erased: boolean;
-  /** pending = registered, membership not paid yet. */
-  status: MemberStatus;
-  expires_at: string | null;
   /** Stamps available, after rewards already taken (including on open orders). */
   stamps: number;
   stamps_per_reward: number;
@@ -95,14 +87,12 @@ export type MemberListRow = {
   birthday: string | null;
   promo_consent: boolean;
   created_at: string;
-  expires_at: string | null;
-  status: MemberStatus;
   stamps: number;
 };
 
 export type MemberHistory = {
-  periods: { order_id: number; daily_number: number | null; starts_at: string; ends_at: string }[];
-  stamps: { order_id: number; daily_number: number | null; order_total: number; earned_at: string }[];
+  /** One row per order that earned stamps, with how many. */
+  stamps: { order_id: number; daily_number: number | null; order_total: number; stamps: number; earned_at: string }[];
   redemptions: {
     kind: MemberBenefitKind;
     order_id: number;
@@ -159,7 +149,6 @@ export type MemberRefusal =
   | "no_member"
   | "already_applied"
   | "not_eligible"
-  | "no_membership_line"
   | "already_used"
   | "not_active"
   | "not_enough_stamps"

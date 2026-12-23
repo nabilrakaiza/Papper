@@ -69,7 +69,7 @@ export type OrderItem = {
  * - `tumbler` — the member brought their tumbler, a few thousand off one drink
  * - `reward` — a full stamp card, one drink or dessert free up to the cap
  * - `birthday` — the yearly birthday treat, up to the same cap
- * - `welcome` — the drink included in the membership package
+ * - `welcome` — the drink of the old paid package; like `tumbler`, no longer given
  * - `promo` — a member promo planned by the superadmin (member_promos)
  */
 export type MemberBenefitKind = "tumbler" | "reward" | "birthday" | "welcome" | "promo";

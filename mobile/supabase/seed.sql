@@ -62,8 +62,7 @@ insert into public.menus (name, price, category, cogs_mode) values
   ('French Fries',       22000, 'Snacks',    'manual'),
   ('Croissant Butter',   24000, 'Pastry',    'ingredients'),
   ('Brownies',           25000, 'Dessert',   'manual'),
-  ('Extra Shot',          6000, 'Additions', 'ingredients'),
-  ('Member Baru',        50000, 'Lain Lain', 'ingredients');
+  ('Extra Shot',          6000, 'Additions', 'ingredients');
 
 update public.menus set manual_cogs = 6000  where name = 'Jus Jeruk';
 update public.menus set manual_cogs = 7000  where name = 'French Fries';
@@ -82,8 +81,7 @@ from (values
   ('Beef Burger', 'Roti Burger', 1), ('Beef Burger', 'Daging Patty', 1),
   ('Spaghetti Bolognese', 'Spaghetti', 120),
   ('Croissant Butter', 'Croissant', 1),
-  ('Extra Shot', 'Biji Kopi', 18),
-  ('Member Baru', 'Tumbler', 1)
+  ('Extra Shot', 'Biji Kopi', 18)
 ) as r(menu, stock, qty)
 join public.menus m on m.name = r.menu
 join public.stock s on s.name = r.stock;
@@ -98,9 +96,6 @@ from (values
 ) as r(menu, item, portions)
 join public.menus m on m.name = r.menu
 join public.non_stock_items n on n.name = r.item;
-
-update public.member_settings
-set membership_menu_id = (select id from public.menus where name = 'Member Baru');
 
 -- ---------------------------------------------------------------------------
 -- Tables for QR ordering: the café's real seating, 48 seats in 8 areas, in
@@ -171,7 +166,7 @@ begin
       v_gross := 0;
       for k in 1 .. 1 + floor(random() * 4)::int loop
         select id, name, price, category into v_menu
-        from public.menus where name <> 'Member Baru' order by random() limit 1;
+        from public.menus order by random() limit 1;
         insert into public.order_items (order_id, menu_id, name, price, quantity, is_sent, print_batch,
                                         is_stock_deducted, stock_deducted_qty)
         values (v_order, v_menu.id, v_menu.name, v_menu.price, 1, true, 1, true, 1);
@@ -196,8 +191,8 @@ select n.name, 2, n.price_per_unit, now() - interval '5 days', n.id
 from public.non_stock_items n where n.name = 'Bumbu Marinasi Ayam';
 
 -- ---------------------------------------------------------------------------
--- Members: one active with 5 stamps (one sale from a reward), one with a
--- birthday this week, one whose membership has run out.
+-- Members: one with 16 stamps (a reward ready), one with a birthday this
+-- week and 2 stamps, one who has only just registered.
 -- ---------------------------------------------------------------------------
 do $$
 declare
@@ -207,29 +202,16 @@ declare
   i integer;
 begin
   for r in select * from (values
-    ('Rina Member',     '6281200000001', date '1995-03-14', 5,  30),
+    ('Rina Member',     '6281200000001', date '1995-03-14', 8,  30),
     ('Budi Ulang Tahun','6281200000002', (current_date + 2 - interval '28 years')::date, 1, 60),
-    ('Sari Habis',      '6281200000003', date '1990-07-01', 0, 400)
-  ) as t(name, phone, birthday, stamps, joined_days_ago)
+    ('Sari Baru',       '6281200000003', null::date, 0, 1)
+  ) as t(name, phone, birthday, orders, joined_days_ago)
   loop
     insert into public.members (name, phone, birthday, promo_consent, consent_at, created_at)
     values (r.name, r.phone, r.birthday, true, now(), now() - (r.joined_days_ago || ' days')::interval)
     returning id into v_member;
 
-    insert into public.orders (customer_name, seat, status, created_at, is_dine_in, tax, paid_at, member_id)
-    values (r.name, 'Take away', 'paid', now() - (r.joined_days_ago || ' days')::interval, false, 0,
-            now() - (r.joined_days_ago || ' days')::interval, v_member)
-    returning id into v_order;
-    insert into public.order_items (order_id, menu_id, name, price, quantity, is_sent, is_stock_deducted, stock_deducted_qty)
-    select v_order, id, name, price, 1, true, true, 1 from public.menus where name = 'Member Baru';
-    insert into public.order_payments (order_id, customer_num, amount, method_of_payment, created_at)
-    values (v_order, 1, 50000, 'Cash', now() - (r.joined_days_ago || ' days')::interval);
-    insert into public.member_periods (member_id, order_id, starts_at, ends_at)
-    values (v_member, v_order,
-            now() - (r.joined_days_ago || ' days')::interval,
-            now() - (r.joined_days_ago || ' days')::interval + interval '365 days');
-
-    for i in 1 .. r.stamps loop
+    for i in 1 .. r.orders loop
       insert into public.orders (customer_name, seat, status, created_at, is_dine_in, tax, paid_at, member_id)
       values (r.name, 'D-02', 'paid', now() - ((r.joined_days_ago - i * 3) || ' days')::interval, true, 10,
               now() - ((r.joined_days_ago - i * 3) || ' days')::interval, v_member)
@@ -240,8 +222,9 @@ begin
       select v_order, id, name, price, 2, true, true, 2 from public.menus where name = 'Cafe Latte';
       insert into public.order_payments (order_id, customer_num, amount, method_of_payment, created_at)
       values (v_order, 1, floor((48000 + 56000) * 1.1 + 0.5)::int, 'QRIS', now() - ((r.joined_days_ago - i * 3) || ' days')::interval);
-      insert into public.member_stamps (member_id, order_id, order_total, earned_at)
-      values (v_member, v_order, floor((48000 + 56000) * 1.1 + 0.5)::int, now() - ((r.joined_days_ago - i * 3) || ' days')::interval);
+      -- Rp 114.400 at one stamp per Rp 50.000.
+      insert into public.member_stamps (member_id, order_id, order_total, stamps, earned_at)
+      values (v_member, v_order, floor((48000 + 56000) * 1.1 + 0.5)::int, 2, now() - ((r.joined_days_ago - i * 3) || ' days')::interval);
     end loop;
   end loop;
 end $$;

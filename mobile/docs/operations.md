@@ -243,57 +243,53 @@ reverse, from the same screens.
 
 ## Members
 
-### One-time setup
+Joining is free. Members earn stamps, swap them for a free item, and get a
+birthday treat. There is nothing to sell or set up first.
 
-The migrations create the rules but not the product. Before the first
-membership can be sold:
+The settings are in **Penjualan → Member → Pengaturan member** (superadmin):
+the rupiah per stamp (Rp 50.000), stamps per reward (15), the cap on a free
+item (Rp 40.000), the birthday window (±7 days) and the
+smallest order a birthday treat needs (Rp 100.000). A change applies from then
+on; nothing already granted moves. Which menu categories count as a reward
+(drinks, desserts and pastries) is `member_settings.reward_categories`, which
+has no screen.
 
-1. **Stok** (superadmin): create a stock item "Tumbler", unit `pcs`, and
-   restock it with the tumblers on hand.
-2. **HPP** (superadmin): create a menu "Member Baru" at Rp 50.000, category
-   "Lain Lain", with the recipe 1 × Tumbler. Selling it then takes a tumbler
-   out of stock like any ingredient.
-3. **Penjualan → Member → Pengaturan member** (superadmin): pick "Member Baru" as the
-   membership menu. Until this is set, the Member page shows a warning and no
-   order can start a membership.
+### Registering and using a membership
 
-The same page holds the other settings: reward cap (Rp 40.000), stamps per
-reward (6), the stamp threshold (Rp 100.000), the tumbler discount (Rp 3.000),
-the birthday window (±7 days) and the membership length (365 days). A change
-applies to benefits applied from then on; nothing already granted moves.
-
-### Selling and using a membership
-
-- **New member:** ring up "Member Baru" plus the drink they choose. On the
-  payment screen, link or register the member, then press **Paket member** on
-  the drink to make it free (up to the reward cap). Payment is refused until a
-  member is linked. The year starts when the order is paid.
 - **Registering:** name, WhatsApp number and, if they want the birthday
   treat, their birthday (tap the field and pick the date; **X** clears it).
+  Check the birthday against an ID: once saved only a superadmin can change it.
   Read the first checkbox to the customer: they must agree that their name,
   number and birthday are stored for the membership, and **Daftarkan** stays
   grey until it is ticked. The promo-message box below it is their free
   choice; leave it unticked unless they say yes. Someone who doesn't agree to
   the storage can't be a member.
-- **Renewal:** the same "Member Baru" item on a member's order. Renewing before
-  expiry adds the year onto the end of the current one.
+- **Link the member before taking payment**, from Order Baru or the payment
+  screen. Stamps go to the member on the order when it is paid; a member can't
+  be added to a paid order.
+- **Stamps:** one for every full Rp 50.000 of the final total, after discounts
+  and including tax. They don't expire.
 - **Benefits** are buttons on each eligible line in the member panel. Applying
   one takes effect at once; **Hapus** on the line gives it back.
-- **The tumbler discount** is only for a drink actually filled into the
-  member's tumbler. Bringing the tumbler but taking the drink in our cup gets
-  no discount. The till asks the cashier to confirm before applying it. Cancelling an
-  order returns any stamps its reward used.
+  Cancelling an order returns any stamps its reward used.
+- **The birthday treat** is one free item per birthday, and works on the same
+  order the customer registers on. The order needs Rp 100.000 at menu prices,
+  the free item included, before discounts and tax; under that the panel says
+  how much is missing. The till asks the cashier to confirm they
+  have checked an ID before applying it.
 - **Promos** show in the member panel under "Promo member bulan ini", and as a
   **Promo …** button on every line the database would accept right now, with
-  the amount. One tap applies it; **Hapus** takes it off and gives the use
-  back. A promo line's quantity can't be changed until its promo is removed,
+  the amount. When one fits the order, the panel tells the cashier to ask the
+  customer first, and payment waits until a promo is applied or **Tidak pakai
+  promo** is pressed. A month without a promo asks nothing. One tap applies
+  it; **Hapus** takes it off and gives the use back. A promo line's quantity can't be changed until its promo is removed,
   and an order can't be edited below a promo's minimum spend while the promo
   is on it.
 
 ### Member promos
 
 Penjualan → Member → **Promo member**. Only a superadmin creates, changes and
-ends promos; admins see the same lists read-only. Only active members get them.
+ends promos; admins see the same lists read-only. Only members get them.
 
 - **Plan ahead.** **Promo baru** asks for the month, a name, the discount
   (diskon %, potongan Rp, harga spesial, or beli 1 gratis 1, where the second

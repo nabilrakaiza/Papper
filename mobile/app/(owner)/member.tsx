@@ -11,8 +11,8 @@ import type { MemberReport } from "@/types/owner";
 const KINDS = ["reward", "birthday", "welcome", "tumbler", "promo"] as const;
 
 /**
- * The owner's view of the member scheme: how many members, who is about to
- * lapse, how many memberships were sold, and what the benefits cost. Counts
+ * The owner's view of the member scheme: how many members, how many joined,
+ * and what the benefits cost. Counts
  * and money only — the owner account never sees a member's name or number.
  */
 export default function Member() {
@@ -62,18 +62,13 @@ export default function Member() {
   return (
     <View className="gap-4" style={{ opacity: loading ? 0.5 : 1 }}>
       <View className="flex-row flex-wrap gap-4">
-        <StatTile label="Member aktif" value={count(members.active)} hint={`dari ${count(members.total)} terdaftar`} />
         <StatTile
-          label="Segera berakhir"
-          value={count(members.expiring)}
-          hint="Aktif, berakhir dalam 30 hari"
+          label="Member terdaftar"
+          value={count(members.total)}
+          hint={`${count(members.consent)} setuju menerima promo`}
         />
-        <StatTile
-          label="Member baru / perpanjang"
-          value={`${count(memberSales.joins)} / ${count(memberSales.renewals)}`}
-          hint="Dibayar dalam periode ini"
-        />
-        <StatTile label="Stempel diberikan" value={count(report.stamps_earned)} hint="Pesanan lunas di atas batas" />
+        <StatTile label="Member baru" value={count(memberSales.joins)} hint="Mendaftar dalam periode ini" />
+        <StatTile label="Stempel diberikan" value={count(report.stamps_earned)} hint="Dari pesanan lunas periode ini" />
         <StatTile
           label="Belanja member"
           value={rupiah(member_orders.collected)}
@@ -106,22 +101,6 @@ export default function Member() {
             }))}
           />
         )}
-      </Card>
-
-      <Card title="Status member saat ini">
-        <View className="flex-row flex-wrap gap-x-8 gap-y-2">
-          {[
-            ["Aktif", members.active],
-            ["Berakhir", members.expired],
-            ["Belum aktif (belum bayar)", members.pending],
-            ["Setuju menerima promo", members.consent],
-          ].map(([label, n]) => (
-            <View key={label as string}>
-              <Text className="text-xs font-extrabold text-gray-500">{label}</Text>
-              <Text className="text-lg font-black text-gray-900">{count(n as number)}</Text>
-            </View>
-          ))}
-        </View>
       </Card>
 
       <Notice>

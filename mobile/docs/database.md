@@ -689,69 +689,75 @@ and writes nothing, the same choice `addOrder` offers.
 
 ### Members
 
-The member scheme: Rp 50.000 buys a tumbler, a drink and a year. Members earn
-stamps, redeem a free item for six of them, get a birthday treat and a tumbler
-discount. All of it is enforced here; the app only displays it. Added in
-`20261209180100`.
+The member scheme: joining is free and never runs out. Members earn stamps for
+what they spend, swap 15 of them for a free item, and get a birthday treat.
+All of it is enforced here; the app only displays it. Added in
+`20261209180100` as a paid yearly membership and made free in
+`20261224120000`, before any member existed on the live project.
 
 | Table | Holds |
 | --- | --- |
-| `member_settings` | one row (`id = true`): `reward_cap` (40000), `stamps_per_reward` (6), `stamp_min_total` (100000), `tumbler_discount` (3000), `birthday_window_days` (7), `membership_days` (365), `drink_categories`, `reward_categories`, `membership_menu_id` (→ `menus`, the "Member Baru" item), `updated_at`, `updated_by`. Everyone reads it; only a superadmin updates it |
+| `member_settings` | one row (`id = true`): `stamp_every` (50000), `stamps_per_reward` (15), `reward_cap` (40000), `birthday_window_days` (7), `birthday_min_spend` (100000), `reward_categories`, `updated_at`, `updated_by`. Everyone reads it; only a superadmin updates it |
 | `members` | `name`, `phone` (normalised to `62…` digits, unique), `birthday` (nullable), `promo_consent`, `consent_at` (promo consent), `data_consent_at` (agreement to store the data, required at registration since `20261212100700`; null for earlier members), `created_by`, `created_at`, `updated_at`, `erased_at`. Staff read it; writes only through RPCs |
-| `member_periods` | one row per paid membership order: `member_id`, `order_id` (unique), `starts_at`, `ends_at`. A member is active while `now()` falls in one of them |
-| `member_stamps` | one row per qualifying paid order: `member_id`, `order_id` (unique), `order_total`, `earned_at` |
-| `member_redemptions` | one row per benefit applied: `member_id`, `kind`, `order_id`, `order_item_id` (unique, → `order_items` ON DELETE CASCADE), `amount`, `stamps_used`, `period_order_id`, `promo_id` (→ `member_promos`, set exactly when `kind = 'promo'`), `uses` (units a promo discounted, 1 for every other kind), `created_by` |
+| `member_stamps` | one row per paid order that earned any: `member_id`, `order_id` (unique), `order_total`, `stamps` (how many), `earned_at` |
+| `member_redemptions` | one row per benefit applied: `member_id`, `kind`, `order_id`, `order_item_id` (unique, → `order_items` ON DELETE CASCADE), `amount`, `stamps_used`, `birthday_year` (set exactly when `kind = 'birthday'`), `promo_id` (→ `member_promos`, set exactly when `kind = 'promo'`), `uses` (units a promo discounted, 1 for every other kind), `created_by` |
 | `member_promos` | the member promos, several per month; see [Member promos](#member-promos). Staff and owner read; only a superadmin writes, within the calendar lock |
 
-**Status.** `active` while a period covers now; `expired` once the last
-period's `ends_at` has passed; `pending` when registered but no membership
-order has been paid yet.
+**Status.** Registered is active, until erased (`member_is_active`). There is
+no fee, no expiry and nothing to renew.
 
-**Periods and stamps are granted by the order, not by the app.** The
+**Stamps are granted by the order, not by the app.** The
 `member_order_status_change` trigger fires after an order's status changes:
 
-- **Becoming `paid`** calls `member_settle_order`. If the order holds the
-  membership menu line and a member, it adds a period starting at
-  `greatest(latest ends_at, paid_at)`, so renewing early adds a year onto the
-  end instead of overlapping. Then, if the member is active at payment, it
-  computes `order_total(Σ line net excluding the membership line, discount,
-  tax)` and grants one stamp when that is **over** `stamp_min_total`.
-- **Leaving `paid`** (a PIN reopen or a cancel) deletes that order's stamp and
-  period, so a corrected order is judged again on repayment and stamps can't
-  be farmed by reopening.
+- **Becoming `paid`** calls `member_settle_order`. If the order has a member,
+  it computes `order_total(Σ line net, discount, tax)` and grants one stamp
+  for every full `stamp_every` in it: Rp 170.000 earns 3, Rp 48.000 none.
+- **Leaving `paid`** (a PIN reopen or a cancel) deletes that order's stamps,
+  so a corrected order is counted again on repayment and stamps can't be
+  farmed by reopening.
 - **Becoming `cancelled`** also deletes the order's redemptions, which hands
   back any stamps a reward used.
 
-Stamps earned while active are kept through a lapse and can be spent after
-renewal; none are earned while expired.
-
-**Stamp balance** is stamps minus the `stamps_used` of every redemption,
-including those on orders not yet paid. A reward is reserved the moment it is
-applied, so the same six stamps can't be spent on two open tabs at once.
-Removing the benefit, deleting the line (`ON DELETE CASCADE`) or cancelling the
-order returns them.
+**Stamp balance** is the stamps earned minus the `stamps_used` of every
+redemption, including those on orders not yet paid. A reward is reserved the
+moment it is applied, so the same 15 stamps can't be spent on two open tabs at
+once. Removing the benefit, deleting the line (`ON DELETE CASCADE`) or
+cancelling the order returns them. Stamps do not expire.
 
 **Benefits.** `apply_member_benefit(item_id, kind)` locks the member row and
 checks, in order: the order is unpaid and the line's payer hasn't paid; a
-member is linked (or, for `welcome`, the order holds the membership line);
-the line is a menu item in an allowed category with no benefit yet; then per
-kind:
+member is linked; the line has no benefit yet and is a menu item in
+`reward_categories` (Coffee, Drinks, Milkshake, Juice, Dessert, Pastry); then
+per kind:
 
 | Kind | Rule | Amount |
 | --- | --- | --- |
-| `welcome` | the drink included with membership; one per membership order | `min(price, reward_cap)` |
-| `reward` | member active, balance ≥ `stamps_per_reward`; uses that many stamps | `min(price, reward_cap)` |
-| `birthday` | member active, today within ±`birthday_window_days` of the birthday (year wrap handled, 29 Feb → 28 Feb), none yet this membership period | `min(price, reward_cap)` |
-| `tumbler` | member active, drink category, one per order; only for a drink served in the member's own tumbler, not in the café's cup (the cashier confirms this, the database can't see it) | `min(price, tumbler_discount)` |
+| `reward` | balance ≥ `stamps_per_reward`; uses that many stamps | `min(price, reward_cap)` |
+| `birthday` | today within ±`birthday_window_days` of the birthday (year wrap handled, 29 Feb → 28 Feb), none yet for this birthday, and the order's menu prices (before discounts and tax, the free item included) come to at least `birthday_min_spend`; works on the order the customer registers on | `min(price, reward_cap)` |
 
-Drink categories (`welcome`, `tumbler`) default to Coffee, Drinks, Milkshake,
-Juice; reward categories (`reward`, `birthday`) add Dessert. Every amount is
-off one unit: on a row of three coffees, a reward makes one of them free. The partial unique
-indexes on `member_redemptions` back the "one per" rules.
+The birthday minimum holds until payment: the deferred trigger that guards
+promo minimums (`check_member_promo_min_spend`) also refuses an edit that takes
+an order with a treat on it below the amount.
+
+`birthday_year` is the year of the birthday nearest to the day of use, so a
+30 December birthday celebrated on 2 January still counts for the old year.
+Every amount is off one unit: on a row of three coffees, a reward makes one of
+them free. The partial unique index on `member_redemptions` backs the "once
+per birthday" rule. The database can't see an ID card: the till asks the
+cashier to confirm the birth date before it applies a treat.
+
+**Left over from the paid scheme.** App builds from before `20261224120000`
+still read these, so they stay until no such build is in use:
+`stamp_min_total`, `tumbler_discount`, `membership_days`, `drink_categories`
+and `membership_menu_id` on `member_settings`; the `member_periods` table;
+`period_order_id` on `member_redemptions`; the kinds `welcome` and `tumbler`
+(refused as `not_eligible`); and `status`, `expires_at` and `periods` in the
+RPC results. The new build needs the migration, the old one works with it:
+apply the migration first, then update the devices.
 
 **Erasure.** `erase_member` (superadmin) blanks the name, phone and birthday,
-withdraws consent and sets `erased_at`. The stamps, periods and redemptions
-stay, attached to an anonymous row, so past reports don't move.
+withdraws consent and sets `erased_at`. The stamps and redemptions stay,
+attached to an anonymous row, so past reports don't move.
 
 #### Member promos
 
@@ -1195,8 +1201,8 @@ a device only receives rows it may select.
 
 `qr_menu` leaves out the menu chosen as `member_settings.membership_menu_id`
 and `submit_table_order` refuses it as `unavailable` (`20261212100200`, through
-the internal `is_membership_menu(menu_id)`). A membership is sold at the till,
-where the cashier links the member it is for.
+the internal `is_membership_menu(menu_id)`). Membership has been free since
+`20261224120000`, which leaves that setting null, so the rule hides nothing now.
 
 ### Serving part of a line
 

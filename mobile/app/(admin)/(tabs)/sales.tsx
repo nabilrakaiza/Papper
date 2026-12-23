@@ -864,8 +864,8 @@ export default function AdminSalesScreen() {
             <ChevronRight size={20} color="#9ca3af" />
           </TouchableOpacity>
 
-          {/* Members: who is active or about to lapse, their stamps and
-              benefits, the monthly promo and the opt-in export. */}
+          {/* Members: their stamps and benefits, the monthly promo and the
+              opt-in export. */}
           <TouchableOpacity
             onPress={() => router.push("/(admin)/(tabs)/members")}
             activeOpacity={0.8}
@@ -874,7 +874,7 @@ export default function AdminSalesScreen() {
             <View>
               <Text className="text-sm font-extrabold text-gray-900">Member</Text>
               <Text className="text-xs font-bold text-gray-400 mt-0.5">
-                Daftar member, yang segera berakhir, stempel, promo bulanan
+                Daftar member, stempel, hadiah ulang tahun, promo bulanan
               </Text>
             </View>
             <ChevronRight size={20} color="#9ca3af" />

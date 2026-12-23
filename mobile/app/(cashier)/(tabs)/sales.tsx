@@ -183,7 +183,7 @@ function DailyDetail({ report }: { report: DailySalesReport }) {
       <Section title="Ringkasan" subtitle="Pesanan yang dibuat pada tanggal ini dan sudah lunas">
         <Line label="Penjualan kotor" value={rupiah(summary.gross)} note="Sebelum diskon dan pajak" />
         {(summary.line_discount ?? 0) > 0 && (
-          <Line label="Diskon member" value={rupiah(-(summary.line_discount ?? 0))} note="Reward, ulang tahun, tumbler, paket member" />
+          <Line label="Diskon member" value={rupiah(-(summary.line_discount ?? 0))} note="Reward, ulang tahun, promo" />
         )}
         <Line label="Diskon" value={rupiah(-summary.discount)} />
         <Line label="Penjualan bersih" value={rupiah(summary.net)} />

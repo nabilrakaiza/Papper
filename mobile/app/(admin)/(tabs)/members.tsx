@@ -13,7 +13,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { ChevronLeft, MessageCircle, Share2, Star } from "lucide-react-native";
 import { useAuth } from "../../../context/AuthContext";
-import { supabase } from "../../../lib/supabase";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { parseBirthday } from "@/components/member/RegisterMemberSheet";
 import { BENEFIT_LABEL } from "../../../lib/memberBenefits";
@@ -32,14 +31,10 @@ import {
 } from "../../../lib/members";
 import type { MemberHistory, MemberListRow, MemberSettings } from "../../../types/member";
 
-type Filter = "active" | "expiring" | "expired" | "pending" | "consent" | null;
+type Filter = "consent" | null;
 
 const FILTERS: { key: Filter; label: string }[] = [
   { key: null, label: "Semua" },
-  { key: "active", label: "Aktif" },
-  { key: "expiring", label: "Segera berakhir" },
-  { key: "expired", label: "Berakhir" },
-  { key: "pending", label: "Belum aktif" },
   { key: "consent", label: "Setuju promo" },
 ];
 
@@ -63,12 +58,6 @@ function birthdayInput(iso: string | null): string {
   const [y, m, d] = iso.split("-");
   return `${d}-${m}-${y}`;
 }
-
-const STATUS_STYLE: Record<MemberListRow["status"], { box: string; text: string; label: string }> = {
-  active: { box: "bg-green-100", text: "text-green-700", label: "Aktif" },
-  expired: { box: "bg-red-100", text: "text-red-600", label: "Berakhir" },
-  pending: { box: "bg-amber-100", text: "text-amber-700", label: "Belum aktif" },
-};
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -165,23 +154,11 @@ function MemberDetail({
       ) : (
         <>
           <Text className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest mb-1">
-            Membership
-          </Text>
-          {history.periods.length === 0 && (
-            <Text className="text-xs font-bold text-gray-400 mb-2">Belum ada pembelian member yang lunas.</Text>
-          )}
-          {history.periods.map((p) => (
-            <Text key={p.order_id} className="text-xs font-bold text-gray-600 mb-0.5">
-              {dateLabel(p.starts_at)} – {dateLabel(p.ends_at)} · pesanan #{p.daily_number ?? p.order_id}
-            </Text>
-          ))}
-
-          <Text className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest mt-3 mb-1">
-            Stempel ({history.stamps.length})
+            Stempel didapat ({history.stamps.reduce((sum, s) => sum + s.stamps, 0)})
           </Text>
           {history.stamps.slice(0, 12).map((s) => (
             <Text key={s.order_id} className="text-xs font-bold text-gray-600 mb-0.5">
-              {dateLabel(s.earned_at)} · {rupiah(s.order_total)} · #{s.daily_number ?? s.order_id}
+              {dateLabel(s.earned_at)} · +{s.stamps} · {rupiah(s.order_total)} · #{s.daily_number ?? s.order_id}
             </Text>
           ))}
 
@@ -225,34 +202,13 @@ function MemberDetail({
 
 function SettingsEditor({ settings, onSaved }: { settings: MemberSettings; onSaved: () => void }) {
   const { session } = useAuth();
-  // Read here rather than from OrderContext: that provider only wraps the
-  // cashier screens, so on an admin screen its menu is undefined.
-  const [menu, setMenu] = useState<{ id: number; name: string; category: string; price: number }[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    supabase
-      .from("menus")
-      .select("id, name, category, price")
-      .eq("is_active", true)
-      .order("name")
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        if (error) console.error("Failed to load menus:", error.message);
-        else setMenu(data ?? []);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
   const [draft, setDraft] = useState({
     reward_cap: String(settings.reward_cap),
     stamps_per_reward: String(settings.stamps_per_reward),
-    stamp_min_total: String(settings.stamp_min_total),
-    tumbler_discount: String(settings.tumbler_discount),
+    stamp_every: String(settings.stamp_every),
     birthday_window_days: String(settings.birthday_window_days),
+    birthday_min_spend: String(settings.birthday_min_spend),
   });
-  const [menuId, setMenuId] = useState<number | null>(settings.membership_menu_id);
-  const [pickMenu, setPickMenu] = useState(false);
   const [message, setMessage] = useState("");
 
   const field = (key: keyof typeof draft, label: string) => (
@@ -272,62 +228,30 @@ function SettingsEditor({ settings, onSaved }: { settings: MemberSettings; onSav
     const patch = {
       reward_cap: n(draft.reward_cap),
       stamps_per_reward: n(draft.stamps_per_reward),
-      stamp_min_total: n(draft.stamp_min_total),
-      tumbler_discount: n(draft.tumbler_discount),
+      stamp_every: n(draft.stamp_every),
       birthday_window_days: n(draft.birthday_window_days),
-      membership_menu_id: menuId,
+      birthday_min_spend: n(draft.birthday_min_spend),
     };
-    if (Object.values(patch).some((v) => typeof v === "number" && Number.isNaN(v))) {
+    if (Object.values(patch).some((v) => Number.isNaN(v))) {
       return setMessage("Semua angka wajib diisi");
     }
     if (patch.stamps_per_reward < 1) return setMessage("Stempel per reward minimal 1");
+    if (patch.stamp_every < 1) return setMessage("Kelipatan belanja per stempel minimal Rp 1");
     const e = await saveMemberSettings(patch, session?.user.id);
     setMessage(e ?? "Pengaturan tersimpan.");
     if (!e) onSaved();
   };
 
-  const chosen = menu.find((m) => m.id === menuId);
-
   return (
     <Section title="Pengaturan member (superadmin)">
       {field("reward_cap", "Batas reward & hadiah ulang tahun (Rp)")}
       {field("stamps_per_reward", "Stempel per reward")}
-      {field("stamp_min_total", "Stempel jika total pesanan di atas (Rp)")}
-      {field("tumbler_discount", "Diskon bawa tumbler (Rp)")}
+      {field("stamp_every", "1 stempel tiap belanja kelipatan (Rp)")}
       {field("birthday_window_days", "Periode ulang tahun (± hari)")}
-
-      <View className="flex-row items-center justify-between mb-2">
-        <Text className="text-xs font-bold text-gray-600 flex-1 pr-2">Menu “Member Baru”</Text>
-        <TouchableOpacity onPress={() => setPickMenu((p) => !p)} className="border-2 border-gray-200 rounded-xl px-3 py-1.5">
-          <Text className="text-xs font-extrabold text-gray-700">
-            {chosen ? `${chosen.name} · ${rupiah(chosen.price)}` : menuId ? `Menu #${menuId}` : "Pilih menu"}
-          </Text>
-        </TouchableOpacity>
-      </View>
-      {pickMenu && (
-        <View className="bg-gray-50 rounded-xl p-2 mb-2" style={{ maxHeight: 220 }}>
-          <ScrollView nestedScrollEnabled>
-            {menu.map((m) => (
-              <TouchableOpacity
-                key={m.id}
-                onPress={() => {
-                  setMenuId(m.id);
-                  setPickMenu(false);
-                }}
-                className="py-1.5 px-2"
-              >
-                <Text className={`text-xs font-bold ${m.id === menuId ? "text-violet-700" : "text-gray-700"}`}>
-                  {m.name} · {m.category} · {rupiah(m.price)}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-      )}
+      {field("birthday_min_spend", "Minimal pesanan untuk hadiah ulang tahun (Rp)")}
 
       <Text className="text-[11px] font-bold text-gray-400 mb-3">
-        Tumbler & minuman paket: {settings.drink_categories.join(", ")}. Reward & ulang tahun:{" "}
-        {settings.reward_categories.join(", ")}.
+        Reward & ulang tahun berlaku untuk: {settings.reward_categories.join(", ")}.
       </Text>
 
       <TouchableOpacity onPress={save} className="bg-gray-900 rounded-xl px-4 py-2 self-start">
@@ -394,15 +318,6 @@ export default function MembersScreen() {
         contentContainerStyle={{ padding: 16, paddingBottom: 80, width: "100%", maxWidth: 720, alignSelf: "center" }}
         keyboardShouldPersistTaps="handled"
       >
-        {settings && settings.membership_menu_id == null && (
-          <View className="bg-amber-50 border-2 border-amber-200 rounded-2xl px-4 py-3 mb-4">
-            <Text className="text-xs font-bold text-amber-800">
-              Menu “Member Baru” belum dipilih. Superadmin: buat menu Member Baru (resep: 1 tumbler), lalu pilih
-              di Pengaturan member di bawah. Tanpa itu, pembelian member tidak mengaktifkan membership.
-            </Text>
-          </View>
-        )}
-
         <TextInput
           className="bg-white border-2 border-gray-100 rounded-xl px-4 py-2.5 font-bold text-sm text-gray-900 mb-3"
           placeholder="Cari nama atau nomor"
@@ -436,33 +351,23 @@ export default function MembersScreen() {
           ) : rows.length === 0 ? (
             <Text className="text-xs font-bold text-gray-400">{error || "Tidak ada member."}</Text>
           ) : (
-            rows.map((m) => {
-              const st = STATUS_STYLE[m.status];
-              return (
-                <View key={m.id} className="py-2.5 border-b border-gray-50">
-                  <TouchableOpacity onPress={() => setOpen(open === m.id ? null : m.id)} activeOpacity={0.7}>
-                    <View className="flex-row items-center justify-between">
-                      <View className="flex-1 pr-2">
-                        <Text className="text-sm font-extrabold text-gray-900">{m.name}</Text>
-                        <Text className="text-xs font-bold text-gray-400">
-                          {formatPhone(m.phone)} · {m.stamps} stempel
-                          {m.promo_consent ? " · promo ✓" : ""}
-                        </Text>
-                      </View>
-                      <View className="items-end">
-                        <View className={`rounded-full px-2.5 py-0.5 ${st.box}`}>
-                          <Text className={`text-[11px] font-extrabold ${st.text}`}>{st.label}</Text>
-                        </View>
-                        {m.expires_at && (
-                          <Text className="text-[11px] font-bold text-gray-400 mt-0.5">s/d {dateLabel(m.expires_at)}</Text>
-                        )}
-                      </View>
+            rows.map((m) => (
+              <View key={m.id} className="py-2.5 border-b border-gray-50">
+                <TouchableOpacity onPress={() => setOpen(open === m.id ? null : m.id)} activeOpacity={0.7}>
+                  <View className="flex-row items-center justify-between">
+                    <View className="flex-1 pr-2">
+                      <Text className="text-sm font-extrabold text-gray-900">{m.name}</Text>
+                      <Text className="text-xs font-bold text-gray-400">
+                        {formatPhone(m.phone)} · {m.stamps} stempel
+                        {m.promo_consent ? " · promo ✓" : ""}
+                      </Text>
                     </View>
-                  </TouchableOpacity>
-                  {open === m.id && <MemberDetail member={m} isSuperadmin={isSuperadmin} onChanged={load} />}
-                </View>
-              );
-            })
+                    <Text className="text-[11px] font-bold text-gray-400">sejak {dateLabel(m.created_at)}</Text>
+                  </View>
+                </TouchableOpacity>
+                {open === m.id && <MemberDetail member={m} isSuperadmin={isSuperadmin} onChanged={load} />}
+              </View>
+            ))
           )}
         </Section>
 
