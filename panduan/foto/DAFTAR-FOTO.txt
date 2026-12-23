@@ -78,6 +78,7 @@ P: halaman pesan QR di HP pelanggan
   [x] P-07  Setiap menu bertuliskan Diterima saat kafe tidak memakai layar dapur
   [x] P-08  Pilihan permintaan ke kasir
   [x] P-09  Status permintaan di atas menu
+  [x] P-10  Memilih isi paket Nasi Liwet
 
 S: akun superadmin, aplikasi di HP (S-01 diambil di HP kasir)
   [x] S-01  Jendela PIN di HP kasir

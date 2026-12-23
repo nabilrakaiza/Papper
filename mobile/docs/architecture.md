@@ -391,6 +391,15 @@ every 15 seconds while the table is open and hidden once it is closed. A
 floating **Tagihan · Rp …** button jumps to it from anywhere in the menu, and
 becomes **Ke atas** once it is on screen.
 
+Some dishes ask before they go in the cart: spice level (Nasi Goreng Oriental),
+sauce (Wagyu Meltique, Crispy Chicken Steak), the chicken in a Paket Nasi Liwet,
+and one chicken and one drink per person (Nasi Liwet 2 PX and Kastrol 4 PX). The
+list is `CHOICES` in `public/pesan/app.js`, by menu id: a rename is safe, but a
+dish deleted and made again needs its new id there. The answer is sent at the front of the line's
+note, so the queue, the kitchen ticket and the kitchen screen show it unchanged.
+Only the page asks; the database does not refuse an order without an answer.
+Keep the longest answer within the 120 characters the server keeps of a note.
+
 **Lihat buku menu dengan foto** shows the café's printed menu: ten page images
 in `public/pesan/menu/` (about 1.1 MB in all, loaded only when opened), with the
 PDF as a download. They are pictures of the printed menu, so its prices do not
