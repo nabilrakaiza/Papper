@@ -193,6 +193,30 @@ The same trap applies to any bundled asset read through `expo-file-system`.
 gitignored, so EAS never receives it — the values must exist as EAS environment
 variables. See [development.md](development.md#building-an-installable-apk).
 
+### A locked tablet does not ring
+
+Look at Profil → **Notifikasi saat layar terkunci** on that tablet first.
+
+- **Belum diizinkan:** tap **Izinkan**, or Android Settings → Apps → Papper →
+  Notifications.
+- **Belum aktif di tablet ini:** no push token, or the database refused it. The
+  build has no `GOOGLE_SERVICES_JSON`, the tablet has no Google Play services or
+  internet, or `20261224110000` is not applied. `adb logcat` shows "Push
+  notifications unavailable" or "Push registration refused" with the reason.
+- **Aktif, but nothing comes:** ask for a test, then look at the log:
+
+  ```sql
+  select kind, sent_at, result from push_sends order by id desc limit 5;
+  ```
+
+  No new row: the minute job is not running (`select * from cron.job_run_details
+  order by runid desc limit 5;`). `InvalidCredentials` or `MismatchSenderId`:
+  the Firebase key on Expo is missing or from another project. `ok`: Expo took
+  it, so check the tablet (battery saver, autostart, Force stop) and the
+  delivery status at <https://expo.dev/notifications>.
+- **It shows but makes no sound:** the **alarm** volume is down, or someone
+  changed the channel's sound in Android's settings for Papper.
+
 ### A locked-out admin is told "PIN salah"
 
 Fixed, but only in current builds. The legacy `cancel_order_with_pin` returns a

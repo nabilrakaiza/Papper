@@ -5,9 +5,9 @@
 // served or muted on this device. The superadmin can also turn it off. Also
 // keeps the screen on.
 //
-// Only rings while the app is in the foreground — a backgrounded or locked
-// tablet does not run this timer. Push notifications for that are phase 2
-// (docs/architecture.md#alarms). Mutes are per device and forgotten on restart,
+// Only rings while the app is in the foreground: a backgrounded or locked
+// tablet does not run this timer, and late food has no push notification yet
+// (docs/architecture.md#push-notifications). Mutes are per device and forgotten on restart,
 // on purpose: a restart should not be a way to silence something nobody dealt
 // with.
 import { useCallback, useEffect, useRef, useState } from "react";

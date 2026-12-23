@@ -340,6 +340,7 @@ where the account has it.
 | `admin_correction_log` | `superadmin` read only; writes come from `correct_stock` / `delete_expense_entry` |
 | `tables` | staff read of `id, label, is_active, created_at` only (column grant — the `token` is not readable by a select); writes only through the superadmin RPCs |
 | `qr_settings`, `table_requests`, `table_request_items`, `table_calls` | staff read; no write grant — every write is a definer RPC that checks the caller's role |
+| `push_devices`, `push_sends` | no client access at all; see [Push notifications](#push-notifications) |
 | `member_settings` | staff read; only `superadmin` updates, and only the setting columns |
 | `members` | `cashier`, `admin`, `superadmin` read (not `owner`); writes only through `register_member` / `update_member` / `erase_member` |
 | `member_periods`, `member_stamps`, `member_redemptions` | no client access; written by triggers and `apply_member_benefit`, read through the member RPCs |
@@ -461,6 +462,29 @@ verified server-side, and Postgres here cannot call out to Cloudflare, so it
 needs a Supabase Edge Function in front of `submit_table_order` (and EXECUTE on
 it moved from `anon` to that function). Deferred: the limits above already
 bound the damage to a noisy queue, and regenerating the sticker ends it.
+
+### Push notifications
+
+- **A push token is a credential.** Whoever holds one can send that tablet
+  notifications (not read anything), so no API role can read `push_devices`. A
+  cashier writes only their own row, through `register_push_device`,
+  `unregister_push_device` and `request_test_push`.
+- **A device rings only while it is signed in.** The row carries the auth
+  session's id, and `push_send` skips it once that session is gone, the account
+  is no longer a cashier, or Expo reports the app uninstalled. Sign-out also
+  removes the row.
+- **Signing out is per device** (`scope: "local"`). It used to end every session
+  of the account, which on a shared cashier account silently stopped the other
+  tablets. To sign a lost tablet out, change the password and remove the user's
+  sessions in Supabase.
+- **What leaves the database:** the table's name and the kind of request, to
+  Expo and Google. No customer name, item or note; it also shows on a locked
+  screen.
+- **Keys.** The Firebase service account key can send to every tablet: it is
+  uploaded to Expo and kept nowhere else. `google-services.json` only identifies
+  the project, and stays out of the repository as an EAS file variable. Both
+  name patterns are in `.gitignore`.
+- `push_tick`, `push_send` and the other internals are executable by no API role.
 
 ### Known-permissive by design
 
@@ -586,9 +610,8 @@ get_advisors(type: "security")
 - The `kitchen` account reads everything a cashier reads (prices, payments).
   It needs only open orders' lines; scoping its reads would mean role-aware
   read policies on `orders`, `order_items` and `order_payments`
-- A locked or backgrounded tablet does not ring for table requests or slow
-  lines — the alarms run in the foreground app. Push notifications are the
-  planned fix ([architecture.md](architecture.md#phase-2-push-notifications))
+- A locked or backgrounded tablet rings for table orders and requests, but not
+  for slow lines ([architecture.md](architecture.md#push-notifications))
 - A correction reducing a line far enough to delete its row loses that row's
   funded quantity, so raising the quantity afterwards deducts again. Recorded
   stock ends lower than reality, which is the safe direction, but it is a gap

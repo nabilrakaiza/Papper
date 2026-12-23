@@ -10,6 +10,13 @@ Generated rather than downloaded so there is no licence to track. Run with
 - slow_order.wav:    three bursts of three higher beeps (about 4 s), for a line
                      past its waiting time. One burst alone was under a second
                      and easy to miss in a busy kitchen.
+- push_order.wav,
+  push_call.wav:     the order and call sounds, repeated, for the push
+                     notification on a locked tablet (lib/push.ts). Android
+                     plays a notification's sound once, and one chime is easy
+                     to miss across a room. Android copies them into the app at
+                     build time, so a change needs a new build and a new
+                     channel id.
 """
 import math
 import struct
@@ -44,8 +51,11 @@ def write(name, samples):
         w.writeframes(b"".join(struct.pack("<h", int(max(-1, min(1, s)) * 32767)) for s in samples))
 
 
-write("table_request.wav", tone(880, 0.45, decay=3) + tone(659, 0.7, decay=2.5))
+CHIME = tone(880, 0.45, decay=3) + tone(659, 0.7, decay=2.5)
+write("table_request.wav", CHIME)
 RISE = tone(523, 0.16, decay=5) + tone(659, 0.16, decay=5) + tone(784, 0.16, decay=5) + tone(1047, 0.6, decay=4)
 write("table_call.wav", RISE + silence(0.25) + RISE)
 BURST = sum([tone(1320, 0.18, vol=0.7, decay=6) + silence(0.08) for _ in range(3)], [])
 write("slow_order.wav", BURST + silence(0.6) + BURST + silence(0.6) + BURST)
+write("push_order.wav", (CHIME + silence(0.35)) * 4)
+write("push_call.wav", (RISE + silence(0.4)) * 4)

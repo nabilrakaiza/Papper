@@ -5,9 +5,13 @@
 //
 // Customer requests (the bill, cutlery, a waiter, ...) sit above them, since
 // someone is waiting at the table: Terima, then Selesai.
+//
+// Below everything, the orders nobody accepted within 10 minutes (Terlewat).
+// They can no longer be accepted, only ticked off once someone has been to the
+// table.
 import { useEffect, useMemo, useState } from "react";
 import { View, Text, Modal, ScrollView, TouchableOpacity, ActivityIndicator, Switch } from "react-native";
-import { X, QrCode, AlertTriangle, HandPlatter } from "lucide-react-native";
+import { X, QrCode, AlertTriangle, HandPlatter, Clock } from "lucide-react-native";
 import { useTableRequests } from "../context/TableRequestContext";
 import { useOrders } from "../context/OrderContext";
 import { Order } from "../types/order";
@@ -314,6 +318,66 @@ function CallCard({ call, onError }: { call: TableCall; onError: (message: strin
   );
 }
 
+function MissedCard({ request, onError }: { request: TableRequest; onError: (message: string | null) => void }) {
+  const { markMissedChecked } = useTableRequests();
+  const [busy, setBusy] = useState(false);
+  const sentAt = request.createdAt.toLocaleTimeString("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Jakarta",
+  });
+
+  const check = async () => {
+    setBusy(true);
+    onError(null);
+    const { error } = await markMissedChecked(request.id);
+    setBusy(false);
+    if (error) onError(error);
+  };
+
+  return (
+    <View className="bg-red-50 rounded-2xl px-4 py-4 mb-3 border border-red-200">
+      <View className="flex-row items-center justify-between gap-2">
+        <View className="flex-1 flex-row flex-wrap items-center gap-x-2">
+          <Text className="text-base font-black text-gray-800">
+            {request.tableArea && (
+              <Text className="text-xs font-extrabold text-gray-400">{request.tableArea} · </Text>
+            )}
+            {request.tableLabel}
+          </Text>
+          {request.customerName && (
+            <Text className="text-sm font-bold text-gray-500">· {request.customerName}</Text>
+          )}
+        </View>
+        <Text className="text-xs font-extrabold text-red-500">Dikirim {sentAt}</Text>
+      </View>
+
+      <View className="mt-2 gap-1">
+        {request.items.map((item) => (
+          <View key={item.id}>
+            <Text className="text-sm font-bold text-gray-700">
+              {item.quantity}× {item.name}
+            </Text>
+            {item.note && <Text className="text-xs font-bold text-orange-500 ml-5">Catatan: {item.note}</Text>}
+          </View>
+        ))}
+      </View>
+
+      <TouchableOpacity
+        disabled={busy}
+        onPress={check}
+        className={`mt-3 bg-white border-2 border-red-200 rounded-2xl py-3 items-center ${busy ? "opacity-40" : ""}`}
+      >
+        {busy ? (
+          <ActivityIndicator size="small" color="#ef4444" />
+        ) : (
+          <Text className="text-sm font-extrabold text-red-600">Sudah dicek</Text>
+        )}
+      </TouchableOpacity>
+    </View>
+  );
+}
+
 export default function TableRequestQueue({
   visible,
   onClose,
@@ -323,7 +387,7 @@ export default function TableRequestQueue({
   onClose: () => void;
   onAccepted: (orderId: number) => void;
 }) {
-  const { requests, calls, settings, setEnabled, setCallsEnabled } = useTableRequests();
+  const { requests, missed, calls, settings, setEnabled, setCallsEnabled } = useTableRequests();
   const [error, setError] = useState<string | null>(null);
   const [toggling, setToggling] = useState(false);
   // Unanswered first; both halves keep oldest first.
@@ -405,12 +469,12 @@ export default function TableRequestQueue({
               ))}
             </View>
           )}
-          {requests.length === 0 && sortedCalls.length === 0 && (
+          {requests.length === 0 && sortedCalls.length === 0 && missed.length === 0 && (
             <View className="items-center mt-24">
               <Text className="text-gray-300 font-bold text-sm">Tidak ada pesanan atau permintaan yang menunggu.</Text>
             </View>
           )}
-          {requests.length > 0 && sortedCalls.length > 0 && (
+          {requests.length > 0 && (sortedCalls.length > 0 || missed.length > 0) && (
             <View className="flex-row items-center gap-2 mb-2 px-1">
               <QrCode size={15} color="#f97316" />
               <Text className="text-xs font-extrabold text-orange-600">PESANAN MEJA</Text>
@@ -419,6 +483,21 @@ export default function TableRequestQueue({
           {requests.map((r) => (
             <RequestCard key={r.id} request={r} onAccepted={onAccepted} onError={setError} />
           ))}
+          {missed.length > 0 && (
+            <View className="mt-2">
+              <View className="flex-row items-center gap-2 px-1">
+                <Clock size={15} color="#dc2626" />
+                <Text className="text-xs font-extrabold text-red-600">TERLEWAT</Text>
+              </View>
+              <Text className="text-xs font-bold text-gray-500 mt-1 mb-2 px-1">
+                Tidak diterima dalam 10 menit, jadi tidak masuk ke dapur. Datangi mejanya, lalu buat pesanannya di
+                kasir kalau masih mau.
+              </Text>
+              {missed.map((r) => (
+                <MissedCard key={r.id} request={r} onError={setError} />
+              ))}
+            </View>
+          )}
         </ScrollView>
       </View>
     </Modal>

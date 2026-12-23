@@ -89,7 +89,8 @@ app/
     cogs/[id].tsx          per-item recipe editor; id === 'new' is the create-menu form; name, price, category and cost mode are superadmin-only
     ringkasan.tsx          superadmin only, first tab: summary of sales, tables and QR, stock, bahan non-stok, kitchen, member promo, with a "Perlu perhatian" list
     kitchen-alarm.tsx      superadmin: the kitchen system switch and the slow-line alarm (reached from Profil and Ringkasan)
-    profile.tsx            sign out; superadmin: optional two-step, Meja & QR, Alarm dapur
+    profile.tsx            sign out; cashier: locked-screen notifications, alarm sounds;
+                           superadmin: optional two-step, Meja & QR, Alarm dapur
     tables.tsx             superadmin: areas, tables (one or a numbered run at once), QR tokens, QR ordering hours, printing QR stickers per area (reached from Profil)
   (kitchen)/index.tsx      kitchen/bar monitor: lines in the kitchen, tap when served (kitchen role, app only)
   (owner)/                 read-only money dashboard, web only; sidebar layout, no tab bar
@@ -648,24 +649,71 @@ licence to track. `expo-audio` plays them on the media stream: **the tablet's
 media volume has to be up.** `expo-audio` and `expo-keep-awake` are native
 modules, so this needed a new build, not an OTA update.
 
-### Phase 2: push notifications
+### Missed table orders
 
-The alarms above only run while the app is in the foreground; a locked or
-backgrounded tablet hears nothing. The plan, not yet built:
+An order nobody accepts in 10 minutes expires. It then moves from the waiting
+list to **Terlewat**: a red bar on Pesanan and a section at the bottom of the
+queue, with the table, items, notes and time. It cannot be accepted any more
+(the customer's page has told them to call a waiter); **Sudah dicek** ticks it
+off on every tablet (`mark_missed_request_checked`). Unticked, it stays 6 hours.
+Against a database without that function the tick is kept on the tablet only.
 
-1. `expo-notifications` in the app; on sign-in a cashier or kitchen device registers its
-   Expo push token in a new `push_devices` table (profile, token, platform,
-   last seen), writable only through a definer RPC for the caller's own rows.
-2. A Supabase Database Webhook on `table_requests` INSERT calls an Edge
-   Function that sends an Expo push ("Meja 5: pesanan baru") to every
-   registered cashier device.
-3. For slow lines, a scheduled Edge Function (every minute) finds lines sent
-   20+ minutes ago with no `served_at` and pushes once per line, then on the
-   same 3-minute cadence, to cashier and kitchen devices, recording what it
-   sent so it does not repeat.
-4. An Android notification channel with the alarm sound and high importance, so
-   a locked tablet rings. Battery optimisation has to be off for the app.
+`TableRequestContext` refetches everything when the app returns to the front,
+when a push arrives while it is in front, on every realtime event, and every
+minute.
 
-That adds an Edge Function deployment and a new native build, which is why it
-is separate.
+### Push notifications
+
+The alarms above need the app in front. For a locked tablet, another app in
+front, or Papper closed, the database sends push notifications to every device
+signed in as a cashier (Android only):
+
+```
+table_requests / table_calls INSERT ─ trigger ─┐
+every minute ─ pg_cron ─ push_tick() ──────────┴▶ push_send() ─ pg_net ─▶ Expo ─▶ Google (FCM) ─▶ tablet
+```
+
+| Kind | When | Channel and sound |
+| --- | --- | --- |
+| order | at once, then every 2 minutes while anything waits (5 rings before it expires) | `order-v1`, `push_order.wav` |
+| call | at once, then every 2 minutes until accepted (expires at 30) | `call-v1`, `push_call.wav` |
+| missed | once, when an order has expired | `order-v1` |
+| test | Profil → **Coba notifikasi**, within a minute or two | `order-v1` |
+
+One reminder covers everything waiting, and replaces the previous one in the
+tray. The text is the table and the kind of request, never what the customer
+typed.
+
+**No Edge Function.** The first plan had one, called by a webhook. `pg_net`
+posts to Expo's push API directly, which leaves nothing extra to deploy, no
+secret between the two, and logic that runs in the SQL tests. It posts after the
+transaction commits, and any failure is only a warning, so a push can never cost
+a customer their order.
+
+**One ring, not two.** With Papper in front, the in-app alarms ring and
+`lib/push.ts` swallows the push (except a test, or when the cashier screens are
+not mounted). Otherwise Android shows the push and the order and request chimes
+in `useCashierAlarms` hold back.
+
+**The sound** is the in-app one repeated four times (about 6 s), because Android
+plays it once. It uses the **alarm volume**; the in-app alarms use the media
+volume. Android fixes a channel's sound when it is first created: to change one,
+add a new channel id in `lib/push.ts`, ship that build everywhere, and only then
+change the id in the SQL, since a push naming an unknown channel is dropped.
+
+**Registering:** `hooks/usePush.ts`, from `TableRequestContext`, on every start
+of the cashier screens and at most hourly on returning to the app. A build
+without Firebase, a tablet without Google Play or a database without
+`register_push_device` ends in "Belum aktif di tablet ini" on Profil and changes
+nothing else. The web build gets `lib/push.web.ts`, which does nothing.
+
+**What it cannot do:** ring without internet; ring after **Force stop** in
+Android's settings, until Papper is opened again; or beat a manufacturer's
+battery saver that was left on. Expo's answer is logged in `push_sends.result`,
+but "ok" means Expo took it, not that the tablet rang: use **Coba notifikasi**.
+
+**Later: late food.** The slow-line alarm still needs the app in front. Pushing
+it means moving its rules into SQL (weekday and weekend minutes, partial
+serving, paid takeaways, the kitchen switch) and deciding what a mute on one
+tablet means for the others. `push_tick` is where it would go.
 

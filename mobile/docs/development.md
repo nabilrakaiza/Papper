@@ -75,6 +75,12 @@ Two things to know:
 but anything gitignored is left out. Committing first still makes it clear
 which code a build came from.
 
+**`google-services.json` is not uploaded** either. It is the EAS file variable
+`GOOGLE_SERVICES_JSON`, read by `app.config.js`; a build without it works but
+gets no push notifications. If it is set for a build of **Papper Test**, the file
+must also list `com.yourname.papper.test`, or Gradle stops with "No matching
+client found". See [operations.md](operations.md#push-notifications-once).
+
 **`.env` is not uploaded**, because it is gitignored. The Supabase variables must
 exist as EAS environment variables in the `preview` environment, which
 `eas.json` points at via `"environment": "preview"`. Check with:
@@ -179,11 +185,14 @@ done
 psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures.sql
 psql -v ON_ERROR_STOP=1 -f supabase/tests/members_test.sql
 psql -v ON_ERROR_STOP=1 -f supabase/tests/security_test.sql
+psql -v ON_ERROR_STOP=1 -f supabase/tests/push_test.sql
 ```
 
-The last two must end with the notices `all member tests passed` and `all
-security tests passed` (pending accounts, two-step, Buka meja); every check
-raises on failure. The test leaves its menus and members behind, so run it
+The last three must end with the notices `all member tests passed`, `all
+security tests passed` (pending accounts, two-step, Buka meja) and `all push
+tests passed`; every check raises on failure. The stubs also stand in for
+`pg_net` and `pg_cron`: pushes are recorded in `net.http_request_queue`, never
+sent. The warnings in the push test are its "push broken" case. The test leaves its menus and members behind, so run it
 on a fresh database each time, and **never against the hosted project**.
 
 On macOS, if `postgres` refuses to start with a message about being

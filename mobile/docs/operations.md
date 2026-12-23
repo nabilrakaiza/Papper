@@ -378,7 +378,8 @@ and expects the line timing columns, so the database goes first.
    environment, then build a new APK. `expo-audio` and `expo-keep-awake` are
    native, so an update of the JS alone is not enough.
 4. **Tablets** (cashier and kitchen/bar): media volume up (the alarms play on
-   the media stream), and battery optimisation off for Papper.
+   the media stream), and battery optimisation off for Papper. For ringing while
+   locked, see [Push notifications, once](#push-notifications-once).
 5. As superadmin: Profil → **Meja & QR pesanan** → add the areas and tables
    (see [Setting up tables](#setting-up-tables)), check the hours, print the
    stickers.
@@ -510,6 +511,68 @@ at the top under **Sedang dipakai**; the **Dipakai** chip shows only those.
   wants. **Lihat** → **Terima** when someone goes, **Selesai** when it is done.
   Switched on or off with **Permintaan pelanggan** in the queue, reached from
   **Meja** → **Atur pesan QR & permintaan pelanggan**.
+
+- **"N pesanan meja terlewat"** (red bar): orders nobody accepted within 10
+  minutes. Open the queue, scroll to **Terlewat**, go to the table, enter the
+  order at the till if they still want it, then tap **Sudah dicek**.
+
+### Push notifications, once
+
+So the cashier tablets ring while locked. Free: Firebase's no-cost plan and
+Expo's push service. Only the owner of the Google and Expo accounts can do 1–3.
+
+1. **Firebase project.** On <https://console.firebase.google.com> → **Create a
+   project**, name `Papper`, Google Analytics off. No card is needed. Then
+   **Add app** → Android:
+   - Android package name: `com.yourname.papper` (exactly; it is the app's real
+     id, not a placeholder to fill in);
+   - download `google-services.json`, and skip the remaining steps on that page.
+2. **Private key.** Gear icon → **Project settings** → **Service accounts** →
+   **Generate new private key**. A second `.json` downloads. It can send
+   notifications to every tablet: never put it in the project folder, chat or
+   GitHub.
+3. **Upload both to Expo** (<https://expo.dev> → the `papper` project):
+   - **Project settings → Credentials → Android** → `com.yourname.papper` →
+     **FCM V1 service account key** → **Add a service account key** → the file
+     from step 2;
+   - **Environment variables** → add `GOOGLE_SERVICES_JSON`, type **File**, the
+     `google-services.json` from step 1, environment **preview**.
+
+   Then delete the private key from the computer's Downloads.
+4. **Database.** Back it up, then apply `20261224100000_missed_table_orders.sql`
+   and `20261224110000_push_notifications.sql`. Either order with step 5 works.
+   Check:
+
+   ```sql
+   select jobname, schedule, active from cron.job where jobname like 'papper-%';  -- 2 rows
+   select extname from pg_extension where extname in ('pg_net', 'pg_cron');       -- 2 rows
+   ```
+5. **Build** a new APK (`eas build -p android --profile preview`) and install it
+   on every cashier tablet, over the old one.
+6. **On each tablet**, signed in as the cashier:
+   - answer **Allow** when Android asks about notifications;
+   - Android Settings → Apps → Papper → Battery → **Unrestricted**. Some brands
+     (Xiaomi, Oppo, Vivo, Realme) also have **Autostart**: turn it on;
+   - set the **alarm volume** up (the in-app alarms use the media volume);
+   - Profil → **Coba notifikasi**, lock the screen, and wait up to 2 minutes.
+     Do it once more with Papper swiped away from the recent apps.
+
+A tablet without Google Play cannot receive pushes; Profil then says **Belum
+aktif di tablet ini**, and Papper has to stay open on screen as before.
+
+**Did it ring?**
+
+```sql
+select kind, ref_ids, cardinality(device_ids) as devices, sent_at, result
+from push_sends order by id desc limit 20;
+```
+
+See [troubleshooting.md](troubleshooting.md#a-locked-tablet-does-not-ring).
+
+**To switch pushes off** without a new build:
+`select cron.unschedule('papper-push-tick');` and
+`truncate push_devices;`. Tablets register again when opened, so also
+`revoke execute on function register_push_device(text, text) from authenticated;`
 
 ### Rolling out customer requests (20261223100000)
 

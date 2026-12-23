@@ -55,6 +55,17 @@
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#f97316",
+          "sounds": [
+            "./assets/sounds/push_order.wav",
+            "./assets/sounds/push_call.wav"
+          ]
+        }
       ]
     ],
     "experiments": {
