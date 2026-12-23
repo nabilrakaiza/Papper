@@ -379,7 +379,9 @@ needs the Supabase URL and publishable key, which it cannot read from
 after the export (`npm run build:web`). It calls the four anon RPCs with plain
 `fetch`, polls `table_request_status` after sending (see
 [Kitchen status](#kitchen-status) for what it shows once accepted), and keeps
-the request id in `localStorage` so a reload shows the status again. Under the
+the request id in `localStorage` so a reload shows the status again. Categories
+show main dishes first, then drinks, then snacks, desserts and Additions
+(`CATEGORY_ORDER` in `app.js`; a new category goes last until added there). Under the
 menu and the status it shows **Pesanan meja ini** from `table_bill`: the whole
 table's orders this visit, each item's state and the running total, refreshed
 every 15 seconds while the table is open and hidden once it is closed.
