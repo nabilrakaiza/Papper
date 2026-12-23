@@ -390,12 +390,17 @@ floating **Tagihan · Rp …** button jumps to it from anywhere in the menu, and
 becomes **Ke atas** once it is on screen.
 
 Some dishes ask before they go in the cart: spice level (Nasi Goreng Oriental),
-sauce (Wagyu Meltique, Crispy Chicken Steak), the chicken in a Paket Nasi Liwet,
-and one chicken and one drink per person (Nasi Liwet 2 PX and Kastrol 4 PX). The
+sauce (Wagyu Meltique, Crispy Chicken Steak), how well done (Wagyu Meltique),
+the syrup in a Flavoured Latte, chocolate or cheese on the pastries that offer
+it, the chicken in a Paket Nasi Liwet,
+one chicken and one drink per person (Nasi Liwet 2 PX and Kastrol 4 PX), and
+cold or room temperature for the bottled water (Mineral Bottle). The
 list is `CHOICES` in `public/pesan/app.js`, by menu id: a rename is safe, but a
 dish deleted and made again needs its new id there. The answer is sent at the front of the line's
 note, so the queue, the kitchen ticket and the kitchen screen show it unchanged.
-Only the page asks; the database does not refuse an order without an answer.
+The same sheet has an optional note, sent after the answer; the cart has one
+for every dish. Only the page asks; the database does not refuse an order
+without an answer.
 Keep the longest answer within the 120 characters the server keeps of a note.
 
 Dishes can have a photo and a description, shown small in the list and in full
@@ -406,9 +411,10 @@ shows its name and price as before. As with `CHOICES`, a dish deleted and made
 again needs its new id. A change here only needs the website published, not a
 new app.
 
-The buffets (`AT_CASHIER` in `app.js`) need 20 people and a day's notice, so they
-say **Pesan lewat kasir** instead of having a Tambah button. Only the page holds
-them back; the database would still accept one.
+The buffets (`AT_CASHIER` in `app.js`) need 20 people and a day's notice, and
+Suki & Grill is arranged with the cashier, so they say **Pesan lewat kasir**
+instead of having a Tambah button. Only the page holds them back; the database
+would still accept one.
 
 **Lihat buku menu dengan foto** shows the café's printed menu: ten page images
 in `public/pesan/menu/` (about 1.1 MB in all, loaded only when opened), with the
