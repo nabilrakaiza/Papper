@@ -9,6 +9,7 @@ import { useAuth } from "../context/AuthContext";
 import { router } from "expo-router";
 import { User, Mail, Shield, LogOut, QrCode, BellRing, ShieldCheck } from "lucide-react-native";
 import { TWO_STEP_ROLES } from "../types/profile";
+import AlarmSoundTest from "./AlarmSoundTest";
 
 export default function ProfileScreen() {
   // Read straight from AuthContext rather than re-querying profiles.
@@ -137,6 +138,8 @@ export default function ProfileScreen() {
               <Text className="text-sm font-extrabold text-blue-600">Alarm dapur</Text>
             </TouchableOpacity>
           )}
+
+          {profile?.role === "cashier" && <AlarmSoundTest />}
 
           {/* Sign out */}
           <TouchableOpacity

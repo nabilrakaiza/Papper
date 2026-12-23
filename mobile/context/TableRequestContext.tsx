@@ -6,12 +6,15 @@
 // RPCs. It writes nothing directly — the cashier has no write grant on the
 // queue; see docs/security.md#table-qr-ordering.
 //
+// Customer requests (table_calls: the bill, cutlery, a waiter, ...) arrive the
+// same way and share the queue screen, but are not orders: accepted, then done.
+//
 // It also runs the cashier alarms (hooks/useCashierAlarms.ts), since it is
 // mounted for every cashier screen.
 import { createContext, useContext, useEffect, useState, ReactNode, useCallback } from "react";
 import { supabase } from "../lib/supabase";
 import { isConnectionError, NO_CONNECTION } from "../lib/errors";
-import { QrSettings, StaffTable, TableRequest, TABLE_REQUEST_TTL_MINUTES } from "../types/tables";
+import { QrSettings, StaffTable, TableCall, TableRequest, TABLE_REQUEST_TTL_MINUTES } from "../types/tables";
 import { useOrders } from "./OrderContext";
 import { useCashierAlarms } from "../hooks/useCashierAlarms";
 
@@ -27,6 +30,10 @@ type TableRequestContextType = {
   accept: (requestId: number, orderId: number | null, force?: boolean) => Promise<AcceptResult>;
   reject: (requestId: number, reason: string | null) => Promise<{ error: string | null }>;
   setEnabled: (enabled: boolean) => Promise<{ error: string | null }>;
+  /** Customer requests nobody has finished yet, oldest first. */
+  calls: TableCall[];
+  setCallStatus: (callId: number, status: "accepted" | "done" | "rejected") => Promise<{ error: string | null }>;
+  setCallsEnabled: (enabled: boolean) => Promise<{ error: string | null }>;
   refetch: () => Promise<void>;
   /** Active tables and whether each takes QR orders ("Buka meja"). */
   tables: StaffTable[];
@@ -46,6 +53,11 @@ type TableRequestContextType = {
 };
 
 const TableRequestContext = createContext<TableRequestContextType>({} as TableRequestContextType);
+
+// Mirrors expire_stale_table_calls: unanswered for 30 minutes, or accepted two
+// hours ago (so at most two and a half since it was sent).
+const CALL_PENDING_TTL_MS = 30 * 60_000;
+const CALL_WINDOW_MS = 150 * 60_000;
 
 const REQUEST_SELECT =
   "id, table_id, customer_name, status, created_at, table_was_open, tables(label, table_areas(name)), table_request_items(id, menu_id, name, price, quantity, note)";
@@ -71,6 +83,20 @@ function toRequest(r: any): TableRequest {
         note: i.note ?? null,
       }))
       .sort((a: { id: number }, b: { id: number }) => a.id - b.id),
+  };
+}
+
+function toCall(c: any): TableCall {
+  return {
+    id: c.id,
+    tableId: c.table_id,
+    tableLabel: c.tables?.label ?? `Meja ${c.table_id}`,
+    tableArea: c.tables?.table_areas?.name ?? null,
+    kind: c.kind,
+    note: c.note ?? null,
+    status: c.status,
+    tableWasOpen: c.table_was_open ?? true,
+    createdAt: new Date(c.created_at),
   };
 }
 
@@ -100,6 +126,7 @@ export function toStaffTable(t: any): StaffTable {
 
 export function TableRequestProvider({ children }: { children: ReactNode }) {
   const [requests, setRequests] = useState<TableRequest[]>([]);
+  const [calls, setCalls] = useState<TableCall[]>([]);
   const [settings, setSettings] = useState<QrSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
@@ -108,7 +135,7 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
   // Here rather than on the order list so the alarms keep ringing while the
   // cashier is on another tab or in the middle of a new order.
   const { orders } = useOrders();
-  const { muted: mutedLines, muteLines, kitchenEnabled } = useCashierAlarms({ requests, orders, queueOpen });
+  const { muted: mutedLines, muteLines, kitchenEnabled } = useCashierAlarms({ requests, calls, orders, queueOpen });
 
   const fetchRequests = useCallback(async () => {
     try {
@@ -134,14 +161,37 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // A failed fetch keeps what is on screen: the next one is a minute away, and
+  // a dropped connection must not make a waiting customer disappear.
+  const fetchCalls = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from("table_calls")
+        .select("id, table_id, kind, note, status, table_was_open, created_at, tables(label, table_areas(name))")
+        .in("status", ["pending", "accepted"])
+        .gte("created_at", new Date(Date.now() - CALL_WINDOW_MS).toISOString())
+        .order("created_at", { ascending: true });
+      if (error) {
+        console.warn("Failed to fetch table calls:", error.message);
+        return;
+      }
+      // The database expires unanswered ones lazily; drop them here on time.
+      const oldestPending = Date.now() - CALL_PENDING_TTL_MS;
+      setCalls(
+        (data ?? []).map(toCall).filter((c) => c.status === "accepted" || c.createdAt.getTime() >= oldestPending)
+      );
+    } catch (e) {
+      console.warn("Failed to fetch table calls:", e);
+    }
+  }, []);
+
   const fetchSettings = useCallback(async () => {
-    const { data } = await supabase
-      .from("qr_settings")
-      .select("enabled, opens_at, closes_at")
-      .maybeSingle();
+    // Every column, so a database without calls_enabled still answers.
+    const { data } = await supabase.from("qr_settings").select("*").maybeSingle();
     if (data) {
       setSettings({
         enabled: data.enabled,
+        callsEnabled: data.calls_enabled ?? null,
         opensAt: String(data.opens_at).slice(0, 5),
         closesAt: String(data.closes_at).slice(0, 5),
       });
@@ -166,6 +216,7 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     fetchRequests();
+    fetchCalls();
     fetchSettings();
     fetchTables();
 
@@ -176,19 +227,30 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
       })
       .subscribe();
 
+    // A channel of its own: against a database without table_calls this one
+    // fails to subscribe, and must not take the orders' channel with it.
+    const callsChannel = supabase
+      .channel("table-calls-channel")
+      .on("postgres_changes", { event: "*", schema: "public", table: "table_calls" }, () => {
+        fetchCalls();
+      })
+      .subscribe();
+
     // Requests age out without any event, and a device that missed a realtime
     // message (a dropped socket) should still catch up within a minute.
     const interval = setInterval(() => {
       fetchRequests();
+      fetchCalls();
       fetchSettings();
       fetchTables();
     }, 60000);
 
     return () => {
       supabase.removeChannel(channel);
+      supabase.removeChannel(callsChannel);
       clearInterval(interval);
     };
-  }, [fetchRequests, fetchSettings, fetchTables]);
+  }, [fetchRequests, fetchCalls, fetchSettings, fetchTables]);
 
   // The open state follows the orders too: an accepted request or a payment
   // opens or closes a table.
@@ -268,6 +330,32 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
     return { error: null };
   };
 
+  const setCallStatus = async (callId: number, status: "accepted" | "done" | "rejected") => {
+    try {
+      const { data, error } = await supabase.rpc("set_table_call_status", { p_call_id: callId, p_status: status });
+      if (error) {
+        if (isConnectionError(error)) return { error: `${NO_CONNECTION} Permintaan belum diperbarui.` };
+        return { error: "Gagal memperbarui permintaan." };
+      }
+      await fetchCalls();
+      if (!data?.ok) return { error: "Permintaan ini sudah ditangani di perangkat lain." };
+      return { error: null };
+    } catch (e) {
+      console.error("Failed to update table call:", e);
+      return { error: "Terjadi kesalahan. Periksa koneksi Anda." };
+    }
+  };
+
+  const setCallsEnabled = async (enabled: boolean) => {
+    const { error } = await supabase.rpc("set_table_calls_enabled", { p_enabled: enabled });
+    if (error) {
+      if (isConnectionError(error)) return { error: NO_CONNECTION };
+      return { error: "Gagal mengubah permintaan pelanggan." };
+    }
+    await fetchSettings();
+    return { error: null };
+  };
+
   const tableAction = async (
     rpc: "open_table" | "close_table",
     tableId: number,
@@ -319,6 +407,9 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
         accept,
         reject,
         setEnabled,
+        calls,
+        setCallStatus,
+        setCallsEnabled,
         refetch: fetchRequests,
         tables,
         refetchTables: fetchTables,

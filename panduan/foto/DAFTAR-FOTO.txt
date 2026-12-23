@@ -55,6 +55,7 @@ K: akun kasir, aplikasi di HP (K-17 dan seterusnya, serta K-02, K-04, K-07, K-09
   [x] K-28  Pertanyaan sebelum membayar pesanan yang belum semua diproses
   [x] K-29  Jendela Daftar Member dengan persetujuan wajib dan tanggal lahir
   [x] K-30  Kartu pesanan saat sistem dapur dimatikan
+  [x] K-31  Permintaan pelanggan di atas antrean
 
 O: akun owner, versi web di komputer (tangkapan layar lebar)
   [x] O-01  Tampilan dasbor owner dengan menu di sisi kiri
@@ -75,6 +76,8 @@ P: halaman pesan QR di HP pelanggan
   [x] P-05  Pesanan meja ini: status tiap menu dan total tagihan
   [x] P-06  Meja yang belum dibuka pelayan
   [x] P-07  Setiap menu bertuliskan Diterima saat kafe tidak memakai layar dapur
+  [x] P-08  Pilihan permintaan ke kasir
+  [x] P-09  Status permintaan di atas menu
 
 S: akun superadmin, aplikasi di HP (S-01 diambil di HP kasir)
   [x] S-01  Jendela PIN di HP kasir

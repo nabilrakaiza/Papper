@@ -11,13 +11,17 @@
 <body>
   <!-- The customer's QR ordering page. Plain HTML and JS on purpose: it loads
        in a few kilobytes on a phone, with none of the Expo bundle. It talks to
-       Supabase only through four RPCs, as `anon`; see docs/security.md. -->
+       Supabase only through six RPCs, as `anon`; see docs/security.md. -->
   <header class="top">
     <div class="brand">Papper</div>
     <div id="table-label" class="table-label"></div>
   </header>
 
   <main id="app">
+    <!-- What this phone has asked the cashier for (bill, cutlery, ...) and
+         whether they have seen it. -->
+    <section id="calls" class="calls" role="status" hidden></section>
+
     <section id="view-loading" class="view center"><div class="spinner"></div></section>
 
     <section id="view-message" class="view center" hidden>
@@ -29,8 +33,7 @@
 
     <section id="view-menu" class="view" hidden>
       <div id="notice" class="notice" hidden></div>
-      <!-- The bill sits under the menu; this points to it from the top. -->
-      <button id="bill-jump" class="bill-jump" hidden></button>
+      <button id="book-open" class="book-open">📖 Lihat buku menu dengan foto</button>
       <div id="menu-tools" class="menu-tools">
         <div class="search">
           <input id="search" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" placeholder="Cari menu" aria-label="Cari menu">
@@ -49,8 +52,8 @@
       <h2>Pesanan Anda</h2>
       <div id="cart-lines"></div>
       <label class="field">
-        <span>Nama (opsional)</span>
-        <input id="customer-name" maxlength="40" autocomplete="given-name" placeholder="Supaya kasir mudah memanggil">
+        <span>Nama</span>
+        <input id="customer-name" maxlength="40" autocomplete="given-name" required placeholder="Wajib diisi, supaya kasir mudah memanggil">
       </label>
       <div class="total-row"><span>Total (sebelum pajak)</span><strong id="cart-total"></strong></div>
       <div id="submit-error" class="error" hidden></div>
@@ -88,6 +91,47 @@
       <p class="fineprint">Bayar di kasir. Total bisa berubah bila ada pesanan baru.</p>
     </section>
   </main>
+
+  <!-- Always in reach, however far down the menu: the table's bill (it sits
+       under the menu) and the cashier. -->
+  <div id="float-bar" class="float-bar">
+    <button id="bill-jump" class="bill-jump" hidden></button>
+    <button id="call-open" class="call-open" aria-label="Panggil kasir" hidden>🔔 Panggil<span class="roomy">&nbsp;kasir</span></button>
+  </div>
+
+  <!-- The printed menu, page by page. Pictures rather than the PDF itself:
+       many Android phones download a PDF instead of showing it. The pages
+       load only when this is opened. -->
+  <div id="book" class="book" role="dialog" aria-modal="true" aria-label="Buku menu" hidden>
+    <div class="book-head">
+      <strong>Buku menu</strong>
+      <a href="menu/Menu-Nabawi-Cafe.pdf" download>Unduh PDF</a>
+      <button id="book-close" class="sheet-close" aria-label="Tutup">&times;</button>
+    </div>
+    <div id="book-pages" class="book-pages"></div>
+    <p class="fineprint">Harga dan ketersediaan yang berlaku ada di daftar pesan. Tutup buku menu ini untuk memesan.</p>
+  </div>
+
+  <!-- Requests that are not an order. Hidden until staff turn them on. -->
+  <div id="call-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="call-title" hidden>
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <h2 id="call-title">Butuh apa?</h2>
+        <button id="call-close" class="sheet-close" aria-label="Tutup">&times;</button>
+      </div>
+      <p class="sheet-table">Untuk <strong id="call-table"></strong></p>
+      <div id="call-kinds" class="call-kinds"></div>
+      <div id="call-form" hidden>
+        <label class="field">
+          <span id="call-note-label"></span>
+          <input id="call-note" maxlength="120" enterkeyhint="send" autocomplete="off">
+        </label>
+        <div id="call-error" class="error" role="alert" hidden></div>
+        <button id="call-send" class="primary">Kirim ke kasir</button>
+        <button id="call-back" class="link call-back">Pilih yang lain</button>
+      </div>
+    </div>
+  </div>
 
   <footer id="cart-bar" class="cart-bar" hidden>
     <button id="open-cart" class="primary wide">

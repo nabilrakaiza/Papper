@@ -42,6 +42,8 @@ setiap ada perubahan dari HP lain, termasuk dari layar dapur.</p>
     Tanda <b>-</b> berarti belum ada printer yang dipilih.</li>
   <li>Bar oranye <span class="t">2 pesanan meja menunggu</span>: ada pesanan dari QR meja yang belum diterima.
     Tekan <span class="t">Lihat</span> (bab 6).</li>
+  <li>Bar ungu <span class="t">D-04: Minta bill</span>: pelanggan di meja itu meminta sesuatu. Tekan
+    <span class="t">Lihat</span> (bab 6).</li>
   <li>Bar abu-abu <span class="t">Pesan lewat QR sedang dijeda</span>: pemesanan lewat QR sedang dimatikan.
     Tekan <span class="t">Atur</span> untuk menyalakannya lagi.</li>
 </ul>
@@ -238,6 +240,22 @@ kasir harus menerimanya dulu.</p>
 meminta mereka memesan ke kasir. Di bawah sakelar tertulis jam buka pemesanan QR, yang diatur superadmin.
 Nyalakan lagi sakelarnya jika dapur sudah lega.</p>
 
+<h3>Permintaan pelanggan</h3>
+<p>Dari halaman QR, pelanggan bisa meminta bill, alat makan, tisu, meja dibersihkan, pelayan, atau hal lain yang
+ditulis sendiri. Ini bukan pesanan: tidak ada yang dicetak dan tidak ada stok yang berkurang.</p>
+<ol class="langkah">
+  <li>Tablet berbunyi (nadanya naik, berbeda dari pesanan meja) dan muncul bar ungu dengan nama meja dan
+    permintaannya.</li>
+  <li>Tekan <span class="t">Lihat</span>, lalu <span class="t">Terima</span>. Pelanggan melihat <b>Kasir segera
+    datang</b>, dan bunyinya berhenti.</li>
+  <li>Setelah selesai dilayani, tekan <span class="t">Selesai</span>.</li>
+</ol>
+<foto id="K-31">Permintaan pelanggan di atas antrean</foto>
+<p>Tombol <span class="t">Tolak</span> untuk permintaan yang tidak bisa dipenuhi. Permintaan yang tidak dijawab
+dalam 30 menit hilang sendiri.</p>
+<p>Untuk menyalakan atau mematikan fitur ini: tekan <span class="t">Meja</span>, lalu
+<span class="t">Atur pesan QR &amp; permintaan pelanggan</span>, dan ubah sakelar <b>Permintaan pelanggan</b>.</p>
+
 <h2>Mencetak struk dapur</h2>
 <ol class="langkah">
   <li>Di kartu pesanan, tekan ikon <b>sendok-garpu merah</b>.</li>
@@ -271,6 +289,16 @@ menjadi <b>kuning</b> di separuh waktu, lalu <b>merah dan berbunyi</b> saat wakt
   <li>Antarkan menunya dan tandai sudah diantar, maka alarm berhenti.</li>
   <li>Atau tekan ikon <b>lonceng</b> di baris ronde untuk mematikan bunyinya di tablet ini saja.</li>
 </ul>
+
+<h3>Mengenali suara alarm</h3>
+<table>
+  <tr><th>Suara</th><th>Artinya</th></tr>
+  <tr><td>Dua nada, tinggi lalu rendah</td><td>Pesanan baru dari QR meja.</td></tr>
+  <tr><td>Empat nada cepat yang naik, dua kali</td><td>Permintaan pelanggan (bill, alat makan, pelayan).</td></tr>
+  <tr><td>Bip cepat, tiga kali tiga</td><td>Ada menu yang terlambat diantar.</td></tr>
+</table>
+<p>Dengarkan ketiganya di <b>Profil</b>, bagian <b>Coba suara alarm</b>. Kalau tidak terdengar, naikkan volume media
+tablet.</p>
 
 <h3>Menandai menu sudah diantar dari kasir</h3>
 <p>Jika dapur lupa menandai, kasir bisa melakukannya:</p>
@@ -579,7 +607,7 @@ berarti uang keluar dari kasir.</p>
   <tr><td>Menu tidak ada saat memesan</td><td>Menu sedang ditandai habis. Cek tab Ketersediaan.</td></tr>
   <tr><td>Alarm terus berbunyi</td><td>Ada menu yang menunggu lebih lama dari batas alarm. Antarkan lalu tandai lewat
     <span class="t">Diantar…</span>, atau tekan ikon lonceng di baris rondenya (bab 8).</td></tr>
-  <tr><td>Tablet berbunyi tiap beberapa detik</td><td>Ada pesanan meja yang menunggu. Tekan <span class="t">Lihat</span>
+  <tr><td>Tablet berbunyi tiap beberapa detik</td><td>Ada pesanan meja atau permintaan pelanggan yang menunggu. Tekan <span class="t">Lihat</span>
     di bar oranye (bab 6).</td></tr>
   <tr><td>Pelanggan bilang QR tidak bisa memesan</td><td>Cek apakah pemesanan QR sedang dijeda, atau di luar jam buka
     pemesanan QR. Pesanannya juga bisa diterima di kasir seperti biasa.</td></tr>

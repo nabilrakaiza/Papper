@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { Printer, Check, RefreshCw, ChefHat, Receipt, Utensils, Pencil, UtensilsCrossed, ShoppingBag, Undo2, QrCode, Bell, BellOff, Combine, MapPin } from "lucide-react-native";
+import { Printer, Check, RefreshCw, ChefHat, Receipt, Utensils, Pencil, UtensilsCrossed, ShoppingBag, Undo2, QrCode, Bell, BellOff, Combine, MapPin, HandPlatter } from "lucide-react-native";
 import { useOrders } from "../../../context/OrderContext";
 import { usePrinter, PrinterRole } from "../../../context/PrinterContext";
 import { Order } from "../../../types/order";
@@ -29,6 +29,7 @@ import BatchWarningDialog from "../../../components/BatchWarningDialog";
 import { useOrderActions } from "../../../hooks/useOrderActions";
 import { formatDayMonth, jakartaDateOf, todayJakarta } from "../../../lib/jakartaDate";
 import { useTableRequests } from "../../../context/TableRequestContext";
+import { TABLE_CALL_NAMES } from "../../../types/tables";
 import TableRequestQueue from "../../../components/TableRequestQueue";
 import ServeSheet from "../../../components/ServeSheet";
 import MergeOrderDialog from "../../../components/MergeOrderDialog";
@@ -431,13 +432,15 @@ function OrderCard({
 
 export default function CashierHomeScreen() {
   const { orders, loading, error, refetch, markItemsSent, markItemsServed, setServedUnits, mergeOrders } = useOrders();
-  const { requests, queueOpen, setQueueOpen, mutedLines, muteLines, settings, tables, kitchenEnabled } =
+  const { requests, calls, queueOpen, setQueueOpen, mutedLines, muteLines, settings, tables, kitchenEnabled } =
     useTableRequests();
 
   // The Meja sheet: open/close tables for QR ordering, or (with an order)
   // move that order to another table.
   const [tablesOpen, setTablesOpen] = useState(false);
   const [moveOrder, setMoveOrder] = useState<Order | null>(null);
+  const pendingCalls = calls.filter((c) => c.status === "pending");
+  const acceptedCalls = calls.filter((c) => c.status === "accepted");
   const openTableCount = tables.filter((t) => t.openReason != null).length;
 
   // The order a just-accepted table request went into, waiting for the order
@@ -742,6 +745,35 @@ export default function CashierHomeScreen() {
         </View>
       )}
 
+      {/* Customer requests: named, so the cashier can send someone without
+          opening the queue. Accepted ones stay until marked Selesai. */}
+      {calls.length > 0 && (
+        <TouchableOpacity
+          onPress={() => setQueueOpen(true)}
+          className={`mx-4 mb-2 rounded-2xl px-4 py-3 flex-row items-center justify-between gap-3 ${
+            pendingCalls.length > 0 ? "bg-violet-600" : "bg-violet-100"
+          }`}
+        >
+          <View className="flex-row items-center gap-2 flex-1">
+            <HandPlatter size={18} color={pendingCalls.length > 0 ? "#ffffff" : "#6d28d9"} />
+            <Text
+              numberOfLines={2}
+              className={`text-sm font-extrabold flex-1 ${pendingCalls.length > 0 ? "text-white" : "text-violet-700"}`}
+            >
+              {pendingCalls.length > 0
+                ? pendingCalls
+                    .slice(0, 3)
+                    .map((c) => `${c.tableLabel}: ${TABLE_CALL_NAMES[c.kind] ?? "Lainnya"}`)
+                    .join(" · ") + (pendingCalls.length > 3 ? ` · +${pendingCalls.length - 3} lagi` : "")
+                : `${acceptedCalls.length} permintaan sedang ditangani`}
+            </Text>
+          </View>
+          <Text className={`text-sm font-extrabold ${pendingCalls.length > 0 ? "text-white" : "text-violet-700"}`}>
+            Lihat
+          </Text>
+        </TouchableOpacity>
+      )}
+
       {/* QR table orders waiting for the cashier. The alarm keeps ringing
           until this is opened. */}
       {requests.length > 0 && (
@@ -882,6 +914,10 @@ export default function CashierHomeScreen() {
       <TableStatusSheet
         visible={tablesOpen || moveOrder != null}
         moveOrder={moveOrder}
+        onOpenQueue={() => {
+          setTablesOpen(false);
+          setQueueOpen(true);
+        }}
         onClose={() => {
           setTablesOpen(false);
           if (moveOrder) refetch();

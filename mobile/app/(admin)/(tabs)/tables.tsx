@@ -460,6 +460,8 @@ export default function TablesScreen() {
       if (s) {
         const next = {
           enabled: s.enabled,
+          // Switched from the cashier's queue, not from this screen.
+          callsEnabled: null,
           opensAt: String(s.opens_at).slice(0, 5),
           closesAt: String(s.closes_at).slice(0, 5),
         };

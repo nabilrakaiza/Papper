@@ -40,11 +40,14 @@ export default function TableStatusSheet({
   visible,
   moveOrder,
   onClose,
+  onOpenQueue,
 }: {
   visible: boolean;
   /** When set, the sheet picks a table for this order instead. */
   moveOrder?: Order | null;
   onClose: () => void;
+  /** Opens the QR queue, where ordering and requests are switched on or off. */
+  onOpenQueue?: () => void;
 }) {
   const { tables, refetchTables, openTable, closeTable, moveOrderToTable } = useTableRequests();
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -99,6 +102,12 @@ export default function TableStatusSheet({
             <View className="bg-red-50 border border-red-100 rounded-2xl px-4 py-2 mb-2">
               <Text className="text-xs font-bold text-red-500">{error}</Text>
             </View>
+          )}
+
+          {!moving && onOpenQueue && (
+            <TouchableOpacity onPress={onOpenQueue} className="self-start bg-blue-50 rounded-xl px-3 py-2 mb-2">
+              <Text className="text-xs font-extrabold text-blue-600">Atur pesan QR & permintaan pelanggan</Text>
+            </TouchableOpacity>
           )}
 
           <TablePicker
