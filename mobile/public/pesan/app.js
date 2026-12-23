@@ -145,8 +145,8 @@
     renderCurrent();
   }
 
-  function addLine(key, id, choice) {
-    if (!state.cart[key]) state.cart[key] = { id: id, qty: 0, choice: choice, note: "" };
+  function addLine(key, id, choice, note) {
+    if (!state.cart[key]) state.cart[key] = { id: id, qty: 0, choice: choice, note: note || "" };
     setQty(key, state.cart[key].qty + 1);
   }
 
@@ -158,9 +158,9 @@
 
   // In the menu. A dish with choices always asks again: two portions may not
   // be the same.
-  // The buffets need 20 people and a day's notice, so the table can read about
-  // them but not order one.
-  var AT_CASHIER = { 147: true, 148: true, 149: true };
+  // The buffets need 20 people and a day's notice, and Suki & Grill is arranged
+  // with the cashier, so the table can read about them but not order one.
+  var AT_CASHIER = { 147: true, 148: true, 149: true, 150: true, 151: true };
 
   function menuStepper(item) {
     if (AT_CASHIER[item.id]) return el("div", { className: "at-cashier", text: "Pesan lewat kasir" });
@@ -260,6 +260,23 @@
     return { groups: [{ title: "Pilih saus", options: [{ name: "Mushroom" }, { name: "Black Pepper" }, { name: "Barbeque" }] }] };
   }
 
+  function wagyu() {
+    var asks = sauce();
+    asks.groups.unshift({ title: "Pilih kematangan", options: [{ name: "Medium" }, { name: "Medium Well" }, { name: "Well Done" }] });
+    return asks;
+  }
+
+  function syrup() {
+    return { groups: [{ title: "Pilih rasa", options: [
+      { name: "Vanilla" }, { name: "Caramel" }, { name: "Hazelnut" }, { name: "Banana" },
+      { name: "Cotton Candy" }, { name: "Butterscotch" }, { name: "Rum" },
+    ] }] };
+  }
+
+  function chocoOrCheese() {
+    return { groups: [{ title: "Pilih coklat atau keju", options: [{ name: "Coklat" }, { name: "Keju" }] }] };
+  }
+
   var LIWET_CHICKEN = [
     { name: "Ayam Bakar, Paha", short: "Bakar Paha" }, { name: "Ayam Bakar, Dada", short: "Bakar Dada" },
     { name: "Ayam Goreng, Paha", short: "Goreng Paha" }, { name: "Ayam Goreng, Dada", short: "Goreng Dada" },
@@ -282,11 +299,17 @@
 
   var CHOICES = {
     8: { groups: [{ title: "Pilih tingkat pedas", options: [{ name: "Original" }, { name: "Sedang" }, { name: "Pedas" }] }] }, // Nasi Goreng Oriental
-    24: sauce(), // Wagyu Meltique
+    24: wagyu(), // Wagyu Meltique
     25: sauce(), // Crispy Chicken Steak
     4: { groups: [{ title: "Pilih ayam", options: LIWET_CHICKEN }] }, // Paket Nasi Liwet, for one, no drink
     9: liwet(2), // Nasi Liwet 2 PX
     5: liwet(4), // Nasi Liwet Kastrol 4 PX
+    103: { groups: [{ title: "Pilih dingin atau biasa", options: [{ name: "Dingin (es)", short: "Dingin" }, { name: "Biasa" }] }] }, // Mineral Bottle
+    50: syrup(), // Flavoured Latte (Hot)
+    51: syrup(), // Flavoured Latte (Iced)
+    122: chocoOrCheese(), // Almond Croissant (Choco/Cheese)
+    123: chocoOrCheese(), // Mini Croffle (Choco/Cheese)
+    128: chocoOrCheese(), // Cinnamon Roll (Choco/Cheese)
   };
 
   function pickedCount(picked) {
@@ -294,10 +317,15 @@
   }
 
   // Two of the same package can differ, so each keeps its own line; the same
-  // sauce twice is one line of two.
+  // sauce twice is one line of two, unless the notes differ.
   var packageNumber = 0;
-  function lineKey(item, choice) {
-    return item.id + "|" + (CHOICES[item.id].separate ? ++packageNumber : choice);
+  function lineKey(item, choice, note) {
+    return item.id + "|" + (CHOICES[item.id].separate ? ++packageNumber : choice + (note ? "|" + note : ""));
+  }
+
+  // What is left of the note after the choice and ". ".
+  function noteRoom(choice) {
+    return NOTE_MAX - (choice ? choice.length + 2 : 0);
   }
 
   // "Pedas", or "2 Bakar Paha, 1 Es Teh Manis, 1 Mineral Es".
@@ -321,6 +349,7 @@
     state.choosing = { item: item, picked: CHOICES[item.id].groups.map(function () { return {}; }) };
     $("choice-title").textContent = item.name;
     $("choice-price").textContent = rupiah(item.price);
+    $("choice-note").value = "";
     renderChoices();
     $("choice-sheet").hidden = false;
     $("choice-sheet").firstElementChild.scrollTop = 0;
@@ -369,6 +398,13 @@
       });
     });
 
+    // A package with everything different leaves little or no room to type.
+    var room = noteRoom(choiceText(groups, picked));
+    var note = $("choice-note");
+    $("choice-note-field").hidden = room < 10;
+    note.maxLength = Math.max(room, 0);
+    if (note.value.length > room) note.value = note.value.slice(0, Math.max(room, 0));
+
     $("choice-add").disabled = !!missing;
     $("choice-add").textContent = missing || "Tambahkan";
   }
@@ -377,9 +413,10 @@
     if (!state.choosing) return;
     var item = state.choosing.item;
     var choice = choiceText(CHOICES[item.id].groups, state.choosing.picked);
+    var note = $("choice-note-field").hidden ? "" : $("choice-note").value.trim();
     hideChoices();
     history.back();
-    addLine(lineKey(item, choice), item.id, choice);
+    addLine(lineKey(item, choice, note), item.id, choice, note);
   }
 
   $("choice-add").addEventListener("click", addChosen);
@@ -534,8 +571,7 @@
       var line = state.cart[key];
       var item = findMenu(line.id);
       if (!item) return;
-      // What is left of the note after the choice and ". ".
-      var room = NOTE_MAX - (line.choice ? line.choice.length + 2 : 0);
+      var room = noteRoom(line.choice);
       var note = el("input", { maxlength: String(room), placeholder: line.choice ? "Catatan lain (opsional)" : "Catatan (mis. tidak pedas)" });
       note.value = line.note;
       note.addEventListener("input", function () { line.note = note.value; });
