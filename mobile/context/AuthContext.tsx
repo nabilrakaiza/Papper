@@ -4,6 +4,7 @@ import { supabase } from "../lib/supabase";
 import { isConnectionError, NO_CONNECTION } from "../lib/errors";
 import { Profile, STAFF_ROLES, TWO_STEP_ROLES } from "@/types/profile";
 import { twoStepIsStale } from "@/lib/twoStep";
+import { unregisterPush } from "@/lib/push";
 import { AppState, Platform } from "react-native";
 
 /**
@@ -294,7 +295,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [signedInWithoutGate]);
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    await unregisterPush();
+    // This device only. The default signs the account out everywhere, and a
+    // cashier account is shared between tablets: signing out of one silenced
+    // the orders on all the others.
+    await supabase.auth.signOut({ scope: "local" });
   };
 
   const clearAuthError = () => setAuthError(null);

@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { Printer, Check, RefreshCw, ChefHat, Receipt, Utensils, Pencil, UtensilsCrossed, ShoppingBag, Undo2, QrCode, Bell, BellOff, Combine, MapPin, HandPlatter } from "lucide-react-native";
+import { Printer, Check, RefreshCw, ChefHat, Receipt, Utensils, Pencil, UtensilsCrossed, ShoppingBag, Undo2, QrCode, Bell, BellOff, Combine, MapPin, HandPlatter, Clock } from "lucide-react-native";
 import { useOrders } from "../../../context/OrderContext";
 import { usePrinter, PrinterRole } from "../../../context/PrinterContext";
 import { Order } from "../../../types/order";
@@ -29,6 +29,8 @@ import BatchWarningDialog from "../../../components/BatchWarningDialog";
 import { useOrderActions } from "../../../hooks/useOrderActions";
 import { formatDayMonth, jakartaDateOf, todayJakarta } from "../../../lib/jakartaDate";
 import { useTableRequests } from "../../../context/TableRequestContext";
+import { usePushStatus } from "../../../hooks/usePush";
+import { allowPush } from "../../../lib/push";
 import { TABLE_CALL_NAMES } from "../../../types/tables";
 import TableRequestQueue from "../../../components/TableRequestQueue";
 import ServeSheet from "../../../components/ServeSheet";
@@ -432,8 +434,9 @@ function OrderCard({
 
 export default function CashierHomeScreen() {
   const { orders, loading, error, refetch, markItemsSent, markItemsServed, setServedUnits, mergeOrders } = useOrders();
-  const { requests, calls, queueOpen, setQueueOpen, mutedLines, muteLines, settings, tables, kitchenEnabled } =
+  const { requests, missed, calls, queueOpen, setQueueOpen, mutedLines, muteLines, settings, tables, kitchenEnabled } =
     useTableRequests();
+  const push = usePushStatus();
 
   // The Meja sheet: open/close tables for QR ordering, or (with an order)
   // move that order to another table.
@@ -788,6 +791,40 @@ export default function CashierHomeScreen() {
             </Text>
           </View>
           <Text className="text-sm font-extrabold text-white">Lihat</Text>
+        </TouchableOpacity>
+      )}
+
+      {/* Orders that expired with nobody accepting them. No sound of its own:
+          it stays until each one is ticked off in the queue. */}
+      {missed.length > 0 && (
+        <TouchableOpacity
+          onPress={() => setQueueOpen(true)}
+          className="mx-4 mb-2 bg-red-600 rounded-2xl px-4 py-3 flex-row items-center justify-between gap-3"
+        >
+          <View className="flex-row items-center gap-2 flex-1">
+            <Clock size={18} color="#ffffff" />
+            <Text numberOfLines={2} className="text-sm font-extrabold text-white flex-1">
+              {missed.length} pesanan meja terlewat:{" "}
+              {missed.slice(0, 3).map((r) => r.tableLabel).join(", ")}
+              {missed.length > 3 ? `, +${missed.length - 3} lagi` : ""}
+            </Text>
+          </View>
+          <Text className="text-sm font-extrabold text-white">Lihat</Text>
+        </TouchableOpacity>
+      )}
+
+      {/* Only when someone said no to Android's question: the tablet then looks
+          fine and stays silent the moment its screen locks. */}
+      {push === "denied" && (
+        <TouchableOpacity
+          onPress={allowPush}
+          className="mx-4 mb-2 bg-amber-100 rounded-2xl px-4 py-2.5 flex-row items-center gap-2"
+        >
+          <BellOff size={14} color="#b45309" />
+          <Text className="text-xs font-bold text-amber-800 flex-1">
+            Tablet ini tidak berbunyi saat layarnya terkunci
+          </Text>
+          <Text className="text-xs font-extrabold text-amber-800">Izinkan</Text>
         </TouchableOpacity>
       )}
 

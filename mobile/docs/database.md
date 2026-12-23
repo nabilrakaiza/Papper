@@ -644,7 +644,9 @@ with; `table_id`; `customer_name` (≤ 40, optional); `status` (`pending`,
 `accepted`, `rejected`, `expired`, CHECKed); `created_at`; `handled_at`,
 `handled_by`; `order_id`, the order an accepted request went into, and
 `print_batch`, the round its lines went into (both renumbered by
-`merge_orders`); `reject_reason` (≤ 120).
+`merge_orders`); `reject_reason` (≤ 120); `missed_checked_at`,
+`missed_checked_by`, set when staff tick off an expired one
+(`20261224100000`).
 
 **`table_request_items`** — `request_id` (ON DELETE CASCADE), `menu_id`,
 `name`, `price`, `quantity` (1–20), `note` (≤ 120). Name and price are copied
@@ -661,9 +663,19 @@ minutes they expire, and one accepted two hours ago counts as done, both lazily
 (`expire_stale_table_calls`). Tests: the last section of
 `supabase/tests/security_test.sql`.
 
-**Expiry is lazy.** There is no pg_cron here, so every queue function first
-flips pendings older than 10 minutes to `expired`, and the cashier app hides
-them too.
+<a id="push-tables"></a>
+**`push_devices`** and **`push_sends`** (`20261224110000`): the cashier devices
+that receive push notifications (`token`, `profile_id`, `session_id`,
+`platform`, `last_seen_at`, `test_requested_at`), and a 7-day log of what was
+sent (`kind`, `ref_ids`, `device_ids`, `sent_at`, `result`). No API role can
+read either. Needs the `pg_net` and `pg_cron` extensions, which the migration
+turns on. Tests: `supabase/tests/push_test.sql`. See
+[architecture.md](architecture.md#push-notifications).
+
+**Expiry is lazy, and also runs every minute.** Every queue function first flips
+pendings older than 10 minutes to `expired`, and the cashier app stops offering
+them too. Since `20261224110000` `push_tick` does the same each minute, so
+nothing depends on someone touching the queue.
 
 **Accepting** (`accept_table_request(request, order, force)`) puts the lines on
 payer 1 of the chosen unpaid order, or opens a new dine-in order whose `seat`
@@ -946,6 +958,12 @@ Failed attempts are recorded deliberately — the lockout counts them.
 | `table_call_status(text, uuid[])` | jsonb | **anon.** Whether this table can send requests now (`available`), and the status of up to 10 calls by their `public_id` |
 | `set_table_call_status(bigint, text)` | jsonb | staff. `accepted`, `done` or `rejected`; `already_handled` when another tablet was first |
 | `set_table_calls_enabled(boolean)` | void | staff. Whether the customer page offers requests |
+| `mark_missed_request_checked(bigint)` | jsonb | staff. Ticks off an expired table order (Terlewat). `not_expired` or `not_found` otherwise |
+| `register_push_device(text, text)` | jsonb | cashier. Adds or refreshes the caller's device (token, platform) for the current session; at most 10 per account |
+| `unregister_push_device(text)` | void | any signed-in account; its own device only |
+| `request_test_push(text)` | jsonb | cashier. Rings the caller's own device on the next `push_tick` |
+| `push_tick()` | void | every minute, by pg_cron: reads Expo's answers, expires old requests, sends reminders, missed orders and tests. No API role may execute it, `push_send` or the other `push_*` helpers |
+| `push_cleanup()` | void | nightly, by pg_cron: trims `push_sends` (7 days) and pg_cron's own log (3 days) |
 | `list_tables_with_tokens()` | jsonb | superadmin. The only way to read a token |
 | `create_table(text)`, `update_table(bigint, text, boolean)` | jsonb, void | superadmin. A duplicate label raises `23505` |
 | `regenerate_table_token(bigint)` | text | superadmin. New token; that table's pending requests are rejected |
@@ -1111,6 +1129,8 @@ merged; carry both into whichever migration sorts last.
 | `stamp_correction_approver` | `order_payments` | `stamp_correction_approver` |
 | `orders_assign_daily_number` | `orders` | `assign_order_daily_number` |
 | `stamp_kitchen_times` | `order_items` (before insert or update) | `stamp_kitchen_times` |
+| `push_new_table_request` | `table_requests` (after insert) | `push_new_table_request`. Never fails the insert |
+| `push_new_table_call` | `table_calls` (after insert) | `push_new_table_call`. Never fails the insert |
 | `reject_owner_writes` | `orders`, `order_items`, `order_payments`, `menus`, `menu_ingredients`, `stock`, `expenses`, `order_override_log`, `admin_correction_log`, `non_stock_items`, `menu_non_stock_items`, `tables`, `qr_settings`, `table_requests`, `table_request_items`, `member_settings`, `members`, `member_periods`, `member_stamps`, `member_redemptions`, `member_promos` | `reject_owner_writes` (statement-level). Refuses `owner` and `kitchen` accounts |
 
 ## Migrations

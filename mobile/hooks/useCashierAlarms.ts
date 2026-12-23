@@ -5,10 +5,14 @@
 // seconds until someone opens the queue on this tablet, then remind every 2
 // minutes while anything there is still unanswered. With the queue already
 // open a new one rings once: the tablet may have been left on that screen.
+//
+// While the app is not in front, push notifications ring instead (lib/push.ts).
 import { useCallback, useEffect, useRef } from "react";
+import { AppState } from "react-native";
 import { Order } from "../types/order";
 import { TableCall, TableRequest } from "../types/tables";
 import { Alarm, AlarmKind, loadAlarm, playAlarm, unloadAlarm } from "../lib/alarmSounds";
+import { pushRings } from "../lib/push";
 import { ALARM_TICK_MS, useSlowLineAlarm } from "./useSlowLineAlarm";
 
 const REMINDER_MS = 2 * 60_000;
@@ -33,6 +37,11 @@ function useWaitingChime(kind: AlarmKind, ids: number[], queueOpen: boolean) {
   }, [kind]);
 
   const check = useCallback(() => {
+    // Locked or behind another app, yet still running for a moment: the push
+    // rings, and one order must not ring twice. Nothing is marked as seen, so
+    // this rings as usual once the app is back.
+    if (AppState.currentState !== "active" && pushRings()) return;
+
     const { ids, queueOpen } = latest.current;
     const now = Date.now();
 

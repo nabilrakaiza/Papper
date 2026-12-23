@@ -30,6 +30,12 @@ yarn-error.*
 .DS_Store
 *.pem
 
+# Firebase: the app's config (an EAS file variable) and the private key that can
+# send notifications (uploaded to Expo). Neither belongs in a public repository.
+google-services*.json
+*firebase-adminsdk*.json
+*service-account*.json
+
 # local env files
 .env*.local
 .env

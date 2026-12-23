@@ -2,7 +2,16 @@
 // it makes "Papper Test": a separate app that installs next to the real one,
 // carries a TEST badge on its icon, and may talk to the plain-http test stack
 // on the Mac (see scripts/test-stack.sh). Every other build is unchanged.
-module.exports = ({ config }) => {
+//
+// GOOGLE_SERVICES_JSON is the path to Firebase's google-services.json, an EAS
+// file variable (docs/operations.md#push-notifications-once). Without it the
+// app builds and works, but gets no push token, so no push notifications.
+module.exports = ({ config: base }) => {
+  const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
+  const config = googleServicesFile
+    ? { ...base, android: { ...base.android, googleServicesFile } }
+    : base;
+
   if (process.env.APP_VARIANT !== 'test') return config;
 
   const icon = './assets/images/logo-test.png';

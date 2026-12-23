@@ -10,13 +10,16 @@
 // same way and share the queue screen, but are not orders: accepted, then done.
 //
 // It also runs the cashier alarms (hooks/useCashierAlarms.ts), since it is
-// mounted for every cashier screen.
-import { createContext, useContext, useEffect, useState, ReactNode, useCallback } from "react";
+// mounted for every cashier screen, and registers the tablet for the push
+// notifications that ring when the app is not in front (hooks/usePush.ts).
+import { createContext, useContext, useEffect, useRef, useState, ReactNode, useCallback } from "react";
+import { AppState } from "react-native";
 import { supabase } from "../lib/supabase";
 import { isConnectionError, NO_CONNECTION } from "../lib/errors";
 import { QrSettings, StaffTable, TableCall, TableRequest, TABLE_REQUEST_TTL_MINUTES } from "../types/tables";
 import { useOrders } from "./OrderContext";
 import { useCashierAlarms } from "../hooks/useCashierAlarms";
+import { usePushRegistration } from "../hooks/usePush";
 
 export type AcceptResult =
   | { ok: true; orderId: number; printBatch: number }
@@ -25,6 +28,9 @@ export type AcceptResult =
 type TableRequestContextType = {
   /** Pending requests younger than the expiry, oldest first. */
   requests: TableRequest[];
+  /** Expired orders nobody accepted or ticked off yet ("Terlewat"), oldest first. */
+  missed: TableRequest[];
+  markMissedChecked: (requestId: number) => Promise<{ error: string | null }>;
   settings: QrSettings | null;
   error: string | null;
   accept: (requestId: number, orderId: number | null, force?: boolean) => Promise<AcceptResult>;
@@ -59,8 +65,13 @@ const TableRequestContext = createContext<TableRequestContextType>({} as TableRe
 const CALL_PENDING_TTL_MS = 30 * 60_000;
 const CALL_WINDOW_MS = 150 * 60_000;
 
-const REQUEST_SELECT =
-  "id, table_id, customer_name, status, created_at, table_was_open, tables(label, table_areas(name)), table_request_items(id, menu_id, name, price, quantity, note)";
+// How long a missed order stays listed if nobody ticks it off. Long enough for
+// the next shift to see it, short enough that yesterday's do not pile up.
+const MISSED_WINDOW_MS = 6 * 60 * 60_000;
+
+const REQUEST_JOINS =
+  "tables(label, table_areas(name)), table_request_items(id, menu_id, name, price, quantity, note)";
+const REQUEST_SELECT = `id, table_id, customer_name, status, created_at, table_was_open, ${REQUEST_JOINS}`;
 
 function toRequest(r: any): TableRequest {
   return {
@@ -127,6 +138,9 @@ export function toStaffTable(t: any): StaffTable {
 export function TableRequestProvider({ children }: { children: ReactNode }) {
   const [requests, setRequests] = useState<TableRequest[]>([]);
   const [calls, setCalls] = useState<TableCall[]>([]);
+  const [missed, setMissed] = useState<TableRequest[]>([]);
+  // Ticked off on this tablet, for a database that cannot store it yet.
+  const checkedHere = useRef<Set<number>>(new Set());
   const [settings, setSettings] = useState<QrSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
@@ -158,6 +172,33 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       console.error("Failed to fetch table requests:", e);
       setError("Gagal memuat pesanan meja.");
+    }
+  }, []);
+
+  // Orders that ran out of time. Expiry is lazy in the database, so one past
+  // the limit may still say 'pending'.
+  const fetchMissed = useCallback(async () => {
+    try {
+      const now = Date.now();
+      // Every column, so a database without missed_checked_at still answers.
+      const { data, error } = await supabase
+        .from("table_requests")
+        .select(`*, ${REQUEST_JOINS}`)
+        .in("status", ["pending", "expired"])
+        .gte("created_at", new Date(now - MISSED_WINDOW_MS).toISOString())
+        .lt("created_at", new Date(now - TABLE_REQUEST_TTL_MINUTES * 60000).toISOString())
+        .order("created_at", { ascending: true });
+      if (error) {
+        console.warn("Failed to fetch missed table orders:", error.message);
+        return;
+      }
+      setMissed(
+        ((data as any[]) ?? [])
+          .filter((r) => !r.missed_checked_at && !checkedHere.current.has(r.id))
+          .map(toRequest)
+      );
+    } catch (e) {
+      console.warn("Failed to fetch missed table orders:", e);
     }
   }, []);
 
@@ -214,16 +255,24 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  useEffect(() => {
+  const fetchAll = useCallback(() => {
     fetchRequests();
+    fetchMissed();
     fetchCalls();
     fetchSettings();
     fetchTables();
+  }, [fetchRequests, fetchMissed, fetchCalls, fetchSettings, fetchTables]);
+
+  usePushRegistration(fetchAll);
+
+  useEffect(() => {
+    fetchAll();
 
     const channel = supabase
       .channel("table-requests-channel")
       .on("postgres_changes", { event: "*", schema: "public", table: "table_requests" }, () => {
         fetchRequests();
+        fetchMissed();
       })
       .subscribe();
 
@@ -238,19 +287,21 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
 
     // Requests age out without any event, and a device that missed a realtime
     // message (a dropped socket) should still catch up within a minute.
-    const interval = setInterval(() => {
-      fetchRequests();
-      fetchCalls();
-      fetchSettings();
-      fetchTables();
-    }, 60000);
+    const interval = setInterval(fetchAll, 60000);
+
+    // Timers and the socket stop while the tablet is locked: catch up at once
+    // rather than on the next minute.
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state === "active") fetchAll();
+    });
 
     return () => {
+      appState.remove();
       supabase.removeChannel(channel);
       supabase.removeChannel(callsChannel);
       clearInterval(interval);
     };
-  }, [fetchRequests, fetchCalls, fetchSettings, fetchTables]);
+  }, [fetchAll, fetchRequests, fetchMissed, fetchCalls]);
 
   // The open state follows the orders too: an accepted request or a payment
   // opens or closes a table.
@@ -283,8 +334,8 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
           return { ok: false, error: "", shortage: `Stok menipis: ${names}. Tetap terima?` };
         }
         if (data?.reason === "not_pending" && data?.status === "expired") {
-          await fetchRequests();
-          return { ok: false, error: "Pesanan meja sudah kedaluwarsa (lebih dari 10 menit)." };
+          await Promise.all([fetchRequests(), fetchMissed()]);
+          return { ok: false, error: "Pesanan meja sudah kedaluwarsa (lebih dari 10 menit). Lihat di bagian Terlewat." };
         }
         await fetchRequests();
         return { ok: false, error: REASON_TEXT[data?.reason] ?? "Gagal menerima pesanan meja." };
@@ -316,6 +367,27 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
       return { error: null };
     } catch (e) {
       console.error("Failed to reject table request:", e);
+      return { error: "Terjadi kesalahan. Periksa koneksi Anda." };
+    }
+  };
+
+  const markMissedChecked = async (requestId: number) => {
+    try {
+      const { data, error } = await supabase.rpc("mark_missed_request_checked", { p_request_id: requestId });
+      // PGRST202: a database without the function. Hide it on this tablet only.
+      if (error && error.code !== "PGRST202") {
+        if (isConnectionError(error)) return { error: `${NO_CONNECTION} Pesanan terlewat belum ditandai.` };
+        return { error: "Gagal menandai pesanan terlewat." };
+      }
+      if (!error && !data?.ok) {
+        await fetchMissed();
+        return { error: "Gagal menandai pesanan terlewat." };
+      }
+      checkedHere.current.add(requestId);
+      setMissed((prev) => prev.filter((r) => r.id !== requestId));
+      return { error: null };
+    } catch (e) {
+      console.error("Failed to mark a missed order:", e);
       return { error: "Terjadi kesalahan. Periksa koneksi Anda." };
     }
   };
@@ -402,6 +474,8 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
     <TableRequestContext.Provider
       value={{
         requests,
+        missed,
+        markMissedChecked,
         settings,
         error,
         accept,
