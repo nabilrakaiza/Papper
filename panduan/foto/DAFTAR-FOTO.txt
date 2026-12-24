@@ -17,7 +17,7 @@ A: akun admin atau superadmin, aplikasi di HP (dipakai di Panduan Admin dan Supe
   [x] A-09  Halaman Otorisasi Manager
   [x] A-10  Halaman Bahan Non-stok
   [x] A-11  Halaman Member
-  [x] A-12  Rincian member: membership, stempel, dan benefit
+  [x] A-12  Rincian member: stempel dan benefit
   [x] A-13  Mencatat pembelian bahan non-stok
   [x] A-14  Akun yang belum diberi peran
 
@@ -51,11 +51,12 @@ K: akun kasir, aplikasi di HP (K-17 dan seterusnya, serta K-02, K-04, K-07, K-09
   [x] K-22  Jendela Meja: C2 dipilih, terbuka sampai 12.14, dengan tombol Tutup meja
   [x] K-23  Pindah meja untuk pesanan #7 Sari: D-02 dipilih
   [x] K-24  Gabung meja: memilih pesanan tujuan untuk #4 Keluarga Andi
-  [x] K-27  Panel member di layar pembayaran, dengan pilihan benefit per item
+  [x] K-27  Panel member di layar pembayaran, dengan pilihan voucher per item
   [x] K-28  Pertanyaan sebelum membayar pesanan yang belum semua diproses
   [x] K-29  Jendela Daftar Member dengan persetujuan wajib dan tanggal lahir
   [x] K-30  Kartu pesanan saat sistem dapur dimatikan
   [x] K-31  Permintaan pelanggan di atas antrean
+  [x] K-32  Pertanyaan promo sebelum pembayaran
 
 O: akun owner, versi web di komputer (tangkapan layar lebar)
   [x] O-01  Tampilan dasbor owner dengan menu di sisi kiri
@@ -65,7 +66,7 @@ O: akun owner, versi web di komputer (tangkapan layar lebar)
   [x] O-05  Halaman Pembayaran
   [x] O-06  Halaman Pesanan dengan satu pesanan dibuka
   [x] O-07  Halaman Pembelian
-  [x] O-08  Halaman Member untuk bulan lalu
+  [x] O-08  Halaman Member untuk bulan ini
   [x] O-09  Layar kode verifikasi dua langkah
 
 P: halaman pesan QR di HP pelanggan
