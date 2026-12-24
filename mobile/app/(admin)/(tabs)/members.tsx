@@ -235,7 +235,7 @@ function SettingsEditor({ settings, onSaved }: { settings: MemberSettings; onSav
     if (Object.values(patch).some((v) => Number.isNaN(v))) {
       return setMessage("Semua angka wajib diisi");
     }
-    if (patch.stamps_per_reward < 1) return setMessage("Stempel per reward minimal 1");
+    if (patch.stamps_per_reward < 1) return setMessage("Stempel per voucher minimal 1");
     if (patch.stamp_every < 1) return setMessage("Kelipatan belanja per stempel minimal Rp 1");
     const e = await saveMemberSettings(patch, session?.user.id);
     setMessage(e ?? "Pengaturan tersimpan.");
@@ -244,14 +244,14 @@ function SettingsEditor({ settings, onSaved }: { settings: MemberSettings; onSav
 
   return (
     <Section title="Pengaturan member (superadmin)">
-      {field("reward_cap", "Batas reward & hadiah ulang tahun (Rp)")}
-      {field("stamps_per_reward", "Stempel per reward")}
+      {field("reward_cap", "Nilai voucher (Rp)")}
+      {field("stamps_per_reward", "Stempel per voucher")}
       {field("stamp_every", "1 stempel tiap belanja kelipatan (Rp)")}
       {field("birthday_window_days", "Periode ulang tahun (± hari)")}
-      {field("birthday_min_spend", "Minimal pesanan untuk hadiah ulang tahun (Rp)")}
+      {field("birthday_min_spend", "Minimal pesanan untuk voucher ulang tahun (Rp)")}
 
       <Text className="text-[11px] font-bold text-gray-400 mb-3">
-        Reward & ulang tahun berlaku untuk: {settings.reward_categories.join(", ")}.
+        Voucher stempel & ulang tahun berlaku untuk 1 porsi dari: {settings.reward_categories.join(", ")}.
       </Text>
 
       <TouchableOpacity onPress={save} className="bg-gray-900 rounded-xl px-4 py-2 self-start">

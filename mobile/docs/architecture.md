@@ -323,7 +323,7 @@ displays them and calls the RPCs in `lib/members.ts`.
        │             promos)             → order_items.discount_amount
        │                                 → member_redemptions
        ▼
-  order paid ── trigger ──▶ member_stamps (1 per full Rp 50.000)
+  order paid ── trigger ──▶ member_stamps (1 per full Rp 100.000)
 ```
 
 - Promos: the superadmin plans them in `PromoPlanner` (direct writes to

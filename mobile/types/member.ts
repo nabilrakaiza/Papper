@@ -11,7 +11,7 @@ export type MemberSettings = {
   birthday_window_days: number;
   /** Menu prices of the whole order, before discounts and tax, a birthday treat needs. 0 = none. */
   birthday_min_spend: number;
-  /** Menu categories the reward and the birthday treat apply to. */
+  /** Menu categories a voucher (stamps or birthday) can go on. */
   reward_categories: string[];
 };
 

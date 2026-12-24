@@ -123,7 +123,7 @@ export function RegisterMemberSheet({ visible, initialPhone, onRegistered, onClo
               <Text className={label}>Tanggal Lahir (opsional)</Text>
               <BirthdayField value={birthday} onChange={setBirthday} />
               <Text className="text-[11px] font-bold text-gray-400 -mt-3 mb-4">
-                Untuk hadiah ulang tahun. Cocokkan dengan KTP: setelah tersimpan hanya superadmin yang bisa mengubahnya.
+                Untuk voucher ulang tahun. Cocokkan dengan KTP: setelah tersimpan hanya superadmin yang bisa mengubahnya.
               </Text>
 
               {/* UU PDP: two separate boxes, both unticked by default, each saying what it is

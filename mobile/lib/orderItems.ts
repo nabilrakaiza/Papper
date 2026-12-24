@@ -27,7 +27,7 @@ export function itemKey(item: Pick<OrderItem, "menuId" | "name" | "price">): str
  *
  * Member line discounts are summed alongside, and the benefits behind them
  * listed in `discountKinds`, so a grouped row still shows what was taken off
- * it: "2x Kopi Susu 56.000" with "Reward member −28.000" under it.
+ * it: "2x Kopi Susu 56.000" with "Voucher stempel −28.000" under it.
  */
 export function groupItems<
   T extends Pick<OrderItem, "menuId" | "name" | "price" | "quantity" | "discountAmount" | "discountKind">

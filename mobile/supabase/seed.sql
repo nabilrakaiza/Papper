@@ -191,8 +191,8 @@ select n.name, 2, n.price_per_unit, now() - interval '5 days', n.id
 from public.non_stock_items n where n.name = 'Bumbu Marinasi Ayam';
 
 -- ---------------------------------------------------------------------------
--- Members: one with 16 stamps (a reward ready), one with a birthday this
--- week and 2 stamps, one who has only just registered.
+-- Members: one with 11 stamps (a voucher ready), one with a birthday this
+-- week and 1 stamp, one who has only just registered.
 -- ---------------------------------------------------------------------------
 do $$
 declare
@@ -202,7 +202,7 @@ declare
   i integer;
 begin
   for r in select * from (values
-    ('Rina Member',     '6281200000001', date '1995-03-14', 8,  30),
+    ('Rina Member',     '6281200000001', date '1995-03-14', 11, 40),
     ('Budi Ulang Tahun','6281200000002', (current_date + 2 - interval '28 years')::date, 1, 60),
     ('Sari Baru',       '6281200000003', null::date, 0, 1)
   ) as t(name, phone, birthday, orders, joined_days_ago)
@@ -222,9 +222,9 @@ begin
       select v_order, id, name, price, 2, true, true, 2 from public.menus where name = 'Cafe Latte';
       insert into public.order_payments (order_id, customer_num, amount, method_of_payment, created_at)
       values (v_order, 1, floor((48000 + 56000) * 1.1 + 0.5)::int, 'QRIS', now() - ((r.joined_days_ago - i * 3) || ' days')::interval);
-      -- Rp 114.400 at one stamp per Rp 50.000.
+      -- Rp 114.400 at one stamp per Rp 100.000.
       insert into public.member_stamps (member_id, order_id, order_total, stamps, earned_at)
-      values (v_member, v_order, floor((48000 + 56000) * 1.1 + 0.5)::int, 2, now() - ((r.joined_days_ago - i * 3) || ' days')::interval);
+      values (v_member, v_order, floor((48000 + 56000) * 1.1 + 0.5)::int, 1, now() - ((r.joined_days_ago - i * 3) || ' days')::interval);
     end loop;
   end loop;
 end $$;

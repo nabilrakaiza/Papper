@@ -1,5 +1,6 @@
 // Talking to the member functions (supabase/migrations/20261209180100_members.sql,
-// as changed by 20261224120000_free_membership.sql).
+// as changed by 20261224120000_free_membership.sql and
+// 20261224130000_member_voucher.sql).
 //
 // Every rule — how many stamps, whether a benefit may be used —
 // is decided by the database. These wrappers only carry the calls and turn the

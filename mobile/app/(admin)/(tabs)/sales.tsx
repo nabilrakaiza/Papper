@@ -874,7 +874,7 @@ export default function AdminSalesScreen() {
             <View>
               <Text className="text-sm font-extrabold text-gray-900">Member</Text>
               <Text className="text-xs font-bold text-gray-400 mt-0.5">
-                Daftar member, stempel, hadiah ulang tahun, promo bulanan
+                Daftar member, stempel, voucher ulang tahun, promo bulanan
               </Text>
             </View>
             <ChevronRight size={20} color="#9ca3af" />

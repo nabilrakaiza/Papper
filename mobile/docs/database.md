@@ -697,7 +697,7 @@ All of it is enforced here; the app only displays it. Added in
 
 | Table | Holds |
 | --- | --- |
-| `member_settings` | one row (`id = true`): `stamp_every` (50000), `stamps_per_reward` (15), `reward_cap` (40000), `birthday_window_days` (7), `birthday_min_spend` (100000), `reward_categories`, `updated_at`, `updated_by`. Everyone reads it; only a superadmin updates it |
+| `member_settings` | one row (`id = true`): `stamp_every` (100000), `stamps_per_reward` (10), `reward_cap` (40000), `birthday_window_days` (7), `birthday_min_spend` (200000), `reward_categories`, `updated_at`, `updated_by`. Everyone reads it; only a superadmin updates it |
 | `members` | `name`, `phone` (normalised to `62…` digits, unique), `birthday` (nullable), `promo_consent`, `consent_at` (promo consent), `data_consent_at` (agreement to store the data, required at registration since `20261212100700`; null for earlier members), `created_by`, `created_at`, `updated_at`, `erased_at`. Staff read it; writes only through RPCs |
 | `member_stamps` | one row per paid order that earned any: `member_id`, `order_id` (unique), `order_total`, `stamps` (how many), `earned_at` |
 | `member_redemptions` | one row per benefit applied: `member_id`, `kind`, `order_id`, `order_item_id` (unique, → `order_items` ON DELETE CASCADE), `amount`, `stamps_used`, `birthday_year` (set exactly when `kind = 'birthday'`), `promo_id` (→ `member_promos`, set exactly when `kind = 'promo'`), `uses` (units a promo discounted, 1 for every other kind), `created_by` |
@@ -727,8 +727,8 @@ cancelling the order returns them. Stamps do not expire.
 **Benefits.** `apply_member_benefit(item_id, kind)` locks the member row and
 checks, in order: the order is unpaid and the line's payer hasn't paid; a
 member is linked; the line has no benefit yet and is a menu item in
-`reward_categories` (Coffee, Drinks, Milkshake, Juice, Dessert, Pastry); then
-per kind:
+`reward_categories` (every category except Pastry, Paketan and Additions);
+then per kind:
 
 | Kind | Rule | Amount |
 | --- | --- | --- |
@@ -741,8 +741,9 @@ an order with a treat on it below the amount.
 
 `birthday_year` is the year of the birthday nearest to the day of use, so a
 30 December birthday celebrated on 2 January still counts for the old year.
-Every amount is off one unit: on a row of three coffees, a reward makes one of
-them free. The partial unique index on `member_redemptions` backs the "once
+Every amount is off one unit: on a row of three coffees, a voucher makes one of
+them free. On an item dearer than `reward_cap` the customer pays the
+difference; on a cheaper one the rest of the voucher is lost. The partial unique index on `member_redemptions` backs the "once
 per birthday" rule. The database can't see an ID card: the till asks the
 cashier to confirm the birth date before it applies a treat.
 
