@@ -20,6 +20,8 @@ A: akun admin atau superadmin, aplikasi di HP (dipakai di Panduan Admin dan Supe
   [x] A-12  Rincian member: stempel dan benefit
   [x] A-13  Mencatat pembelian bahan non-stok
   [x] A-14  Akun yang belum diberi peran
+  [x] A-15  Daftar foto dan deskripsi menu
+  [x] A-16  Mengubah foto dan deskripsi satu menu
 
 D: akun dapur, tablet dapur mendatar (tangkapan layar lebar)
   [x] D-01  Layar Dapur &amp; Bar: tiga pesanan terlambat (garis merah) dan dua pesanan yang belum dicetak kasir
@@ -57,6 +59,7 @@ K: akun kasir, aplikasi di HP (K-17 dan seterusnya, serta K-02, K-04, K-07, K-09
   [x] K-30  Kartu pesanan saat sistem dapur dimatikan
   [x] K-31  Permintaan pelanggan di atas antrean
   [x] K-32  Pertanyaan promo sebelum pembayaran
+  [x] K-33  Membalas pelanggan yang memesan menu habis
 
 O: akun owner, versi web di komputer (tangkapan layar lebar)
   [x] O-01  Tampilan dasbor owner dengan menu di sisi kiri
@@ -80,6 +83,7 @@ P: halaman pesan QR di HP pelanggan
   [x] P-08  Pilihan permintaan ke kasir
   [x] P-09  Status permintaan di atas menu
   [x] P-10  Memilih isi paket Nasi Liwet
+  [x] P-11  Pesan dari kasir di atas halaman
 
 S: akun superadmin, aplikasi di HP (S-01 diambil di HP kasir)
   [x] S-01  Jendela PIN di HP kasir

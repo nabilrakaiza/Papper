@@ -57,6 +57,14 @@
         }
       ],
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Papper membuka foto yang Anda pilih untuk menu.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-notifications",
         {
           "icon": "./assets/images/notification-icon.png",

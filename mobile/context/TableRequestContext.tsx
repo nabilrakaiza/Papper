@@ -9,6 +9,9 @@
 // Customer requests (table_calls: the bill, cutlery, a waiter, ...) arrive the
 // same way and share the queue screen, but are not orders: accepted, then done.
 //
+// The cashier can answer either with one short message, before or after
+// accepting (reply_table_*); the customer's page shows it.
+//
 // It also runs the cashier alarms (hooks/useCashierAlarms.ts), since it is
 // mounted for every cashier screen, and registers the tablet for the push
 // notifications that ring when the app is not in front (hooks/usePush.ts).
@@ -16,7 +19,15 @@ import { createContext, useContext, useEffect, useRef, useState, ReactNode, useC
 import { AppState } from "react-native";
 import { supabase } from "../lib/supabase";
 import { isConnectionError, NO_CONNECTION } from "../lib/errors";
-import { QrSettings, StaffTable, TableCall, TableRequest, TABLE_REQUEST_TTL_MINUTES } from "../types/tables";
+import {
+  CustomerReply,
+  QrSettings,
+  StaffTable,
+  TableCall,
+  TableRequest,
+  REPLY_WINDOW_MINUTES,
+  TABLE_REQUEST_TTL_MINUTES,
+} from "../types/tables";
 import { useOrders } from "./OrderContext";
 import { useCashierAlarms } from "../hooks/useCashierAlarms";
 import { usePushRegistration } from "../hooks/usePush";
@@ -40,6 +51,15 @@ type TableRequestContextType = {
   calls: TableCall[];
   setCallStatus: (callId: number, status: "accepted" | "done" | "rejected") => Promise<{ error: string | null }>;
   setCallsEnabled: (enabled: boolean) => Promise<{ error: string | null }>;
+  /** Messages to the customer: about a waiting order, an accepted one, a request. */
+  replyToRequest: (requestId: number, text: string) => Promise<{ error: string | null }>;
+  replyToOrder: (orderId: number, text: string) => Promise<{ error: string | null }>;
+  replyToCall: (callId: number, text: string) => Promise<{ error: string | null }>;
+  /**
+   * The orders a customer's phone is still following, by order id, with the
+   * last reply sent to it. Only these can be answered.
+   */
+  orderReplies: Map<number, CustomerReply | null>;
   refetch: () => Promise<void>;
   /** Active tables and whether each takes QR orders ("Buka meja"). */
   tables: StaffTable[];
@@ -71,7 +91,14 @@ const MISSED_WINDOW_MS = 6 * 60 * 60_000;
 
 const REQUEST_JOINS =
   "tables(label, table_areas(name)), table_request_items(id, menu_id, name, price, quantity, note)";
-const REQUEST_SELECT = `id, table_id, customer_name, status, created_at, table_was_open, ${REQUEST_JOINS}`;
+// Every column, so a database without the newer ones still answers.
+const REQUEST_SELECT = `*, ${REQUEST_JOINS}`;
+
+/** Undefined when the database has no replies yet. */
+function toReply(r: any): CustomerReply | null | undefined {
+  if (r.reply === undefined) return undefined;
+  return r.reply && r.replied_at ? { text: r.reply, at: new Date(r.replied_at) } : null;
+}
 
 function toRequest(r: any): TableRequest {
   return {
@@ -84,6 +111,7 @@ function toRequest(r: any): TableRequest {
     tableWasOpen: r.table_was_open ?? true,
     status: r.status,
     createdAt: new Date(r.created_at),
+    reply: toReply(r),
     items: (r.table_request_items ?? [])
       .map((i: any) => ({
         id: i.id,
@@ -108,6 +136,7 @@ function toCall(c: any): TableCall {
     status: c.status,
     tableWasOpen: c.table_was_open ?? true,
     createdAt: new Date(c.created_at),
+    reply: toReply(c),
   };
 }
 
@@ -118,6 +147,15 @@ const REASON_TEXT: Record<string, string> = {
   order_in_correction: "Pesanan tujuan sedang dikoreksi. Pilih pesanan lain atau buat baru.",
   payer_paid: "Pelanggan 1 di pesanan tujuan sudah membayar. Pilih pesanan lain atau buat baru.",
   table_not_found: "Meja tidak ditemukan atau sudah tidak aktif.",
+};
+
+const REPLY_REASON_TEXT: Record<string, string> = {
+  empty: "Tulis dulu pesannya.",
+  not_found: "Pesanan atau permintaan ini tidak ditemukan.",
+  not_pending: "Pesanan ini sudah ditangani. Kalau diterima, balas dari kartu pesanannya.",
+  already_handled: "Permintaan ini sudah selesai atau ditolak.",
+  order_not_open: "Pesanan ini sudah dibayar atau dibatalkan.",
+  no_phone: "Tidak ada HP pelanggan yang masih mengikuti pesanan ini.",
 };
 
 /** One row of staff_tables(), as the app uses it. */
@@ -139,6 +177,7 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
   const [requests, setRequests] = useState<TableRequest[]>([]);
   const [calls, setCalls] = useState<TableCall[]>([]);
   const [missed, setMissed] = useState<TableRequest[]>([]);
+  const [orderReplies, setOrderReplies] = useState<Map<number, CustomerReply | null>>(new Map());
   // Ticked off on this tablet, for a database that cannot store it yet.
   const checkedHere = useRef<Set<number>>(new Set());
   const [settings, setSettings] = useState<QrSettings | null>(null);
@@ -180,10 +219,9 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
   const fetchMissed = useCallback(async () => {
     try {
       const now = Date.now();
-      // Every column, so a database without missed_checked_at still answers.
       const { data, error } = await supabase
         .from("table_requests")
-        .select(`*, ${REQUEST_JOINS}`)
+        .select(REQUEST_SELECT)
         .in("status", ["pending", "expired"])
         .gte("created_at", new Date(now - MISSED_WINDOW_MS).toISOString())
         .lt("created_at", new Date(now - TABLE_REQUEST_TTL_MINUTES * 60000).toISOString())
@@ -208,7 +246,7 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
     try {
       const { data, error } = await supabase
         .from("table_calls")
-        .select("id, table_id, kind, note, status, table_was_open, created_at, tables(label, table_areas(name))")
+        .select("*, tables(label, table_areas(name))")
         .in("status", ["pending", "accepted"])
         .gte("created_at", new Date(Date.now() - CALL_WINDOW_MS).toISOString())
         .order("created_at", { ascending: true });
@@ -223,6 +261,32 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
       );
     } catch (e) {
       console.warn("Failed to fetch table calls:", e);
+    }
+  }, []);
+
+  // The accepted orders a phone may still be showing, for the reply button on
+  // their cards. An order can hold several rounds; the newest reply counts.
+  const fetchOrderReplies = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from("table_requests")
+        .select("*")
+        .eq("status", "accepted")
+        .gte("created_at", new Date(Date.now() - REPLY_WINDOW_MINUTES * 60000).toISOString());
+      if (error) {
+        console.warn("Failed to fetch accepted table orders:", error.message);
+        return;
+      }
+      const next = new Map<number, CustomerReply | null>();
+      ((data as any[]) ?? []).forEach((r) => {
+        const reply = toReply(r);
+        if (r.order_id == null || reply === undefined) return;
+        const known = next.get(r.order_id);
+        if (!known || (reply && reply.at > known.at)) next.set(r.order_id, reply ?? known ?? null);
+      });
+      setOrderReplies(next);
+    } catch (e) {
+      console.warn("Failed to fetch accepted table orders:", e);
     }
   }, []);
 
@@ -259,9 +323,10 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
     fetchRequests();
     fetchMissed();
     fetchCalls();
+    fetchOrderReplies();
     fetchSettings();
     fetchTables();
-  }, [fetchRequests, fetchMissed, fetchCalls, fetchSettings, fetchTables]);
+  }, [fetchRequests, fetchMissed, fetchCalls, fetchOrderReplies, fetchSettings, fetchTables]);
 
   usePushRegistration(fetchAll);
 
@@ -273,6 +338,7 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
       .on("postgres_changes", { event: "*", schema: "public", table: "table_requests" }, () => {
         fetchRequests();
         fetchMissed();
+        fetchOrderReplies();
       })
       .subscribe();
 
@@ -301,7 +367,7 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
       supabase.removeChannel(callsChannel);
       clearInterval(interval);
     };
-  }, [fetchAll, fetchRequests, fetchMissed, fetchCalls]);
+  }, [fetchAll, fetchRequests, fetchMissed, fetchCalls, fetchOrderReplies]);
 
   // The open state follows the orders too: an accepted request or a payment
   // opens or closes a table.
@@ -428,6 +494,33 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
     return { error: null };
   };
 
+  const sendReply = async (
+    rpc: "reply_table_request" | "reply_table_order" | "reply_table_call",
+    args: Record<string, unknown>,
+    after: () => Promise<void>
+  ): Promise<{ error: string | null }> => {
+    try {
+      const { data, error } = await supabase.rpc(rpc, args);
+      if (error) {
+        if (isConnectionError(error)) return { error: `${NO_CONNECTION} Pesan belum terkirim.` };
+        return { error: "Pesan gagal dikirim. Silakan coba lagi." };
+      }
+      await after();
+      if (!data?.ok) return { error: REPLY_REASON_TEXT[data?.reason] ?? "Pesan gagal dikirim." };
+      return { error: null };
+    } catch (e) {
+      console.error(`Failed to ${rpc}:`, e);
+      return { error: "Terjadi kesalahan. Periksa koneksi Anda." };
+    }
+  };
+
+  const replyToRequest = (requestId: number, text: string) =>
+    sendReply("reply_table_request", { p_request_id: requestId, p_reply: text }, fetchRequests);
+  const replyToOrder = (orderId: number, text: string) =>
+    sendReply("reply_table_order", { p_order_id: orderId, p_reply: text }, fetchOrderReplies);
+  const replyToCall = (callId: number, text: string) =>
+    sendReply("reply_table_call", { p_call_id: callId, p_reply: text }, fetchCalls);
+
   const tableAction = async (
     rpc: "open_table" | "close_table",
     tableId: number,
@@ -484,6 +577,10 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
         calls,
         setCallStatus,
         setCallsEnabled,
+        replyToRequest,
+        replyToOrder,
+        replyToCall,
+        orderReplies,
         refetch: fetchRequests,
         tables,
         refetchTables: fetchTables,

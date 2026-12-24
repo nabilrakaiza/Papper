@@ -6,17 +6,32 @@
 // Customer requests (the bill, cutlery, a waiter, ...) sit above them, since
 // someone is waiting at the table: Terima, then Selesai.
 //
+// Either can be answered with a short message (ReplyBox) without accepting or
+// rejecting it, and a rejection can carry a typed reason.
+//
 // Below everything, the orders nobody accepted within 10 minutes (Terlewat).
 // They can no longer be accepted, only ticked off once someone has been to the
 // table.
 import { useEffect, useMemo, useState } from "react";
-import { View, Text, Modal, ScrollView, TouchableOpacity, ActivityIndicator, Switch } from "react-native";
-import { X, QrCode, AlertTriangle, HandPlatter, Clock } from "lucide-react-native";
+import {
+  View,
+  Text,
+  TextInput,
+  Modal,
+  ScrollView,
+  TouchableOpacity,
+  ActivityIndicator,
+  Switch,
+  KeyboardAvoidingView,
+  Platform,
+} from "react-native";
+import { X, QrCode, AlertTriangle, HandPlatter, Clock, MessageCircle } from "lucide-react-native";
 import { useTableRequests } from "../context/TableRequestContext";
 import { useOrders } from "../context/OrderContext";
 import { Order } from "../types/order";
 import { TableCall, TableRequest, TABLE_CALL_NAMES } from "../types/tables";
 import ConfirmDialog from "./ConfirmDialog";
+import ReplyBox, { CALL_REPLIES, ORDER_REPLIES, REPLY_MAX, SentReply } from "./ReplyBox";
 
 function formatRupiah(amount: number): string {
   return "Rp " + Math.round(amount).toLocaleString("id-ID");
@@ -56,7 +71,7 @@ function RequestCard({
   onAccepted: (orderId: number) => void;
   onError: (message: string | null) => void;
 }) {
-  const { accept, reject } = useTableRequests();
+  const { accept, reject, replyToRequest } = useTableRequests();
   const { orders, menu } = useOrders();
   const minutes = useMinutesSince(request.createdAt);
 
@@ -71,6 +86,8 @@ function RequestCard({
   const [busy, setBusy] = useState(false);
   const [shortage, setShortage] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const [replying, setReplying] = useState(false);
 
   const total = request.items.reduce((sum, i) => sum + i.price * i.quantity, 0);
 
@@ -78,6 +95,11 @@ function RequestCard({
   // cashier's call — maybe the last one is in the kitchen — but say so.
   const unavailable = new Set(menu.filter((m) => !m.available).map((m) => m.id));
   const missing = request.items.filter((i) => unavailable.has(i.menuId) || !menu.some((m) => m.id === i.menuId));
+
+  // Asking about a dish that ran out is the usual reason to write, so those
+  // come first: the ones switched off, or else whatever was ordered.
+  const askAbout = [...new Set((missing.length > 0 ? missing : request.items).map((i) => i.name))].slice(0, 3);
+  const quickReplies = [...askAbout.map((name) => `${name} habis, mau ganti apa?`), ...ORDER_REPLIES];
 
   const doAccept = async (force: boolean) => {
     setBusy(true);
@@ -164,6 +186,24 @@ function RequestCard({
         </View>
       )}
 
+      {request.reply && !replying && <SentReply reply={request.reply} />}
+      {request.reply !== undefined &&
+        (replying ? (
+          <ReplyBox
+            quick={quickReplies}
+            onSend={(text) => replyToRequest(request.id, text)}
+            onDone={() => setReplying(false)}
+          />
+        ) : (
+          <TouchableOpacity
+            onPress={() => setReplying(true)}
+            className="self-start flex-row items-center gap-1.5 mt-3 px-3 py-2 rounded-xl bg-blue-50"
+          >
+            <MessageCircle size={14} color="#1d4ed8" />
+            <Text className="text-xs font-extrabold text-blue-700">Balas pelanggan</Text>
+          </TouchableOpacity>
+        ))}
+
       <Text className="text-[11px] font-extrabold text-gray-400 mt-3 mb-1.5">MASUKKAN KE</Text>
       <View className="flex-row flex-wrap gap-2">
         {candidates.map((o) => (
@@ -194,18 +234,37 @@ function RequestCard({
 
       {rejecting ? (
         <View className="mt-4 gap-2">
-          {REJECT_REASONS.map((reason) => (
+          {REJECT_REASONS.map((preset) => (
             <TouchableOpacity
-              key={reason}
-              onPress={() => doReject(reason)}
+              key={preset}
+              onPress={() => doReject(preset)}
               className="bg-red-50 rounded-xl px-3 py-2.5"
             >
-              <Text className="text-sm font-bold text-red-600">{reason}</Text>
+              <Text className="text-sm font-bold text-red-600">{preset}</Text>
             </TouchableOpacity>
           ))}
+          <TextInput
+            value={reason}
+            onChangeText={setReason}
+            maxLength={REPLY_MAX}
+            placeholder="Atau tulis alasan lain untuk pelanggan"
+            placeholderTextColor="#9ca3af"
+            className="bg-white border border-red-200 rounded-xl px-3 py-2.5 text-sm font-bold text-gray-900"
+          />
+          {reason.trim().length > 0 && (
+            <TouchableOpacity
+              onPress={() => doReject(reason.trim())}
+              className="bg-red-500 rounded-xl py-2.5 items-center"
+            >
+              <Text className="text-sm font-extrabold text-white">Tolak dengan alasan ini</Text>
+            </TouchableOpacity>
+          )}
           <View className="flex-row gap-2">
-            <TouchableOpacity onPress={() => doReject(null)} className="flex-1 bg-red-500 rounded-xl py-2.5 items-center">
-              <Text className="text-sm font-extrabold text-white">Tolak tanpa alasan</Text>
+            <TouchableOpacity
+              onPress={() => doReject(null)}
+              className="flex-1 border-2 border-red-100 rounded-xl py-2.5 items-center"
+            >
+              <Text className="text-sm font-extrabold text-red-500">Tolak tanpa alasan</Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={() => setRejecting(false)} className="flex-1 bg-gray-100 rounded-xl py-2.5 items-center">
               <Text className="text-sm font-extrabold text-gray-500">Kembali</Text>
@@ -251,7 +310,8 @@ function RequestCard({
 }
 
 function CallCard({ call, onError }: { call: TableCall; onError: (message: string | null) => void }) {
-  const { setCallStatus } = useTableRequests();
+  const { setCallStatus, replyToCall } = useTableRequests();
+  const [replying, setReplying] = useState(false);
   const minutes = useMinutesSince(call.createdAt);
   const [busy, setBusy] = useState(false);
   const accepted = call.status === "accepted";
@@ -289,6 +349,24 @@ function CallCard({ call, onError }: { call: TableCall; onError: (message: strin
           Meja belum dibuka. Cek dulu apakah ada pelanggan di meja ini.
         </Text>
       )}
+
+      {call.reply && !replying && <SentReply reply={call.reply} />}
+      {call.reply !== undefined &&
+        (replying ? (
+          <ReplyBox
+            quick={CALL_REPLIES}
+            onSend={(text) => replyToCall(call.id, text)}
+            onDone={() => setReplying(false)}
+          />
+        ) : (
+          <TouchableOpacity
+            onPress={() => setReplying(true)}
+            className="self-start flex-row items-center gap-1.5 mt-3 px-3 py-2 rounded-xl bg-blue-50"
+          >
+            <MessageCircle size={14} color="#1d4ed8" />
+            <Text className="text-xs font-extrabold text-blue-700">Balas pelanggan</Text>
+          </TouchableOpacity>
+        ))}
 
       <View className="flex-row items-center gap-3 mt-3">
         {accepted ? (
@@ -362,6 +440,8 @@ function MissedCard({ request, onError }: { request: TableRequest; onError: (mes
           </View>
         ))}
       </View>
+
+      {request.reply && <SentReply reply={request.reply} />}
 
       <TouchableOpacity
         disabled={busy}
@@ -457,48 +537,53 @@ export default function TableRequestQueue({
           </View>
         )}
 
-        <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}>
-          {sortedCalls.length > 0 && (
-            <View className="mb-2">
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1">
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
+          >
+            {sortedCalls.length > 0 && (
+              <View className="mb-2">
+                <View className="flex-row items-center gap-2 mb-2 px-1">
+                  <HandPlatter size={15} color="#7c3aed" />
+                  <Text className="text-xs font-extrabold text-violet-700">PERMINTAAN PELANGGAN</Text>
+                </View>
+                {sortedCalls.map((c) => (
+                  <CallCard key={c.id} call={c} onError={setError} />
+                ))}
+              </View>
+            )}
+            {requests.length === 0 && sortedCalls.length === 0 && missed.length === 0 && (
+              <View className="items-center mt-24">
+                <Text className="text-gray-300 font-bold text-sm">Tidak ada pesanan atau permintaan yang menunggu.</Text>
+              </View>
+            )}
+            {requests.length > 0 && (sortedCalls.length > 0 || missed.length > 0) && (
               <View className="flex-row items-center gap-2 mb-2 px-1">
-                <HandPlatter size={15} color="#7c3aed" />
-                <Text className="text-xs font-extrabold text-violet-700">PERMINTAAN PELANGGAN</Text>
+                <QrCode size={15} color="#f97316" />
+                <Text className="text-xs font-extrabold text-orange-600">PESANAN MEJA</Text>
               </View>
-              {sortedCalls.map((c) => (
-                <CallCard key={c.id} call={c} onError={setError} />
-              ))}
-            </View>
-          )}
-          {requests.length === 0 && sortedCalls.length === 0 && missed.length === 0 && (
-            <View className="items-center mt-24">
-              <Text className="text-gray-300 font-bold text-sm">Tidak ada pesanan atau permintaan yang menunggu.</Text>
-            </View>
-          )}
-          {requests.length > 0 && (sortedCalls.length > 0 || missed.length > 0) && (
-            <View className="flex-row items-center gap-2 mb-2 px-1">
-              <QrCode size={15} color="#f97316" />
-              <Text className="text-xs font-extrabold text-orange-600">PESANAN MEJA</Text>
-            </View>
-          )}
-          {requests.map((r) => (
-            <RequestCard key={r.id} request={r} onAccepted={onAccepted} onError={setError} />
-          ))}
-          {missed.length > 0 && (
-            <View className="mt-2">
-              <View className="flex-row items-center gap-2 px-1">
-                <Clock size={15} color="#dc2626" />
-                <Text className="text-xs font-extrabold text-red-600">TERLEWAT</Text>
+            )}
+            {requests.map((r) => (
+              <RequestCard key={r.id} request={r} onAccepted={onAccepted} onError={setError} />
+            ))}
+            {missed.length > 0 && (
+              <View className="mt-2">
+                <View className="flex-row items-center gap-2 px-1">
+                  <Clock size={15} color="#dc2626" />
+                  <Text className="text-xs font-extrabold text-red-600">TERLEWAT</Text>
+                </View>
+                <Text className="text-xs font-bold text-gray-500 mt-1 mb-2 px-1">
+                  Tidak diterima dalam 10 menit, jadi tidak masuk ke dapur. Datangi mejanya, lalu buat pesanannya di
+                  kasir kalau masih mau.
+                </Text>
+                {missed.map((r) => (
+                  <MissedCard key={r.id} request={r} onError={setError} />
+                ))}
               </View>
-              <Text className="text-xs font-bold text-gray-500 mt-1 mb-2 px-1">
-                Tidak diterima dalam 10 menit, jadi tidak masuk ke dapur. Datangi mejanya, lalu buat pesanannya di
-                kasir kalau masih mau.
-              </Text>
-              {missed.map((r) => (
-                <MissedCard key={r.id} request={r} onError={setError} />
-              ))}
-            </View>
-          )}
-        </ScrollView>
+            )}
+          </ScrollView>
+        </KeyboardAvoidingView>
       </View>
     </Modal>
   );

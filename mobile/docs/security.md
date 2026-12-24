@@ -124,7 +124,7 @@ Supabase account (itself behind two-step) is the only way back in.
 | Role | Can do |
 | --- | --- |
 | `cashier` | Add/edit/pay orders; cancel or correct with manager PIN (same as everyone); toggle menu availability (via `toggle_menu_availability`, not a direct table write) |
-| `admin` | Everything `cashier` can do, plus: restock existing items (`stock` update), record a purchase of a bahan non-stok (`record_non_stock_purchase`), edit menu recipes (`menu_ingredients`, `menu_non_stock_items`), read sales/expense reports |
+| `admin` | Everything `cashier` can do, plus: restock existing items (`stock` update), record a purchase of a bahan non-stok (`record_non_stock_purchase`), edit menu recipes (`menu_ingredients`, `menu_non_stock_items`), set a menu's photo and description on the customer page (`set_menu_photo`, `set_menu_description`), read sales/expense reports |
 | `superadmin` | Everything `admin` can do, plus: create new stock item types, create/soft-delete/restore menu items, edit a menu's name, price, category (one of the fixed list in `data/menu.ts`) and cost mode (`cogs_mode` / `manual_cogs`), correct a stock item's quantity/price directly and rename it or relabel its unit (`correct_stock`), create/edit/remove a bahan non-stok (`non_stock_items`) and read its monthly check (`non_stock_usage_check`), delete a bad `expenses` row (`delete_expense_entry`) |
 
 | `owner` | Reads the money: the `owner_*` report functions, plus the order tables every signed-in account can read. **Writes nothing.** Web only. Holds no PIN and approves no override |
@@ -328,6 +328,8 @@ where the account has it.
 | --- | --- |
 | `profiles` | read own row only; no INSERT/UPDATE/DELETE policy, so clients cannot write |
 | `menus` | staff read; only `superadmin` writes (insert or update); **no DELETE policy** — removal is `is_active = false` |
+| `menu_details` | staff read; no write grant. Writes only through `set_menu_photo` / `set_menu_description`, which check for `admin` or `superadmin` |
+| `storage.objects`, bucket `menu-photos` | `admin` and `superadmin` list, add and remove; **no UPDATE policy**, a picture is never overwritten. Anyone can open a picture by its address, nobody else can list them |
 | `menu_ingredients` | staff read; `admin` and `superadmin` manage |
 | `menu_non_stock_items` | `admin` and `superadmin` read and manage; cashiers see nothing |
 | `non_stock_items` | `admin` and `superadmin` read; only `superadmin` inserts and updates; **no DELETE policy** — removal is `is_active = false`. Purchases go through `record_non_stock_purchase`, never a direct write |
@@ -365,18 +367,19 @@ APK already ships. So this is the one feature where an unauthenticated caller
 writes to the database, and it is built so that the write can only ever be a
 **request** a cashier has to accept.
 
-**What `anon` can do — exactly six functions, nothing else.** `anon` holds no
+**What `anon` can do — exactly seven functions, nothing else.** `anon` holds no
 privilege on any table in `public` (see "Hardening applied"), and the
 migration grants it EXECUTE on:
 
 | Function | Does |
 | --- | --- |
-| `qr_menu(token)` | the table's label, whether ordering is open, and the active, available menu: id, name, price, category. No recipe, no cost, no stock |
+| `qr_menu(token)` | the table's label, whether ordering is open, and the active, available menu: id, name, price, category, and the photo and description an admin set. No recipe, no cost, no stock |
 | `submit_table_order(token, items, name)` | adds a `pending` row to `table_requests` with its lines |
 | `table_request_status(token, request_id)` | reads back one request — needs both the token and the request's random `public_id`. Once accepted, it adds each of **that request's own items'** kitchen state and whether the order is paid; never the rest of the order, another table's lines, or anything after a merge beyond those same items |
 | `table_bill(token)` | the bill for the table the token belongs to, **only while that table is open** (Buka meja or an unpaid order; paying the last bill closes it): this visit's orders, their item names, quantities, notes, amounts, kitchen state, discount, tax and total, and the name on each order. No payment method, member, staff or anything from an earlier group. A photo of the sticker shows nothing once the table is closed |
 | `submit_table_call(token, kind, note)` | adds a `pending` row to `table_calls`: the bill, cutlery, a waiter, ... It never touches orders, stock or the printer |
 | `table_call_status(token, call_ids)` | whether requests are offered now, and the status of the calls whose random `public_id` the phone holds |
+| `table_replies(token, request_ids, call_ids)` | the cashier's messages about the orders and requests whose random `public_id` the phone holds, and only when they belong to the token's own table. At most 10 ids of each. Nothing about who wrote it |
 
 Every other new function has EXECUTE revoked from `anon` by name, because this
 project's default privileges give `anon` EXECUTE on new functions (the same
@@ -431,6 +434,19 @@ control characters replaced: they are printed on an ESC/POS kitchen ticket,
 where `ESC`/`GS` bytes are printer commands. The cashier app renders them as
 `Text` and the customer page with `textContent`, so markup in a menu name or a
 rejection reason is shown, not interpreted.
+
+**A cashier's reply reaches only the phone it is for.** The proof is the same as
+for a status: the table's token and the random id given to that phone when it
+sent something. Someone else at the table, or a photographed sticker, sees
+nothing. Replies are cleaned like other free text, at most 120 characters, and
+stop being served once the order is paid (or 3 hours after sending).
+
+**Menu photos are the only files anyone can upload.** The bucket takes WebP and
+JPEG up to 500 KB, so nothing that can carry a script (SVG, HTML), and only under
+the names the app makes. The customer page builds a picture's address itself from
+a name it has checked against that pattern; it never uses an address from the
+database. Pictures are drawn again on the device first, which removes the
+location and camera data a phone puts in them.
 
 **Combining tables is a staff action.** `merge_orders` checks
 `caller_role()` (cashier, admin, superadmin), locks both orders, and refuses

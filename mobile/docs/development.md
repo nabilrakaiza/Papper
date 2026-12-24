@@ -120,6 +120,9 @@ and test accounts live in `.env.test.local`, which is gitignored.
 - **`accounts`** only (re)creates the test accounts and sets their roles, for
   when the data is fine but an account is missing.
 
+The stack includes Storage, for menu photos (`[storage]` in
+`supabase/config.toml`). The first `up` after that change downloads its image.
+
 The cashier and kitchen screens need the Android app, and the normal APK can't
 use the test stack: it is built against the live project, and release builds
 refuse plain `http`. The `test` profile in `eas.json` builds **Papper Test**
@@ -186,13 +189,16 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures.sql
 psql -v ON_ERROR_STOP=1 -f supabase/tests/members_test.sql
 psql -v ON_ERROR_STOP=1 -f supabase/tests/security_test.sql
 psql -v ON_ERROR_STOP=1 -f supabase/tests/push_test.sql
+psql -v ON_ERROR_STOP=1 -f supabase/tests/replies_test.sql
+psql -v ON_ERROR_STOP=1 -f supabase/tests/menu_details_test.sql
 ```
 
-The last three must end with the notices `all member tests passed`, `all
-security tests passed` (pending accounts, two-step, Buka meja) and `all push
-tests passed`; every check raises on failure. The stubs also stand in for
-`pg_net` and `pg_cron`: pushes are recorded in `net.http_request_queue`, never
-sent. The warnings in the push test are its "push broken" case. The test leaves its menus and members behind, so run it
+The last five must end with the notices `all member tests passed`, `all
+security tests passed` (pending accounts, two-step, Buka meja), `all push
+tests passed`, `all reply tests passed` and `all menu detail tests passed`; every
+check raises on failure. The stubs also stand in for `pg_net` and `pg_cron`
+(pushes are recorded in `net.http_request_queue`, never sent) and for the parts
+of the `storage` schema the photo policies need. The warnings in the push test are its "push broken" case. The test leaves its menus and members behind, so run it
 on a fresh database each time, and **never against the hosted project**.
 
 On macOS, if `postgres` refuses to start with a message about being

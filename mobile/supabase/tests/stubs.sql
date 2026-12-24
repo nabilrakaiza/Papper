@@ -25,3 +25,10 @@ create table cron.job(jobid bigint generated always as identity primary key, job
 create table cron.job_run_details(runid bigint generated always as identity primary key, jobid bigint, end_time timestamptz);
 create function cron.schedule(job_name text, schedule text, command text) returns bigint language sql as
 $$ insert into cron.job(jobname, schedule, command) values ($1, $2, $3) on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command returning jobid $$;
+-- Storage: the bucket and object tables the photo migration writes policies on.
+create schema storage;
+create table storage.buckets(id text primary key, name text not null unique, public boolean default false, file_size_limit bigint, allowed_mime_types text[], created_at timestamptz default now());
+create table storage.objects(id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets(id), name text, owner_id text, metadata jsonb, created_at timestamptz default now(), unique (bucket_id, name));
+alter table storage.objects enable row level security;
+grant usage on schema storage to anon, authenticated;
+grant select, insert, update, delete on storage.objects to anon, authenticated; -- as Supabase does; RLS decides

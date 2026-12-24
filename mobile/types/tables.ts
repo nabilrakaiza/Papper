@@ -43,6 +43,9 @@ export type TableRequestItem = {
   note: string | null;
 };
 
+/** The cashier's last message to the customer who sent an order or a request. */
+export type CustomerReply = { text: string; at: Date };
+
 /** An order a customer sent from a table QR, waiting for the cashier. */
 export type TableRequest = {
   id: number;
@@ -59,6 +62,8 @@ export type TableRequest = {
   tableWasOpen: boolean;
   status: TableRequestStatus;
   createdAt: Date;
+  /** Undefined from a database without replies: the app then offers none. */
+  reply: CustomerReply | null | undefined;
   items: TableRequestItem[];
 };
 
@@ -86,6 +91,8 @@ export type TableCall = {
   status: "pending" | "accepted";
   tableWasOpen: boolean;
   createdAt: Date;
+  /** Undefined from a database without replies: the app then offers none. */
+  reply: CustomerReply | null | undefined;
 };
 
 export type QrSettings = {
@@ -122,6 +129,9 @@ export type KitchenSettings = {
 
 /** Pending requests older than this are expired by the database. */
 export const TABLE_REQUEST_TTL_MINUTES = 10;
+
+/** How long after sending an order a phone still shows it, and so a reply to it. */
+export const REPLY_WINDOW_MINUTES = 180;
 
 /**
  * Why a table takes QR orders right now (table_open_reason, latest in

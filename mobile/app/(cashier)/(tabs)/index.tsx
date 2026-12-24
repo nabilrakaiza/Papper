@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { Printer, Check, RefreshCw, ChefHat, Receipt, Utensils, Pencil, UtensilsCrossed, ShoppingBag, Undo2, QrCode, Bell, BellOff, Combine, MapPin, HandPlatter, Clock } from "lucide-react-native";
+import { Printer, Check, RefreshCw, ChefHat, Receipt, Utensils, Pencil, UtensilsCrossed, ShoppingBag, Undo2, QrCode, Bell, BellOff, Combine, MapPin, HandPlatter, Clock, MessageCircle } from "lucide-react-native";
 import { useOrders } from "../../../context/OrderContext";
 import { usePrinter, PrinterRole } from "../../../context/PrinterContext";
 import { Order } from "../../../types/order";
@@ -33,6 +33,7 @@ import { usePushStatus } from "../../../hooks/usePush";
 import { allowPush } from "../../../lib/push";
 import { TABLE_CALL_NAMES } from "../../../types/tables";
 import TableRequestQueue from "../../../components/TableRequestQueue";
+import { OrderReplySheet } from "../../../components/ReplyBox";
 import ServeSheet from "../../../components/ServeSheet";
 import MergeOrderDialog from "../../../components/MergeOrderDialog";
 import TableStatusSheet from "../../../components/TableStatusSheet";
@@ -56,6 +57,8 @@ type OrderCardProps = {
   onMergePress: (order: Order) => void;
   /** Which table the order is at: fixes a QR order from the wrong table. */
   onMovePress: (order: Order) => void;
+  /** Message the customer. Undefined when no phone is following the order. */
+  onReplyPress?: (order: Order) => void;
   onMuteLines: (keys: string[]) => void;
   mutedLines: Set<string>;
   /** The superadmin's kitchen system switch. Off: no served tracking here. */
@@ -159,6 +162,7 @@ function OrderCard({
   onServePress,
   onMergePress,
   onMovePress,
+  onReplyPress,
   onMuteLines,
   mutedLines,
   kitchenOn,
@@ -217,6 +221,17 @@ function OrderCard({
       {isPaid && (
         <TouchableOpacity hitSlop={8} className={tap} onPress={() => onCorrectPress(order)}>
           <Undo2 size={19} color="#ffffff" />
+        </TouchableOpacity>
+      )}
+
+      {!isPaid && !correcting && onReplyPress && (
+        <TouchableOpacity
+          hitSlop={8}
+          className={tap}
+          accessibilityLabel="Balas pelanggan"
+          onPress={() => onReplyPress(order)}
+        >
+          <MessageCircle size={19} color="#2563eb" />
         </TouchableOpacity>
       )}
 
@@ -434,7 +449,7 @@ function OrderCard({
 
 export default function CashierHomeScreen() {
   const { orders, loading, error, refetch, markItemsSent, markItemsServed, setServedUnits, mergeOrders } = useOrders();
-  const { requests, missed, calls, queueOpen, setQueueOpen, mutedLines, muteLines, settings, tables, kitchenEnabled } =
+  const { requests, missed, calls, queueOpen, setQueueOpen, mutedLines, muteLines, settings, tables, kitchenEnabled, orderReplies, replyToOrder } =
     useTableRequests();
   const push = usePushStatus();
 
@@ -455,6 +470,7 @@ export default function CashierHomeScreen() {
   // live order as the monitor marks lines on another tablet.
   const [serveOrderId, setServeOrderId] = useState<number | null>(null);
   const [mergeSource, setMergeSource] = useState<Order | null>(null);
+  const [replyOrder, setReplyOrder] = useState<Order | null>(null);
   const { cashierPrinter, kitchenPrinter, setPrinter } = usePrinter();
 
   const [printerSelectorVisible, setPrinterSelectorVisible] = useState(false);
@@ -895,6 +911,7 @@ export default function CashierHomeScreen() {
               kitchenOn={kitchenEnabled}
               onMergePress={setMergeSource}
               onMovePress={setMoveOrder}
+              onReplyPress={orderReplies.has(o.id) ? setReplyOrder : undefined}
               onMuteLines={muteLines}
               mutedLines={mutedLines}
             />
@@ -946,6 +963,13 @@ export default function CashierHomeScreen() {
         orders={orders}
         onMerge={(source, target) => mergeOrders(source.id, target.id)}
         onClose={() => setMergeSource(null)}
+      />
+
+      <OrderReplySheet
+        order={replyOrder}
+        reply={(replyOrder && orderReplies.get(replyOrder.id)) ?? null}
+        onSend={replyToOrder}
+        onClose={() => setReplyOrder(null)}
       />
 
       <TableStatusSheet

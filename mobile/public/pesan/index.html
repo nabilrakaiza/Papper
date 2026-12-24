@@ -11,13 +11,17 @@
 <body>
   <!-- The customer's QR ordering page. Plain HTML and JS on purpose: it loads
        in a few kilobytes on a phone, with none of the Expo bundle. It talks to
-       Supabase only through six RPCs, as `anon`; see docs/security.md. -->
+       Supabase only through seven RPCs, as `anon`; see docs/security.md. -->
   <header class="top">
     <div class="brand">Papper</div>
     <div id="table-label" class="table-label"></div>
   </header>
 
   <main id="app">
+    <!-- The cashier's messages about what this phone sent. A new one stays in
+         sight while scrolling, until it is acknowledged. -->
+    <section id="replies" class="replies" role="status" hidden></section>
+
     <!-- What this phone has asked the cashier for (bill, cutlery, ...) and
          whether they have seen it. -->
     <section id="calls" class="calls" role="status" hidden></section>
@@ -112,7 +116,7 @@
     <p class="fineprint">Harga dan ketersediaan yang berlaku ada di daftar pesan. Tutup buku menu ini untuk memesan.</p>
   </div>
 
-  <!-- A dish's photo and description, from details.js. -->
+  <!-- A dish's photo and description: set in the app, or from details.js. -->
   <div id="detail-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="detail-title" hidden>
     <div class="sheet-card">
       <div id="detail-photo" class="detail-photo"><img alt=""></div>
