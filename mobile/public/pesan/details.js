@@ -1,5 +1,6 @@
 // Photos and descriptions on the customer page, by menu id (the same ids as
 // CHOICES in app.js). A menu missing here simply shows its name and price.
+// What an admin sets in the app (Foto & deskripsi) wins over this file.
 // photo: true means foto/<id>.webp (large) and foto/<id>-s.webp (small) exist.
 window.PAPPER_DETAILS = {
   2: { text: "Iga sapi empuk dengan nasi goreng kebuli berempah khas Timur Tengah, lalap, dan sambal.", photo: true },

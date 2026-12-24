@@ -241,6 +241,21 @@ past orders and recipes still resolve, it just stops appearing in ordering,
 availability, restock and recipe pickers. Restoring is the same toggle in
 reverse, from the same screens.
 
+### Photos and descriptions on the customer page
+
+Admin or superadmin, on the website or in the app: **HPP** → **Foto &
+deskripsi** → tap the menu → **Pilih foto** or change the text → **Simpan**. The
+photo is cut to a square from the middle and made smaller by itself. Customers
+see it the next time they open the page.
+
+- **Hapus foto** shows the menu without a photo. **Pakai foto awal** goes back to
+  the photo that came with the website.
+- **Keep the original photos** (on a phone or in Drive). Uploaded photos are in
+  Supabase Storage, which the database backup does not include. If they were
+  lost, the menu would still work, with the website's own photos or none.
+- The free plan holds 1 GB of files. A menu's photo is about 0.15 MB and
+  replacing it removes the old one, so 155 menus stay far below that.
+
 ## Members
 
 Joining is free. Members earn stamps, swap them for a voucher, and get a
@@ -512,6 +527,14 @@ at the top under **Sedang dipakai**; the **Dipakai** chip shows only those.
   Switched on or off with **Permintaan pelanggan** in the queue, reached from
   **Meja** → **Atur pesan QR & permintaan pelanggan**.
 
+- **Answering a customer:** **Balas pelanggan** on a waiting order or a request,
+  or the message icon on the order card once it is accepted (only for orders that
+  came by QR). Tap a quick reply or type, then **Kirim ke pelanggan**. The
+  customer sees it on their phone while the page is open or when they open it
+  again. Their answer comes back as a customer request starting with "Jawaban:".
+  Replying does not accept the order: it still expires after 10 minutes. When
+  rejecting, a reason of your own can be typed too.
+
 - **"N pesanan meja terlewat"** (red bar): orders nobody accepted within 10
   minutes. Open the queue, scroll to **Terlewat**, go to the table, enter the
   order at the till if they still want it, then tap **Sudah dicek**.
@@ -573,6 +596,22 @@ See [troubleshooting.md](troubleshooting.md#a-locked-tablet-does-not-ring).
 `select cron.unschedule('papper-push-tick');` and
 `truncate push_devices;`. Tablets register again when opened, so also
 `revoke execute on function register_push_device(text, text) from authenticated;`
+
+### Rolling out cashier replies and menu photos (20261224140000, 20261224150000)
+
+The older app and customer page keep working with the new database, so in this
+order:
+
+1. Back up, then apply both migrations. The second also creates the `menu-photos`
+   bucket and its policies.
+2. Publish the website: the customer page learns to show replies and uploaded
+   photos, and **Foto & deskripsi** appears in the admin website. Until then a
+   reply would reach nobody.
+3. Install a new APK on the cashier tablets (**Balas pelanggan**) and on admins'
+   phones (**Foto & deskripsi**). It adds native modules for picking and
+   shrinking pictures, so an update without a new APK is not possible.
+
+A customer page opened before step 2 shows neither until it is reloaded.
 
 ### Rolling out customer requests (20261223100000)
 
@@ -716,6 +755,7 @@ from scratch: create a project, run the migrations in filename order, then
 repository. Keep a copy somewhere you control, or the seed is unrecoverable.
 
 Caveats: the baseline has never been replay-verified, and it covers `public`
-only. Auth configuration, Storage and anything outside that schema must be
-recreated by hand. Row data other than the seed is not backed up anywhere in
+only. Auth configuration and anything outside that schema must be recreated by
+hand. The `menu-photos` bucket comes back with its migration, but the pictures in
+it do not: upload them again (HPP → **Foto & deskripsi**). Row data other than the seed is not backed up anywhere in
 this repository — use Supabase's own backups for that.

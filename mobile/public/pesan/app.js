@@ -1,9 +1,9 @@
 // The customer's QR ordering page.
 //
 // Reads the table token from ?t=, shows that table's menu, and sends the cart
-// to the cashier's queue. Everything goes through six Supabase RPCs as the
+// to the cashier's queue. Everything goes through seven Supabase RPCs as the
 // anonymous role (qr_menu, submit_table_order, table_request_status,
-// table_bill, submit_table_call, table_call_status), which
+// table_bill, submit_table_call, table_call_status, table_replies), which
 // check the token themselves and take prices from the menu, never from here.
 // Nothing this page sends is trusted; see docs/security.md#table-qr-ordering.
 //
@@ -17,6 +17,9 @@
   var storageKey = "papper_pesan_" + token;
   var POLL_MS = 5000;
   var BILL_POLL_MS = 15000;
+  var REPLY_POLL_MS = 10000;
+  var sentKey = "papper_terkirim_" + token;
+  var readKey = "papper_balasan_" + token;
   var callsKey = "papper_panggil_" + token;
   var nameKey = "papper_nama";
 
@@ -36,7 +39,13 @@
     callsAvailable: false,
     calls: [], // what this phone asked for: { id, kind, note, status }
     callKind: null,
+    callPrefix: "", // "Jawaban: " while answering the cashier
     callTimer: null,
+    replies: [], // the cashier's messages: { kind, id, call_kind, text, at }, newest first
+    replyTimer: null,
+    watching: null, // the order the status view shows
+    lastStatus: null, // and the last answer about it
+    badPhotos: {}, // uploaded photos that did not load
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -69,6 +78,7 @@
     $("cart-bar").hidden = view !== "menu" || cartCount() === 0 || !state.canOrder;
     state.view = view;
     renderCalls();
+    renderReplies();
     // The status view re-renders on every poll; ask for the bill at most every
     // few seconds, not each time.
     if (view !== "menu" && view !== "status") {
@@ -197,25 +207,56 @@
 
   // --- photos and descriptions ----------------------------------------------
 
+  // What an admin set in the app comes with the menu (item.description and
+  // item.photo, see docs/database.md#menu-details): "" means none on purpose.
+  // A dish without them uses this folder's own files.
   var DETAILS = window.PAPPER_DETAILS || {};
+  var PHOTO_BASE = config.supabaseUrl + "/storage/v1/object/public/menu-photos/";
+  var PHOTO_NAME = /^\d+\/[0-9a-f]{32}\.(webp|jpg)$/;
   var detailItem = null;
   var afterDetail = null; // what to do once the sheet has closed
 
-  function photoUrl(id, small) {
-    return "foto/" + id + (small ? "-s" : "") + ".webp";
+  // { text, photo: { small, large } or null }
+  function detailsOf(item) {
+    var own = DETAILS[item.id] || {};
+    var photo = own.photo ? { small: "foto/" + item.id + "-s.webp", large: "foto/" + item.id + ".webp" } : null;
+    if (item.photo === "") {
+      photo = null;
+    } else if (PHOTO_NAME.test(item.photo || "") && !state.badPhotos[item.photo]) {
+      photo = { small: PHOTO_BASE + item.photo.replace(/\.(webp|jpg)$/, "-s.$1"), large: PHOTO_BASE + item.photo };
+    }
+    return { text: typeof item.description === "string" ? item.description : own.text || "", photo: photo };
   }
 
+  // The small photo in the list. One that does not load gives way to this
+  // folder's own, or to nothing: the dish itself always shows.
+  function thumbnail(item, photo) {
+    var img = el("img", { loading: "lazy", alt: "", width: "76", height: "76" });
+    img.addEventListener("error", function () {
+      if (item.photo) state.badPhotos[item.photo] = true;
+      var other = detailsOf(item).photo;
+      if (other && img.getAttribute("src") !== other.small) img.src = other.small;
+      else if (img.parentNode) img.parentNode.removeChild(img);
+    });
+    img.src = photo.small;
+    return img;
+  }
+
+  $("detail-photo").firstElementChild.addEventListener("error", function () {
+    this.removeAttribute("src"); // the small one behind it stays
+  });
+
   function openDetail(item) {
-    var more = DETAILS[item.id];
+    var more = detailsOf(item);
     detailItem = item;
     $("detail-photo").hidden = !more.photo;
     if (more.photo) {
       // The small one is already here; show it until the large one is.
-      $("detail-photo").style.backgroundImage = "url(" + photoUrl(item.id, true) + ")";
-      $("detail-photo").firstElementChild.src = photoUrl(item.id, false);
+      $("detail-photo").style.backgroundImage = "url(" + more.photo.small + ")";
+      $("detail-photo").firstElementChild.src = more.photo.large;
     }
     $("detail-title").textContent = item.name;
-    $("detail-text").textContent = more.text || "";
+    $("detail-text").textContent = more.text;
     $("detail-price").textContent = rupiah(item.price);
     $("detail-add").disabled = !state.canOrder;
     $("detail-add").hidden = !!AT_CASHIER[item.id];
@@ -495,9 +536,9 @@
   // Name, price, and what we have of a photo and a description. Tapping it
   // shows both in full.
   function menuRow(item) {
-    var more = DETAILS[item.id] || {};
+    var more = detailsOf(item);
     var about = el(more.text || more.photo ? "button" : "div", { className: "about" }, [
-      more.photo ? el("img", { loading: "lazy", alt: "", width: "76", height: "76", src: photoUrl(item.id, true) }) : null,
+      more.photo ? thumbnail(item, more.photo) : null,
       el("span", { className: "about-text" }, [
         el("span", { className: "name", text: item.name }),
         more.text ? el("span", { className: "about-line", text: more.text }) : null,
@@ -679,6 +720,8 @@
         // So a second round does not ask again.
         localStorage.setItem(nameKey, $("customer-name").value.trim());
       } catch (e) { /* private mode */ }
+      remember("order", res.request_id);
+      refreshReplies();
       watchStatus(res.request_id);
     }).catch(function () {
       button.disabled = false;
@@ -725,6 +768,7 @@
   }
 
   function renderStatus(res) {
+    state.lastStatus = res;
     var s = STATUS[res.status] || STATUS.pending;
     var items = res.items || [];
     // The cashier moved this order to another table (or off tables). Only the
@@ -750,10 +794,16 @@
       }
     }
 
+    // It ran out of time while the cashier was waiting for an answer.
+    if (res.status === "expired" && state.replies.some(function (r) { return r.id === state.watching; })) {
+      s = ["⌛", "Pesanan ini belum diproses", "Baca pesan dari kasir di atas, lalu kirim pesanan baru atau panggil pelayan."];
+    }
+
     $("status-icon").textContent = s[0];
     $("status-title").textContent = s[1];
     $("status-body").textContent =
-      res.status === "rejected" && res.reject_reason ? "Alasan: " + res.reject_reason + ". " + s[2] : s[2];
+      res.status === "rejected" && res.reject_reason
+        ? "Alasan: " + res.reject_reason + (/[.!?]$/.test(res.reject_reason) ? " " : ". ") + s[2] : s[2];
 
     var lines = $("status-lines");
     lines.textContent = "";
@@ -791,6 +841,7 @@
 
   function watchStatus(requestId) {
     stopPolling();
+    state.watching = requestId;
     var tick = function () {
       rpc("table_request_status", { p_token: token, p_request_id: requestId })
         .then(function (res) {
@@ -1020,10 +1071,119 @@
         }).map(function (c) { return byId[c.id] || c; });
         saveCalls();
         renderCalls();
+        renderReplies();
         if (state.calls.some(callIsOpen)) again(POLL_MS);
       })
       .catch(function () {
         if (state.calls.some(callIsOpen)) again(POLL_MS * 2);
+      });
+  }
+
+  // --- replies from the cashier ---------------------------------------------
+  //
+  // One short message about an order or a request this phone sent, from
+  // table_replies. Asked for on every view, not only the status, since the
+  // customer may be back in the menu. A new one stays in sight while scrolling
+  // until "Oke"; then it rests at the top until closed, the order is paid, or
+  // three hours have passed. The answer is a new order or a request.
+
+  function readSaved(key, otherwise) {
+    try { return JSON.parse(localStorage.getItem(key)) || otherwise; } catch (e) { return otherwise; }
+  }
+
+  function save(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* private mode */ }
+  }
+
+  // Kept here too, for a browser that refuses localStorage.
+  var sent = readSaved(sentKey, []); // { kind: "order" | "call", id, at }
+  var read = readSaved(readKey, {}); // a reply's time -> "read" or "closed"
+  if (!Array.isArray(sent)) sent = [];
+
+  function remember(kind, id) {
+    if (sent.some(function (s) { return s.id === id; })) return;
+    sent.push({ kind: kind, id: id, at: Date.now() });
+    save(sentKey, sent);
+  }
+
+  function sentIds(kind) {
+    return sent.filter(function (s) { return s.kind === kind; }).map(function (s) { return s.id; }).slice(-10);
+  }
+
+  function markReply(reply, how) {
+    read[reply.at] = how;
+    save(readKey, read);
+    renderReplies();
+  }
+
+  function replyClock(at) {
+    var d = new Date(at);
+    return ("0" + d.getHours()).slice(-2) + "." + ("0" + d.getMinutes()).slice(-2);
+  }
+
+  function renderReplies() {
+    var box = $("replies");
+    var here = state.view === "menu" || state.view === "cart" || state.view === "status";
+    var shown = state.replies.filter(function (r) { return read[r.at] !== "closed"; });
+    box.textContent = "";
+    box.hidden = !here || shown.length === 0;
+    box.classList.toggle("stay", shown.some(function (r) { return !read[r.at]; }));
+    shown.forEach(function (reply) {
+      var isNew = !read[reply.at];
+      var about = reply.kind !== "call" ? "Pesanan Anda"
+        : reply.call_kind === "other" ? "Permintaan Anda" : callInfo(reply.call_kind).name;
+      box.appendChild(el("div", { className: "reply" + (isNew ? " reply-new" : "") }, [
+        el("div", { className: "reply-head" }, [
+          el("span", { text: "💬 Pesan dari kasir · " + replyClock(reply.at) }),
+          isNew ? null : el("button", {
+            className: "call-dismiss", text: "×", "aria-label": "Tutup pesan",
+            onclick: function () { markReply(reply, "closed"); },
+          }),
+        ]),
+        el("p", { text: reply.text }),
+        el("small", { text: "Tentang: " + about + (state.callsAvailable ? "" : ". Untuk menjawab, panggil pelayan kami.") }),
+        el("div", { className: "reply-actions" }, [
+          state.callsAvailable ? el("button", { text: "Jawab", onclick: function () { answer(reply); } }) : null,
+          isNew ? el("button", { className: "reply-ok", text: "Oke", onclick: function () { markReply(reply, "read"); } }) : null,
+        ]),
+      ]));
+    });
+  }
+
+  // The answer goes to the cashier as a request, marked as one.
+  function answer(reply) {
+    markReply(reply, "read");
+    openCalls();
+    pickCall({ kind: "other", icon: "💬", name: "Jawab kasir", hint: "Kasir: " + reply.text, prefix: "Jawaban: " });
+  }
+
+  function refreshReplies() {
+    if (state.replyTimer) { clearTimeout(state.replyTimer); state.replyTimer = null; }
+    var again = function (ms) {
+      if (state.replyTimer) clearTimeout(state.replyTimer);
+      state.replyTimer = document.hidden ? null : setTimeout(refreshReplies, ms);
+    };
+    sent = sent.filter(function (s) { return s && Date.now() - s.at < MAX_WATCH_MS; });
+    if (!sent.length) return;
+    rpc("table_replies", { p_token: token, p_request_ids: sentIds("order"), p_call_ids: sentIds("call") })
+      .then(function (res) {
+        var had = state.replies.map(function (r) { return r.at; });
+        var seen = {};
+        // Two rounds on one order carry the same message: show it once.
+        state.replies = ((res && res.replies) || []).filter(function (r) {
+          if (seen[r.at]) return false;
+          return (seen[r.at] = true);
+        });
+        renderReplies();
+        // An expired order is not asked about again, and its text depends on this.
+        if (state.view === "status" && state.lastStatus.status === "expired") renderStatus(state.lastStatus);
+        var fresh = state.replies.some(function (r) { return !read[r.at] && had.indexOf(r.at) < 0; });
+        if (fresh && navigator.vibrate) navigator.vibrate(200);
+        if (res && res.more) again(REPLY_POLL_MS);
+      })
+      .catch(function (e) {
+        // 404: a database without replies yet. There is nothing to wait for.
+        if (e.message !== "HTTP 404") again(REPLY_POLL_MS * 2);
       });
   }
 
@@ -1041,6 +1201,8 @@
   // must not send someone to the table.
   function pickCall(info) {
     state.callKind = info ? info.kind : null;
+    state.callPrefix = (info && info.prefix) || "";
+    $("call-note").maxLength = NOTE_MAX - state.callPrefix.length;
     $("call-title").textContent = info ? info.icon + " " + info.name : "Butuh apa?";
     $("call-kinds").hidden = !!info;
     $("call-form").hidden = !info;
@@ -1059,7 +1221,8 @@
     var kind = state.callKind;
     var note = $("call-note").value.trim();
     if (!kind || $("call-send").disabled) return;
-    if (kind === "other" && !note) { callError(CALL_REASONS.note_required); return; }
+    if (kind === "other" && !note) { callError(state.callPrefix ? "Tulis dulu jawaban Anda." : CALL_REASONS.note_required); return; }
+    note = note && state.callPrefix + note;
     $("call-send").disabled = true;
     $("call-error").hidden = true;
     rpc("submit_table_call", { p_token: token, p_kind: kind, p_note: note || null })
@@ -1073,6 +1236,8 @@
           state.calls.push({ id: res.call_id, kind: kind, note: note || null, status: res.status });
         }
         saveCalls();
+        remember("call", res.call_id);
+        refreshReplies();
         closeCalls();
         renderCalls();
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1101,6 +1266,7 @@
     if (document.hidden) return;
     refreshBill();
     refreshCalls();
+    refreshReplies();
   });
 
   // --- start ---------------------------------------------------------------
@@ -1197,6 +1363,10 @@
       refreshCalls();
       var saved = null;
       try { saved = localStorage.getItem(storageKey); } catch (e) { /* ignore */ }
+      // Sent before this page remembered them, or by an older copy of it.
+      if (saved) remember("order", saved);
+      state.calls.forEach(function (c) { remember("call", c.id); });
+      refreshReplies();
       if (saved) watchStatus(saved);
       else showMenu();
     })

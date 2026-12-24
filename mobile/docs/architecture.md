@@ -86,6 +86,7 @@ app/
     members.tsx            hidden tab reached from Penjualan: member list and history, the promo planner and log (`components/member/PromoPlanner.tsx`), consenting-member export; superadmin: member settings, promos, erase
     purchase.tsx           expense history
     cogs/index.tsx         menu list with cost of goods; superadmin: create/remove menus
+    menu-details.tsx       photo and description of each menu on the customer page (reached from HPP)
     cogs/[id].tsx          per-item recipe editor; id === 'new' is the create-menu form; name, price, category and cost mode are superadmin-only
     ringkasan.tsx          superadmin only, first tab: summary of sales, tables and QR, stock, bahan non-stok, kitchen, member promo, with a "Perlu perhatian" list
     kitchen-alarm.tsx      superadmin: the kitchen system switch and the slow-line alarm (reached from Profil and Ringkasan)
@@ -169,7 +170,8 @@ printers.
 
 **`TableRequestContext`** — cashier screens only (`app/(cashier)/_layout.tsx`).
 The pending QR table requests, kept live over realtime, with
-`accept` / `reject` / `setEnabled` over the staff RPCs, and the cashier alarms
+`accept` / `reject` / `setEnabled` and the replies to customers
+(`replyToRequest` / `replyToOrder` / `replyToCall`) over the staff RPCs, and the cashier alarms
 (below), which live here so they keep running on every cashier screen. The
 kitchen/bar monitor has `OrderContext` only (`app/(kitchen)/_layout.tsx`).
 
@@ -374,7 +376,7 @@ so it is served by the same Vercel deployment as the web app, at
 `/pesan/?t=<token>`; Vercel serves files before applying the SPA rewrite. It
 needs the Supabase URL and publishable key, which it cannot read from
 `EXPO_PUBLIC_*`, so `scripts/writePesanConfig.js` writes `dist/pesan/config.js`
-after the export (`npm run build:web`). It calls the six anon RPCs with plain
+after the export (`npm run build:web`). It calls the seven anon RPCs with plain
 `fetch`, polls `table_request_status` after sending (see
 [Kitchen status](#kitchen-status) for what it shows once accepted), and keeps
 the request id in `localStorage` so a reload shows the status again. Categories
@@ -403,13 +405,40 @@ for every dish. Only the page asks; the database does not refuse an order
 without an answer.
 Keep the longest answer within the 120 characters the server keeps of a note.
 
+<a id="menu-photos"></a>
 Dishes can have a photo and a description, shown small in the list and in full
-when tapped. Both live in the page, not the database: `public/pesan/details.js`
-holds the text by menu id, and `photo: true` there means `foto/<id>.webp` (up to
-900 px, square) and `foto/<id>-s.webp` (176 px) exist. A dish missing from the file
-shows its name and price as before. As with `CHOICES`, a dish deleted and made
-again needs its new id. A change here only needs the website published, not a
-new app.
+when tapped. They come from two places, the first one that says something wins:
+
+1. **What an admin set in the app** (HPP → **Foto & deskripsi**,
+   `app/(admin)/(tabs)/menu-details.tsx`), stored in
+   [`menu_details`](database.md#menu-details) and the public Storage bucket
+   `menu-photos`. `qr_menu` carries it, so the page makes no extra request, and
+   a change shows the next time a customer opens the page. Nothing is published.
+2. **The page's own files.** `public/pesan/details.js` holds the text by menu
+   id, and `photo: true` there means `foto/<id>.webp` (up to 900 px, square) and
+   `foto/<id>-s.webp` (176 px) exist. As with `CHOICES`, a dish deleted and made
+   again needs its new id. A change here needs the website published.
+
+A photo that does not load gives way to the page's own file, then to nothing;
+the dish itself always shows and can be ordered. The app makes both sizes on the
+device before uploading (`lib/menuPhoto.ts`, `menuPhoto.web.ts` in a browser): a
+centred square, 900 px and 176 px, WebP (JPEG where the browser cannot write
+WebP). Drawing the picture again also drops its location and camera data. Every
+photo gets a new random name, so both files are cached for a year. Desktop
+Chrome cannot read an iPhone's HEIC file and the screen says so; the same photo
+can be uploaded from a phone, or saved as JPG first.
+
+<a id="cashier-replies"></a>
+**The cashier can answer a customer** with one short message (120 characters,
+`components/ReplyBox.tsx`): on a waiting order, on a customer request, or on the
+order card after accepting. The quick replies only fill the box, so they can be
+changed before sending. A new message replaces the last one. It does not accept
+or finish anything, and a waiting order still expires after 10 minutes. The page
+asks `table_replies` while it is open (`refreshReplies` in `app.js`), keeps a new
+message in sight until **Oke**, and shows it again after a reload. **Jawab** sends
+a customer request of kind `other` that starts with "Jawaban:", so it rings and
+queues like any other; there is no chat. A message disappears once the order is
+paid, 30 minutes after its request is closed, or 3 hours after it was sent.
 
 The buffets (`AT_CASHIER` in `app.js`) need 20 people and a day's notice, and
 Suki & Grill is arranged with the cashier, so they say **Pesan lewat kasir**

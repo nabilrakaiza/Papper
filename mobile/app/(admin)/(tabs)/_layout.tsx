@@ -103,6 +103,8 @@ export default function AdminTabLayout() {
       <Tabs.Screen name="kitchen-alarm" options={{ href: null }} />
       {/* Members, stamps and the monthly promo, reached from Penjualan. */}
       <Tabs.Screen name="members" options={{ href: null }} />
+      {/* Photos and descriptions on the customer page, reached from HPP. */}
+      <Tabs.Screen name="menu-details" options={{ href: null }} />
     </Tabs>
   );
 }

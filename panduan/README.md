@@ -116,4 +116,10 @@ show the free membership and its voucher. They come from the web build against
 the local test stack with invented members and orders: K at 600 px through a
 temporary route under `app/(admin)`, deleted afterwards, A and S at 412 px, O-08
 at desktop width.
+
+K-19, K-20 and K-31 (retaken) and the new K-33, P-11, A-15 and A-16 show the
+cashier's replies and the photo and description screen, taken the same way: K at
+600 px, P and A at 412 px. For the A photos the sample menus were renamed for a
+moment, so that names, photos and texts belong together.
+
 S-14 is the older photo, cropped to leave out the old member settings.

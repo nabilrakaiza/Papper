@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, router } from "expo-router";
-import { Search, X, Pencil, Plus, Trash2, RotateCcw } from "lucide-react-native";
+import { Search, X, Pencil, Plus, Trash2, RotateCcw, Camera } from "lucide-react-native";
 import { supabase } from "@/lib/supabase";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { useAuth } from "../../../../context/AuthContext";
@@ -426,15 +426,24 @@ export default function CogsScreen() {
       {/* Header */}
       <View className="flex-row items-center justify-between px-5 pt-4 pb-3">
         <Text className="text-2xl font-black text-gray-900">HPP</Text>
-        {isSuperadmin && (
+        <View className="flex-row items-center gap-2">
           <TouchableOpacity
-            onPress={() => router.push("/(admin)/(tabs)/cogs/new")}
-            className="flex-row items-center gap-1 bg-blue-500 rounded-xl px-3 py-2"
+            onPress={() => router.push("/(admin)/(tabs)/menu-details")}
+            className="flex-row items-center gap-1 bg-blue-50 rounded-xl px-3 py-2"
           >
-            <Plus size={14} color="white" />
-            <Text className="text-xs font-extrabold text-white">Menu Baru</Text>
+            <Camera size={14} color="#1d4ed8" />
+            <Text className="text-xs font-extrabold text-blue-700">Foto & deskripsi</Text>
           </TouchableOpacity>
-        )}
+          {isSuperadmin && (
+            <TouchableOpacity
+              onPress={() => router.push("/(admin)/(tabs)/cogs/new")}
+              className="flex-row items-center gap-1 bg-blue-500 rounded-xl px-3 py-2"
+            >
+              <Plus size={14} color="white" />
+              <Text className="text-xs font-extrabold text-white">Menu Baru</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       {!!error && (
