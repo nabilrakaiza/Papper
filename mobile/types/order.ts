@@ -67,7 +67,7 @@ export type OrderItem = {
 /**
  * A member benefit that takes rupiah off one line:
  * - `tumbler` — the member brought their tumbler, a few thousand off one drink
- * - `reward` — a full stamp card, one drink or dessert free up to the cap
+ * - `reward` — a full stamp card, a voucher: up to the cap off one item
  * - `birthday` — the yearly birthday treat, up to the same cap
  * - `welcome` — the drink of the old paid package; like `tumbler`, no longer given
  * - `promo` — a member promo planned by the superadmin (member_promos)

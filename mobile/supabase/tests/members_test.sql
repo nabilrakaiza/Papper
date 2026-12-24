@@ -34,7 +34,9 @@ insert into menus (name, price, category, available, is_active) values
   ('T Steak',       120000, 'Steak',     true, true),
   ('T Pas 100',     100000, 'Steak',     true, true),
   ('T Teh',         15000,  'Drinks',    true, true),
-  ('T Nasi',        20000,  'Nasi',      true, true);
+  ('T Nasi',        20000,  'Nasi',      true, true),
+  ('T Paket',       90000,  'Paketan',   true, true),
+  ('T Extra',       6000,   'Additions', true, true);
 
 create or replace function t_ok(p_cond boolean, p_msg text) returns void
 language plpgsql as $$
@@ -141,12 +143,20 @@ end $$;
 do $$
 declare v member_settings := (select x from member_settings x);
 begin
-  perform t_ok(v.stamp_every = 50000 and v.stamps_per_reward = 15 and v.reward_cap = 40000,
-               '1 stamp per 50000, 15 stamps a reward, capped at 40000');
-  perform t_ok('Pastry' = any (v.reward_categories) and 'Dessert' = any (v.reward_categories), 'pastries count as a reward');
-  perform t_ok(v.birthday_min_spend = 100000, 'birthday treat needs an order of 100000');
+  perform t_ok(v.stamp_every = 100000 and v.stamps_per_reward = 10 and v.reward_cap = 40000,
+               '1 stamp per 100000, 10 stamps a voucher, worth 40000');
+  perform t_ok(not v.reward_categories && array['Pastry', 'Paketan', 'Additions'], 'no voucher on pastries, packages or add-ons');
+  perform t_ok(v.reward_categories @> array['Nasi', 'Ayam', 'Sapi', 'Udang', 'Ikan', 'Steak', 'Burger', 'Pasta', 'Snacks',
+                                            'Coffee', 'Drinks', 'Milkshake', 'Juice', 'Dessert'], 'but on everything else');
+  perform t_ok(v.birthday_min_spend = 200000, 'birthday voucher needs an order of 200000');
   perform t_ok(v.membership_menu_id is null, 'nothing is sold as a membership');
 end $$;
+
+-- The mechanics below are tested at other rates than the cafe's, which also
+-- shows that the settings are what decides. The cafe's own come last.
+reset role;
+update member_settings set stamp_every = 50000, stamps_per_reward = 15, birthday_min_spend = 100000;
+set role authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Stamps: one per full 50000 of the final total
@@ -244,10 +254,10 @@ begin
   perform t_ok((t_card(m)->>'stamps')::int = 16 and (t_card(m)->>'reward_available')::boolean, 'reward available at 16');
 
   o := t_order(m, array['T Kue Mahal', 'T Nasi', 'T Croissant']);
-  perform t_ok(t_apply(o, 'T Nasi', 'reward')->>'reason' = 'not_eligible', 'reward not on food');
-  r := t_apply(o, 'T Croissant', 'reward');
-  perform t_ok((r->>'amount')::int = 25000, 'reward on a pastry');
-  r := remove_member_benefit(t_item(o, 'T Croissant'));
+  perform t_ok(t_apply(o, 'T Croissant', 'reward')->>'reason' = 'not_eligible', 'reward not on a pastry');
+  r := t_apply(o, 'T Nasi', 'reward');
+  perform t_ok((r->>'amount')::int = 20000, 'reward on food');
+  r := remove_member_benefit(t_item(o, 'T Nasi'));
   perform t_ok((t_card(m)->>'stamps')::int = 16, 'removing it returns the stamps');
   r := t_apply(o, 'T Kue Mahal', 'reward');
   perform t_ok((r->>'amount')::int = 40000, 'reward capped at 40000 on a 55000 dessert');
@@ -691,8 +701,58 @@ begin
   update member_settings set stamp_every = 25000;
   perform t_ok((select stamp_every from member_settings) = 25000, 'and the rupiah per stamp');
   perform t_raises('update member_settings set stamp_every = 0', 'which cannot be zero');
-  update member_settings set stamp_every = 50000;
+  update member_settings set stamp_every = 100000, stamps_per_reward = 10, birthday_min_spend = 200000;
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- The voucher at the cafe's own rates
+-- ---------------------------------------------------------------------------
+
+reset role;
+select set_config('request.jwt.claim.sub', (select id::text from profiles where role = 'cashier' limit 1), false);
+set role authenticated;
+do $$
+declare
+  today date := (now() at time zone 'Asia/Jakarta')::date;
+  m bigint; o bigint; i int; r jsonb;
+begin
+  m := (register_member('Voucher', '081200000020', make_date(1992, extract(month from today)::int, least(extract(day from today)::int, 28)), false, true)->>'member_id')::bigint;
+
+  o := t_order(m, array['T Pas 100'], 1, 0); perform t_pay(o);       -- 99000
+  perform t_ok((t_card(m)->>'stamps')::int = 0, '99000 earns none');
+  o := t_order(m, array['T Pas 100'], 0, 0); perform t_pay(o);       -- 100000
+  perform t_ok((t_card(m)->>'stamps')::int = 1, 'exactly 100000 earns 1');
+
+  -- Birthday: 200000 of menu prices, the voucher's item included.
+  o := t_order(m, array['T Steak', 'T Kue Mahal', 'T Nasi']);        -- 195000
+  perform t_ok(t_apply(o, 'T Steak', 'birthday')->>'reason' = 'min_spend', '195000 is under the birthday minimum');
+  insert into order_items (order_id, menu_id, name, price, quantity, print_batch)
+  select o, id, name, 5000, 1, 1 from menus where name = 'T Extra';  -- 200000
+  perform t_ok(t_apply(o, 'T Extra', 'birthday')->>'reason' = 'not_eligible', 'no voucher on an add-on');
+  perform t_ok((t_apply(o, 'T Steak', 'birthday')->>'amount')::int = 40000, 'on a 120000 steak: 40000 off, the customer pays 80000');
+  perform t_ok(t_pay(o) = 176000, 'and pays tax on what is left');
+  perform t_ok((t_card(m)->>'stamps')::int = 2, 'stamps follow what was paid: 176000 earns 1');
+
+  for i in 1..7 loop
+    o := t_order(m, array['T Pas 100'], 0, 0); perform t_pay(o);
+  end loop;
+  perform t_ok((t_card(m)->>'stamps')::int = 9 and not (t_card(m)->>'reward_available')::boolean, '9 stamps: not yet');
+  o := t_order(m, array['T Pas 100'], 0, 0); perform t_pay(o);
+  perform t_ok((t_card(m)->>'reward_available')::boolean, '10 stamps: a voucher');
+
+  o := t_order(m, array['T Teh', 'T Croissant', 'T Paket']);
+  update order_items set quantity = 2 where id = t_item(o, 'T Teh');
+  perform t_ok(t_apply(o, 'T Croissant', 'reward')->>'reason' = 'not_eligible', 'no voucher on a pastry');
+  perform t_ok(t_apply(o, 'T Paket', 'reward')->>'reason' = 'not_eligible', 'no voucher on a package');
+  r := t_apply(o, 'T Teh', 'reward');
+  perform t_ok((r->>'amount')::int = 15000, 'two 15000 teas: one is free, not both');
+  perform t_ok(t_apply(o, 'T Teh', 'reward')->>'reason' = 'already_applied'
+               and (t_card(m)->>'stamps')::int = 0, 'and the whole voucher is spent');
+end $$;
+
+reset role;
+select set_config('request.jwt.claim.sub', (select id::text from profiles where role = 'superadmin' limit 1), false);
+set role authenticated;
 
 -- Erasing a member clears both consents along with the data.
 do $$

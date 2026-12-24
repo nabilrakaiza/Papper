@@ -452,40 +452,66 @@ dulu sebelum menerima uang: <b>"Pesanan belum semua diproses"</b>, dengan rincia
 </div>
 
 <h2>Member dan promo</h2>
-<p>Member mendapat stempel, reward, hadiah ulang tahun, diskon tumbler, dan promo bulanan. Semua benefit dipasang
-di <b>panel member</b> pada layar pembayaran.</p>
+<p>Menjadi member <b>gratis</b> dan tidak ada masa berlakunya. Member mengumpulkan stempel, mendapat voucher ulang tahun,
+dan bisa memakai promo bulanan jika sedang ada. Semuanya dipasang di <b>panel member</b> pada layar pembayaran.</p>
+<table>
+  <tr><th>Benefit</th><th>Aturannya</th></tr>
+  <tr><td>Stempel</td><td>1 stempel tiap kelipatan Rp 100.000 dari total yang dibayar. 10 stempel = 1 voucher.</td></tr>
+  <tr><td>Voucher ulang tahun</td><td>1 voucher, dari 7 hari sebelum sampai 7 hari sesudah ulang tahun. Minimal pesanan Rp 200.000.</td></tr>
+  <tr><td>Voucher</td><td>Rp 40.000 untuk <b>1 porsi dari 1 menu</b>. Tidak berlaku untuk pastry, paketan, dan tambahan.</td></tr>
+  <tr><td>Promo bulanan</td><td>Tidak selalu ada. Aturannya tertulis di panel member.</td></tr>
+</table>
+<p>Angka di atas bisa diubah superadmin. Yang berlaku selalu yang tertulis di panel member.</p>
 
 <h3>Menautkan member ke pesanan</h3>
 <ol class="langkah">
   <li>Di layar pembayaran, isi nomor WhatsApp di kotak <span class="t">No. WhatsApp member</span>, lalu tekan
     tombol cari. Bisa juga sejak Order Baru (bab 5).</li>
-  <li>Panel member terbuka: nama, status (<b>Aktif s/d …</b>, <b>Berakhir</b>, atau <b>Belum aktif</b>), stempel,
-    hadiah ulang tahun, dan promo bulan ini.</li>
+  <li>Panel member terbuka: nama, stempel, voucher ulang tahun, dan promo bulan ini.</li>
   <li><span class="t">Lepas</span> melepas member dari pesanan.</li>
 </ol>
-<foto id="K-27">Panel member di layar pembayaran, dengan pilihan benefit per item</foto>
+<div class="awas">
+  <b>Tautkan member sebelum pesanan dibayar.</b>
+  Stempel diberikan saat pesanan lunas. Member tidak bisa ditambahkan ke pesanan yang sudah lunas.
+</div>
+<foto id="K-27">Panel member di layar pembayaran, dengan pilihan voucher per item</foto>
 
 <h3>Memasang benefit</h3>
 <p>Di bawah <b>Benefit per item</b>, setiap item yang boleh diberi benefit punya tombolnya sendiri, lengkap dengan
 potongannya. Tekan sekali untuk memasang. Tekan <span class="t">Hapus</span> di item itu untuk melepasnya lagi.</p>
 <table>
   <tr><th>Tombol</th><th>Kapan muncul</th></tr>
-  <tr><td>Paket member</td><td>Pesanan berisi menu <b>Member Baru</b>. Satu minuman gratis untuk member baru.</td></tr>
-  <tr><td>Reward member</td><td>Stempel sudah penuh (<b>Reward tersedia</b>). Satu minuman atau dessert gratis sampai batas reward.</td></tr>
-  <tr><td>Ultah member</td><td>Dalam periode ulang tahun member (<b>Hadiah ulang tahun bisa dipakai sekarang</b>). Sekali setahun.</td></tr>
-  <tr><td>Diskon tumbler</td><td>Satu minuman per pesanan, hanya jika diisi ke tumbler milik member.</td></tr>
+  <tr><td>Voucher stempel</td><td>Stempel sudah cukup (<b>Voucher tersedia</b>). Memakai 10 stempel.</td></tr>
+  <tr><td>Voucher ultah</td><td>Dalam periode ulang tahun dan pesanan sudah mencapai minimal belanja
+    (<b>Voucher ulang tahun bisa dipakai sekarang</b>). Sekali tiap ulang tahun.</td></tr>
   <tr><td>Promo … (merah muda)</td><td>Promo member bulan ini yang berlaku untuk item itu sekarang.</td></tr>
 </table>
-<div class="awas">
-  <b>Diskon tumbler hanya untuk minuman yang diisi ke tumbler member.</b>
-  Papper bertanya <b>"Diisi ke tumbler member?"</b>. Tekan <span class="t">Ya, di tumbler</span> hanya jika
-  minumannya benar-benar dituang ke tumbler milik member, bukan ke gelas atau cup dari kafe.
-</div>
+
+<h3>Cara kerja voucher</h3>
+<ul>
+  <li>Satu voucher hanya untuk <b>satu porsi</b>. Dua snack Rp 15.000 tidak bisa memakai satu voucher: satu gratis,
+    satu lagi tetap dibayar.</li>
+  <li>Harga menu <b>di atas Rp 40.000</b>: pelanggan membayar selisihnya. Tombolnya menunjukkan selisih itu,
+    misalnya <span class="t">Voucher stempel −Rp 40.000, selisih Rp 8.000</span>.</li>
+  <li>Harga menu <b>di bawah Rp 40.000</b>: menunya gratis, sisa voucher hangus.</li>
+  <li>Voucher dipakai langsung di pesanan yang sedang dibayar. Tidak ada kupon untuk dibawa pulang.</li>
+  <li>Member yang punya voucher stempel dan voucher ultah boleh memakai keduanya di pesanan yang sama, pada item yang berbeda.</li>
+</ul>
+
+<h3>Voucher ulang tahun</h3>
+<ol class="langkah">
+  <li>Pastikan pesanan sudah mencapai Rp 200.000 (harga menu sebelum diskon dan pajak, termasuk menu yang akan
+    memakai voucher). Jika belum, panel menunjukkan kurangnya berapa.</li>
+  <li>Tekan <span class="t">Voucher ultah</span> pada menu pilihan pelanggan.</li>
+  <li>Papper bertanya <b>"Tanggal lahir sudah dicocokkan?"</b>. Lihat KTP atau identitas lain, cocokkan dengan tanggal
+    di layar, lalu tekan <span class="t">Ya, cocok</span>.</li>
+</ol>
+<p>Pelanggan yang baru mendaftar hari ini juga boleh memakainya, asalkan masih dalam periode ulang tahunnya.</p>
 
 <h3>Stempel</h3>
-<p>Member aktif mendapat 1 stempel untuk setiap pesanan lunas di atas batas belanja (setelah diskon dan pajak).
-Stempel diberikan otomatis saat pesanan lunas. Setelah stempel penuh, reward tersedia. Membatalkan pesanan
-mengembalikan stempel yang dipakai reward-nya.</p>
+<p>Stempel dihitung dari total akhir, setelah diskon dan termasuk pajak: Rp 170.000 mendapat 1 stempel, Rp 220.000 mendapat 2,
+dan di bawah Rp 100.000 tidak mendapat stempel. Stempel masuk otomatis saat pesanan lunas dan tidak hangus. Membatalkan
+pesanan mengembalikan stempel yang dipakai voucher-nya.</p>
 
 <h3>Promo member bulan ini</h3>
 <ul>
@@ -493,28 +519,32 @@ mengembalikan stempel yang dipakai reward-nya.</p>
     batas pemakaiannya.</li>
   <li>Tanda <b>di luar hari/jam promo</b> atau <b>jatah member ini habis</b> berarti promo itu belum bisa dipakai sekarang.</li>
   <li>Jika berlaku, tombol <span class="t">Promo …</span> muncul di item yang cocok. Hapus promo untuk mengembalikan jatahnya.</li>
+  <li>Bulan tanpa promo tidak menampilkan apa-apa.</li>
 </ul>
+<div class="catatan">
+  <b>"Tanya pelanggan dulu: mau pakai promo ini?"</b>
+  Jika ada promo yang cocok dengan pesanan, tanyakan dulu ke pelanggan. Tekan tombol <span class="t">Promo …</span> di itemnya
+  jika mau, atau <span class="t">Tidak pakai promo</span> jika tidak. Selama belum dijawab, tombol bayar bertuliskan
+  <span class="t">Tanyakan promo dulu</span> dan belum bisa ditekan.
+</div>
+<foto id="K-32">Pertanyaan promo sebelum pembayaran</foto>
 
 <h3>Mendaftarkan member baru</h3>
 <ol class="langkah">
-  <li>Masukkan menu <b>Member Baru</b> ke pesanan, bersama minuman pilihan pelanggan.</li>
   <li>Tekan ikon <b>tambah orang</b> di sebelah kotak nomor WhatsApp (atau <span class="t">Daftar</span> di Order Baru).</li>
-  <li>Isi <span class="t">Nama</span>, <span class="t">Nomor WhatsApp</span>, dan jika pelanggan mau hadiah ulang tahun,
-    <span class="t">Tanggal lahir</span> (ketuk lalu pilih tanggalnya; <b>X</b> menghapusnya).</li>
+  <li>Isi <span class="t">Nama</span>, <span class="t">Nomor WhatsApp</span>, dan jika pelanggan mau voucher ulang tahun,
+    <span class="t">Tanggal lahir</span> (ketuk lalu pilih tanggalnya; <b>X</b> menghapusnya).
+    Cocokkan dengan KTP: setelah tersimpan hanya superadmin yang bisa mengubahnya.</li>
   <li>Bacakan kotak centang <b>WAJIB</b> kepada pelanggan: mereka setuju nama, nomor, dan tanggal lahirnya disimpan
     untuk keanggotaan. Centang hanya jika setuju. <span class="t">Daftarkan</span> tetap abu-abu sampai kotak ini dicentang.</li>
   <li>Kotak <b>OPSIONAL</b> (mau menerima promo lewat WhatsApp) adalah pilihan bebas pelanggan. Biarkan kosong
     kecuali mereka bilang ya.</li>
-  <li>Tekan <span class="t">Daftarkan</span>. Member langsung tertaut ke pesanan.</li>
-  <li>Pasang <span class="t">Paket member</span> pada minumannya, lalu terima pembayaran.</li>
+  <li>Tekan <span class="t">Daftarkan</span>. Member langsung aktif dan tertaut ke pesanan.</li>
 </ol>
 <foto id="K-29">Jendela Daftar Member dengan persetujuan wajib dan tanggal lahir</foto>
 <ul>
-  <li>Membership baru aktif setelah pesanan berisi Member Baru dibayar, dan berlaku satu tahun.</li>
-  <li>Pesanan berisi Member Baru tidak bisa dibayar sebelum ada member yang tertaut. Tombol bayar bertuliskan
-    <span class="t">Tautkan member dulu</span>.</li>
-  <li><b>Perpanjangan</b>: masukkan menu Member Baru ke pesanan member itu. Jika belum berakhir, satu tahunnya
-    ditambahkan di akhir masa aktif yang sekarang.</li>
+  <li>Tidak ada biaya pendaftaran dan tidak perlu diperpanjang.</li>
+  <li>Pesanan yang sedang dibuka langsung ikut dihitung untuk stempel.</li>
   <li>Pelanggan yang tidak setuju datanya disimpan tidak bisa menjadi member.</li>
 </ul>
 

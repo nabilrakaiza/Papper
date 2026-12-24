@@ -243,21 +243,21 @@ reverse, from the same screens.
 
 ## Members
 
-Joining is free. Members earn stamps, swap them for a free item, and get a
-birthday treat. There is nothing to sell or set up first.
+Joining is free. Members earn stamps, swap them for a voucher, and get a
+birthday voucher. There is nothing to sell or set up first.
 
 The settings are in **Penjualan → Member → Pengaturan member** (superadmin):
-the rupiah per stamp (Rp 50.000), stamps per reward (15), the cap on a free
-item (Rp 40.000), the birthday window (±7 days) and the
-smallest order a birthday treat needs (Rp 100.000). A change applies from then
-on; nothing already granted moves. Which menu categories count as a reward
-(drinks, desserts and pastries) is `member_settings.reward_categories`, which
+the rupiah per stamp (Rp 100.000), stamps per voucher (10), what a voucher is
+worth (Rp 40.000), the birthday window (±7 days) and the smallest order a
+birthday voucher needs (Rp 200.000). A change applies from then on; nothing
+already granted moves. Which menu categories a voucher can go on (all except
+Pastry, Paketan and Additions) is `member_settings.reward_categories`, which
 has no screen.
 
 ### Registering and using a membership
 
 - **Registering:** name, WhatsApp number and, if they want the birthday
-  treat, their birthday (tap the field and pick the date; **X** clears it).
+  voucher, their birthday (tap the field and pick the date; **X** clears it).
   Check the birthday against an ID: once saved only a superadmin can change it.
   Read the first checkbox to the customer: they must agree that their name,
   number and birthday are stored for the membership, and **Daftarkan** stays
@@ -267,14 +267,18 @@ has no screen.
 - **Link the member before taking payment**, from Order Baru or the payment
   screen. Stamps go to the member on the order when it is paid; a member can't
   be added to a paid order.
-- **Stamps:** one for every full Rp 50.000 of the final total, after discounts
+- **Stamps:** one for every full Rp 100.000 of the final total, after discounts
   and including tax. They don't expire.
+- **A voucher** takes Rp 40.000 off one piece of one menu item, on the bill
+  being paid. It can't be split: on a Rp 15.000 snack the rest is lost, even
+  with two on the order. On an item over Rp 40.000 the customer pays the
+  difference. Pastries, packages and add-ons are excluded.
 - **Benefits** are buttons on each eligible line in the member panel. Applying
   one takes effect at once; **Hapus** on the line gives it back.
-  Cancelling an order returns any stamps its reward used.
-- **The birthday treat** is one free item per birthday, and works on the same
-  order the customer registers on. The order needs Rp 100.000 at menu prices,
-  the free item included, before discounts and tax; under that the panel says
+  Cancelling an order returns any stamps its voucher used.
+- **The birthday voucher** is one per birthday, and works on the same order the
+  customer registers on. The order needs Rp 200.000 at menu prices, the
+  voucher's item included, before discounts and tax; under that the panel says
   how much is missing. The till asks the cashier to confirm they
   have checked an ID before applying it.
 - **Promos** show in the member panel under "Promo member bulan ini", and as a

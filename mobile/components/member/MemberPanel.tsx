@@ -144,7 +144,7 @@ export function MemberPanel({ order, settings, disabled, onChanged, onAskPromo }
     return options;
   };
 
-  /** Both benefits make one unit free, up to the cap. */
+  /** Both vouchers go on one unit: a dearer one costs the difference, a cheaper one is free. */
   const amountFor = (i: OrderItem) => Math.min(i.price, settings.reward_cap);
 
   const appliedPromo = (i: OrderItem) => quote?.applied.find((a) => a.item_id === i.id);
@@ -203,15 +203,16 @@ export function MemberPanel({ order, settings, disabled, onChanged, onAskPromo }
           {card.reward_available && (
             <View className="flex-row items-center gap-1.5 mt-1.5">
               <Gift size={13} color="#7c3aed" />
-              <Text className="text-xs font-bold text-violet-700">
-                {rewardsReady > 1 ? `${rewardsReady} reward tersedia` : "Reward tersedia"}: 1 minuman, dessert atau
-                pastry gratis s/d {rupiah(settings.reward_cap)}
+              <Text className="shrink text-xs font-bold text-violet-700">
+                {rewardsReady > 1 ? `${rewardsReady} voucher tersedia` : "Voucher tersedia"}: {rupiah(settings.reward_cap)}{" "}
+                untuk 1 porsi menu
               </Text>
             </View>
           )}
           <Text className="text-[11px] font-bold text-gray-400 mt-1">
             1 stempel tiap kelipatan {rupiah(settings.stamp_every)} dari total (setelah diskon & pajak), diberikan saat
-            lunas. {card.stamps_per_reward} stempel = 1 reward.
+            lunas. {card.stamps_per_reward} stempel = 1 voucher. Voucher tidak berlaku untuk pastry, paketan dan tambahan;
+            harga di atas {rupiah(settings.reward_cap)} dibayar selisihnya.
           </Text>
 
           {/* Birthday */}
@@ -221,10 +222,10 @@ export function MemberPanel({ order, settings, disabled, onChanged, onAskPromo }
               <Text className={`shrink text-xs font-bold ${card.birthday_available ? "text-pink-600" : "text-gray-400"}`}>
                 {card.birthday_available
                   ? birthdayShort > 0
-                    ? `Hadiah ulang tahun: minimal pesanan ${rupiah(settings.birthday_min_spend)}, kurang ${rupiah(birthdayShort)}`
-                    : "Hadiah ulang tahun bisa dipakai sekarang"
+                    ? `Voucher ulang tahun: minimal pesanan ${rupiah(settings.birthday_min_spend)}, kurang ${rupiah(birthdayShort)}`
+                    : "Voucher ulang tahun bisa dipakai sekarang"
                   : card.birthday_used
-                    ? "Hadiah ulang tahun ini sudah dipakai"
+                    ? "Voucher ulang tahun ini sudah dipakai"
                     : card.days_to_birthday > 0
                       ? `Ulang tahun dalam ${card.days_to_birthday} hari`
                       : `Ulang tahun ${-card.days_to_birthday} hari lalu`}
@@ -331,12 +332,13 @@ export function MemberPanel({ order, settings, disabled, onChanged, onAskPromo }
                               : run(() => applyMemberBenefit(i.id!, kind))
                           }
                           disabled={frozen}
-                          className={`rounded-xl px-3 py-1.5 border-2 ${
+                          className={`max-w-full rounded-xl px-3 py-1.5 border-2 ${
                             frozen ? "border-gray-200 bg-gray-100" : "border-violet-300 bg-white"
                           }`}
                         >
                           <Text className={`text-xs font-extrabold ${frozen ? "text-gray-400" : "text-violet-700"}`}>
                             {BENEFIT_LABEL[kind]} −{rupiah(amountFor(i))}
+                            {i.price > amountFor(i) ? `, selisih ${rupiah(i.price - amountFor(i))}` : ""}
                           </Text>
                         </TouchableOpacity>
                       ))}
@@ -375,7 +377,7 @@ export function MemberPanel({ order, settings, disabled, onChanged, onAskPromo }
       <ConfirmDialog
         visible={birthdayItem !== null}
         title="Tanggal lahir sudah dicocokkan?"
-        message={`Lihat KTP atau identitas lain dulu. Hadiah ulang tahun hanya sekali tiap ulang tahun.${
+        message={`Lihat KTP atau identitas lain dulu. Voucher ulang tahun hanya sekali tiap ulang tahun.${
           card?.birthday ? `\n\nTanggal lahir terdaftar: ${birthdayLabel(card.birthday)}` : ""
         }${birthdayItem ? `\n${birthdayItem.name}: −${rupiah(amountFor(birthdayItem))}` : ""}`}
         confirmLabel="Ya, cocok"

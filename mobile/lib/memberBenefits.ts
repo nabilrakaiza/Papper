@@ -7,13 +7,13 @@ import { MemberBenefitKind, OrderItem } from "../types/order";
 /** How a benefit reads on screen and on the receipt. Short: the receipt is 32 columns. */
 export const BENEFIT_LABEL: Record<MemberBenefitKind, string> = {
   tumbler: "Diskon tumbler",
-  reward: "Reward member",
-  birthday: "Ultah member",
+  reward: "Voucher stempel",
+  birthday: "Voucher ultah",
   welcome: "Paket member",
   promo: "Promo member",
 };
 
-/** One line under a discounted item: "Reward member" or "Reward member + Diskon tumbler". */
+/** One line under a discounted item: "Voucher stempel" or "Voucher stempel + Diskon tumbler". */
 export function benefitLabel(kinds: readonly MemberBenefitKind[]): string {
   const unique = [...new Set(kinds)];
   return unique.length === 0 ? "Diskon member" : unique.map((k) => BENEFIT_LABEL[k]).join(" + ");
