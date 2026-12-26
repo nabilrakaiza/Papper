@@ -123,3 +123,17 @@ cashier's replies and the photo and description screen, taken the same way: K at
 moment, so that names, photos and texts belong together.
 
 S-14 is the older photo, cropped to leave out the old member settings.
+
+### Photos retaken 26 December 2026
+
+P-01 to P-03, P-05, P-06, P-08 to P-10, K-03, K-05, K-08, K-12 to K-16, A-04,
+A-05, S-01 to S-03, S-06 and S-11 were behind the app. They were retaken, and
+K-34 (sauces, syrups and toppings) and P-12 (choosing a steak's doneness and
+sauce) added, from the web build against the local test stack, at 412 px. The
+stack held the menu from `mobile/data.sql`, with the ids the customer page's
+photos and choices expect, and invented orders. The cashier screens came from a
+scratch copy of the app with the cashier folder also placed under `app/(admin)`.
+The `ambil.py` scenes for these photos still use the older mock screens.
+
+O-01 to O-07 (retaken for the Member menu) come from their `ambil.py` scenes, with an
+`auth.mfa` stub added to a scratch copy of the mock.

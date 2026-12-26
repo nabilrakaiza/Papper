@@ -10,7 +10,7 @@ A: akun admin atau superadmin, aplikasi di HP (dipakai di Panduan Admin dan Supe
   [x] A-02  Halaman Stok
   [x] A-03  Jendela Tambah Stok
   [x] A-04  Halaman HPP dengan rincian bahan satu menu dibuka
-  [x] A-05  Layar Edit HPP
+  [x] A-05  Layar Edit HPP<hanya peran="superadmin"> di akun admin</hanya>
   [x] A-06  Halaman Pengeluaran dengan satu entri dibuka
   [x] A-07  Halaman Penjualan
   [x] A-08  Rincian Pesanan: pesanan split bill dibuka
@@ -41,7 +41,7 @@ K: akun kasir, aplikasi di HP (K-17 dan seterusnya, serta K-02, K-04, K-07, K-09
   [x] K-10  Layar Split Bill: membagi item ke dua pembayar
   [x] K-11  Kartu pembayar: satu sudah bayar, satu lagi siap dibayar
   [x] K-12  Pembayaran saat koreksi: uang yang harus dikembalikan
-  [x] K-13  Halaman Ketersediaan: Jus Alpukat sedang ditandai habis
+  [x] K-13  Halaman Ketersediaan: Avocado Juice sedang ditandai habis
   [x] K-14  Penjualan Harian dengan pemilih tanggal
   [x] K-15  Rincian pesanan dari hari lain
   [x] K-16  Bagian Koreksi Pesanan Hari Lain
@@ -60,6 +60,7 @@ K: akun kasir, aplikasi di HP (K-17 dan seterusnya, serta K-02, K-04, K-07, K-09
   [x] K-31  Permintaan pelanggan di atas antrean
   [x] K-32  Pertanyaan promo sebelum pembayaran
   [x] K-33  Membalas pelanggan yang memesan menu habis
+  [x] K-34  Saus, sirup, topping: Mushroom sedang dimatikan
 
 O: akun owner, versi web di komputer (tangkapan layar lebar)
   [x] O-01  Tampilan dasbor owner dengan menu di sisi kiri
@@ -84,6 +85,7 @@ P: halaman pesan QR di HP pelanggan
   [x] P-09  Status permintaan di atas menu
   [x] P-10  Memilih isi paket Nasi Liwet
   [x] P-11  Pesan dari kasir di atas halaman
+  [x] P-12  Memilih kematangan dan saus Wagyu. Mushroom sedang habis
 
 S: akun superadmin, aplikasi di HP (S-01 diambil di HP kasir)
   [x] S-01  Jendela PIN di HP kasir
@@ -91,7 +93,7 @@ S: akun superadmin, aplikasi di HP (S-01 diambil di HP kasir)
   [x] S-03  Jendela Koreksi Stok
   [x] S-04  Halaman Pemakaian Stok
   [x] S-05  Formulir Menu Baru
-  [x] S-06  Edit HPP dalam mode Manual
+  [x] S-06  Edit Menu dalam mode Manual
   [x] S-07  Perbandingan Agustus dan September
   [x] S-08  Meja &amp; QR: jam pemesanan QR dan daftar area
   [x] S-09  Menambah J3-01 sampai J3-05 ke Area Jurang

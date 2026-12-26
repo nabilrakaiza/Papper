@@ -18,9 +18,9 @@
   </div></hanya>
   <div class="catatan">
     <b>Yang baru di versi ini</b>
-    Bahan non-stok (bab 4) dan halaman Member (bab 10).<hanya peran="superadmin"> Untuk superadmin: verifikasi dua
-    langkah yang kini tidak wajib (bab 11), Cek Bulanan bahan non-stok (bab 15), Meja &amp; QR (bab 17), Alarm dapur dan
-    tombol untuk mematikan sistem dapur (bab 18), promo dan pengaturan member (bab 19), akun staf baru (bab 20), dan
+    Foto dan deskripsi menu untuk halaman pelanggan (bab 5), serta member gratis dengan voucher
+    (bab 10).<hanya peran="superadmin"> Untuk superadmin: verifikasi dua langkah yang kini tidak wajib (bab 11), kartu QR
+    8 x 12 cm untuk meja (bab 17), tombol untuk mematikan sistem dapur (bab 18), pengaturan voucher member (bab 19), dan
     halaman Ringkasan (bab 21).</hanya>
   </div>
 </pengantar>
@@ -140,14 +140,14 @@ terbaru, ditambah biaya per porsi bahan non-stok, lalu ditambah <b>Tambahan 10%<
 
 <h3>Mengubah resep</h3>
 <ol class="langkah">
-  <li>Tekan ikon <b>pensil</b> di kanan atas kartu menu. Layar <b>Edit HPP</b> terbuka.</li>
+  <li>Tekan ikon <b>pensil</b> di kanan atas kartu menu. Layar <b><hanya peran="admin">Edit HPP</hanya><hanya peran="superadmin">Edit Menu</hanya></b> terbuka.</li>
   <li>Tekan <span class="t">Tambah Bahan</span> untuk menambah bahan, lalu isi jumlah per porsi.</li>
   <li>Untuk bumbu atau saus, tekan <span class="t">Tambah Bahan Non-stok</span> lalu isi berapa porsinya
     (misalnya 2 untuk menu yang memakai saus dua kali lipat).</li>
   <li>Ubah jumlah bahan yang sudah ada, atau tekan ikon <b>tong sampah</b> untuk menghapus bahan yang tidak dipakai.</li>
   <li>Periksa <span class="t">Total HPP</span>, lalu tekan <span class="t">Simpan Perubahan</span>.</li>
 </ol>
-<foto id="A-05">Layar Edit HPP</foto>
+<foto id="A-05">Layar Edit HPP<hanya peran="superadmin"> di akun admin</hanya></foto>
 <p>Total HPP di layar ini adalah biaya bahan saja; di kartu menu angkanya sudah ditambah Tambahan 10%.
 Resep ini juga yang dipakai untuk memotong stok saat ada pesanan, jadi pastikan jumlahnya sesuai porsi sebenarnya.</p>
 <div class="catatan">
@@ -196,7 +196,9 @@ yang baru dimasukkan hari ini.</p>
 <h2>Penjualan</h2>
 <p>Tab <span class="t">Penjualan</span> menampilkan hasil penjualan.</p>
 <ul>
-  <li>Pilih tampilan grafik: <span class="t">Harian</span>, <span class="t">Mingguan</span>, atau <span class="t">Bulanan</span>.</li>
+  <li>Pilih tampilan grafik: <span class="t">Harian</span>, <span class="t">Mingguan</span>, atau <span class="t">Bulanan</span>.<hanya peran="superadmin">
+    Superadmin juga punya <span class="t">Kustom</span> untuk memilih tanggal awal dan akhir sendiri. Ketuk tanggalnya
+    (<span class="t">ubah</span>) untuk menggantinya.</hanya></li>
   <li><b>Total Penjualan</b>: grafik dan total penjualan pada periode itu.</li>
   <li><b>Metode Bayar</b>: uang yang masuk per metode (Tunai, QRIS, Debit, Transfer Bank).</li>
   <li><b>Terlaris</b>: menu yang paling banyak terjual.</li>
