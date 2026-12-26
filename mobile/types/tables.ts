@@ -125,6 +125,11 @@ export type KitchenSettings = {
   alarmEnabled: boolean;
   weekdayMinutes: number;
   weekendMinutes: number;
+  /**
+   * The table check alarm (kitchen_settings.table_check_*), which does not
+   * depend on the kitchen system. Null against a database without it.
+   */
+  tableCheck: { enabled: boolean; minutes: number } | null;
 };
 
 /** Pending requests older than this are expired by the database. */
@@ -157,6 +162,26 @@ export type StaffTable = {
   /** When an 'opened' table closes itself; null otherwise. */
   openUntil: Date | null;
   unpaidOrderIds: number[];
+  /**
+   * False: the table check alarm is off for this table, until someone turns it
+   * back on. Null against a database without the alarm.
+   */
+  checkAlarm: boolean | null;
+};
+
+/**
+ * A table whose guests have an unpaid bill but have not ordered in a while
+ * (tables_to_check), or an order with no table ("Tulis sendiri"). Which ones
+ * those are is decided in the database: 20261226110000_table_check_alarm.sql.
+ */
+export type TableCheck = {
+  key: string;
+  label: string;
+  area: string | null;
+  orderIds: number[];
+  lastOrderAt: Date;
+  /** When it started ringing: a later one for the same table is a new alarm. */
+  dueAt: Date;
 };
 
 /** Minutes a Buka meja lasts with no order. Mirrors table_open_reason. */

@@ -35,6 +35,7 @@ export function toOrder(o: any): Order {
     // by anything that does not know about it, reads as "never".
     reopenSeq: o.reopen_seq ?? 0,
     tableId: o.table_id ?? null,
+    guestsLeftAt: o.guests_left_at ? new Date(o.guests_left_at) : null,
     // The whole payment record: one row for an ordinary order, one per
     // payer for a split bill, one more per payer for each correction, and
     // none at all while it is still open. Sorted so the payer cards on the

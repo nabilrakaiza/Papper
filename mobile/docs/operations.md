@@ -509,6 +509,15 @@ at the top under **Sedang dipakai**; the **Dipakai** chip shows only those.
   for Monday–Friday and for Saturday–Sunday, or switch it off (no minutes,
   colours or sound anywhere). Yellow comes at half the time. Other tablets
   follow within a minute.
+- **"Cek meja" rings** (two low knocks and a teal bar): that table has an unpaid
+  bill and has ordered nothing for 90 minutes. Go and look, then tap **Lihat** →
+  **Masih ada** (90 more minutes) or **Sudah pergi** (stops the alarm and closes
+  the table; the bill stays in the list, marked "Tamu sudah pergi", to be settled
+  or cancelled).
+- **Turning "Cek meja" off for some tables:** **Meja** → **Alarm cek meja** →
+  pick tables, or **Pilih semua** for an area → **Matikan**. They stay off until
+  someone picks them again and taps **Nyalakan**. The superadmin changes the 90
+  minutes, or turns it off everywhere, in Profil → **Alarm dapur**.
 - **Turning the kitchen system off** (superadmin, "in case of anything": the
   kitchen tablet broke, the monitor confuses a new crew): Profil → **Alarm
   dapur** → **Sistem dapur** → off, and confirm. Within a minute the kitchen
@@ -596,6 +605,19 @@ See [troubleshooting.md](troubleshooting.md#a-locked-tablet-does-not-ring).
 `select cron.unschedule('papper-push-tick');` and
 `truncate push_devices;`. Tablets register again when opened, so also
 `revoke execute on function register_push_device(text, text) from authenticated;`
+
+### Rolling out the table check alarm (20261226110000)
+
+1. Back up, then apply `20261226110000_table_check_alarm.sql`. Safe for the old
+   app: it adds columns and functions nothing calls yet, and an old build never
+   gets the new push.
+2. Publish the web build, for the superadmin's setting in Alarm dapur.
+3. Install the new APK on every cashier tablet. It needs a new build, not an OTA
+   update: the locked-tablet sound is copied into the app at build time.
+4. **Meja** → **Alarm cek meja**: turn it off for the tables where people always
+   stay long.
+5. Check: superadmin sets 15 minutes, wait for a test order to ring on an open
+   and on a locked tablet, answer it, then set 90 again.
 
 ### Rolling out the sauce, syrup and topping switches (20261226100000)
 

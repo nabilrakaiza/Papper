@@ -4,18 +4,20 @@
 //   order  a new QR table order       two-note chime, high then low
 //   call   a customer request         four quick rising notes, played twice
 //   late   food past its alarm time   three bursts of three sharp beeps
+//   check  a table with no new order  two pairs of low knocks
 //
 // Synthesised by scripts/build_alarm_sounds.py. Two alarms due at the same
 // moment play one after the other: on top of each other neither is
 // recognisable.
 import { createAudioPlayer, setAudioModeAsync, AudioPlayer } from "expo-audio";
 
-export type AlarmKind = "order" | "call" | "late";
+export type AlarmKind = "order" | "call" | "late" | "check";
 
 const SOUNDS: Record<AlarmKind, { source: number; ms: number }> = {
   order: { source: require("../assets/sounds/table_request.wav"), ms: 1200 },
   call: { source: require("../assets/sounds/table_call.wav"), ms: 2500 },
   late: { source: require("../assets/sounds/slow_order.wav"), ms: 3600 },
+  check: { source: require("../assets/sounds/table_check.wav"), ms: 1600 },
 };
 
 /** A breath between two alarms that were due together. */

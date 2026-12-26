@@ -3,7 +3,9 @@
 // system off "in case of anything" (monitor, alarms, served tracking; see
 // supabase/migrations/20261219100000_kitchen_switch.sql). The alarm: on or
 // off, and how many minutes a printed line may wait before it turns red and
-// rings, separately for weekdays and weekends. Reached from Profil and the
+// rings, separately for weekdays and weekends. And the table check alarm, which
+// does not depend on the kitchen system: on or off, and after how many minutes
+// without an order a table rings on the cashier. Reached from Profil and the
 // superadmin's Ringkasan.
 import { useEffect, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, Switch, ScrollView, ActivityIndicator } from "react-native";
@@ -17,13 +19,16 @@ import { isJakartaWeekend } from "../../../lib/kitchenStatus";
 
 const MIN = 5;
 const MAX = 120;
+// Mirrors kitchen_settings.table_check_minutes.
+const CHECK_MIN = 15;
+const CHECK_MAX = 480;
 
 const digits = (text: string) => text.replace(/[^0-9]/g, "").slice(0, 3);
 
 export default function KitchenAlarmScreen() {
   const { profile } = useAuth();
   const isSuperadmin = profile?.role === "superadmin";
-  const { settings, save, saveKitchenEnabled } = useKitchenSettings();
+  const { settings, save, saveKitchenEnabled, saveTableCheck } = useKitchenSettings();
   const [confirmOff, setConfirmOff] = useState(false);
   const [switching, setSwitching] = useState(false);
   const kitchenOn = settings?.kitchenEnabled ?? true;
@@ -48,6 +53,9 @@ export default function KitchenAlarmScreen() {
   const [enabled, setEnabled] = useState(true);
   const [weekday, setWeekday] = useState("");
   const [weekend, setWeekend] = useState("");
+  const [checkEnabled, setCheckEnabled] = useState(true);
+  const [checkMinutes, setCheckMinutes] = useState("");
+  const [savingCheck, setSavingCheck] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -60,6 +68,10 @@ export default function KitchenAlarmScreen() {
     setEnabled(settings.alarmEnabled);
     setWeekday(String(settings.weekdayMinutes));
     setWeekend(String(settings.weekendMinutes));
+    if (settings.tableCheck) {
+      setCheckEnabled(settings.tableCheck.enabled);
+      setCheckMinutes(String(settings.tableCheck.minutes));
+    }
     setFilled(true);
   }, [settings, filled]);
 
@@ -88,6 +100,27 @@ export default function KitchenAlarmScreen() {
       return;
     }
     setNotice("Tersimpan. Tablet lain ikut berubah dalam 1 menit.");
+  };
+
+  const submitCheck = async (nextEnabled: boolean = checkEnabled) => {
+    setError(null);
+    setNotice(null);
+    const minutes = parseInt(checkMinutes, 10);
+    if (!Number.isInteger(minutes) || minutes < CHECK_MIN || minutes > CHECK_MAX) {
+      setError(`Alarm cek meja: isi menit antara ${CHECK_MIN} dan ${CHECK_MAX}.`);
+      return;
+    }
+    setSavingCheck(true);
+    const { error } = await saveTableCheck({ enabled: nextEnabled, minutes });
+    setSavingCheck(false);
+    if (error) {
+      setError(error);
+      // The switch must show what is really in force.
+      setCheckEnabled(settings?.tableCheck?.enabled ?? true);
+      return;
+    }
+    setCheckEnabled(nextEnabled);
+    setNotice("Tersimpan. Tablet kasir ikut berubah dalam 1 menit.");
   };
 
   const field = (label: string, value: string, onChange: (v: string) => void, today: boolean) => (
@@ -206,6 +239,49 @@ export default function KitchenAlarmScreen() {
               )}
             </TouchableOpacity>
           </View>
+
+          {settings.tableCheck && (
+            <View className="bg-white rounded-2xl px-4 py-4 mt-3">
+              <View className="flex-row items-center justify-between">
+                <Text className="text-sm font-extrabold text-gray-700 flex-1 pr-3">Alarm cek meja</Text>
+                <Switch value={checkEnabled} disabled={savingCheck} onValueChange={(v) => submitCheck(v)} />
+              </View>
+              <Text className="text-[11px] font-bold text-gray-500 mt-1 leading-4">
+                {checkEnabled
+                  ? "Kasir diingatkan untuk mendatangi meja yang belum bayar dan sudah lama tidak memesan. Tidak ikut mati bersama sistem dapur. Kasir bisa mematikannya untuk meja tertentu di Meja, Alarm cek meja."
+                  : "Mati: tidak ada pengingat untuk meja yang lama tidak memesan."}
+              </Text>
+              <View className="flex-row items-center justify-between mt-3">
+                <Text className={`text-sm font-bold flex-1 pr-3 ${checkEnabled ? "text-gray-700" : "text-gray-400"}`}>
+                  Sejak pesanan terakhir
+                </Text>
+                <View className="flex-row items-center gap-2">
+                  <TextInput
+                    value={checkMinutes}
+                    onChangeText={(t) => setCheckMinutes(digits(t))}
+                    editable={checkEnabled && !savingCheck}
+                    keyboardType="number-pad"
+                    maxLength={3}
+                    className={`rounded-xl px-3 py-2 text-sm font-bold w-16 text-center bg-gray-100 ${
+                      checkEnabled ? "text-gray-800" : "text-gray-400"
+                    }`}
+                  />
+                  <Text className="text-sm font-bold text-gray-500">menit</Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={() => submitCheck()}
+                disabled={savingCheck || !checkEnabled}
+                className={`rounded-xl py-3 items-center mt-4 ${savingCheck || !checkEnabled ? "bg-gray-300" : "bg-blue-500"}`}
+              >
+                {savingCheck ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text className="text-sm font-extrabold text-white">Simpan</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          )}
         </ScrollView>
       )}
 

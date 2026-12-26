@@ -27,13 +27,15 @@ import { supabase } from "./supabase";
 export type PushStatus = "off" | "ready" | "denied" | "unavailable";
 
 // Android fixes a channel's sound and importance when it is first created; only
-// a new id can change them. The ids are also in push_notifications.sql, and
+// a new id can change them. The ids are also in the SQL that sends
+// (push_notifications.sql, table_check_alarm.sql), and
 // Android drops a push that names a channel the app has not created: to change
 // one, create the new id here, ship that build to every tablet, and only then
 // change the SQL.
 const CHANNELS = [
   { id: "order-v1", name: "Pesanan meja", sound: "push_order.wav" },
   { id: "call-v1", name: "Permintaan pelanggan", sound: "push_call.wav" },
+  { id: "check-v1", name: "Cek meja", sound: "push_check.wav" },
 ];
 
 let status: PushStatus = "off";
@@ -122,6 +124,10 @@ async function register(ask: boolean) {
     setStatus("unavailable");
     return;
   }
+  // Tells the database this build can answer the table check alarm. A database
+  // without it answers with an error, and simply never sends that push.
+  const { error: checkError } = await supabase.rpc("enable_check_push", { p_token: expoToken });
+  if (checkError) console.warn("Table check push not enabled:", checkError.message);
   token = expoToken;
   registeredAt = Date.now();
   setStatus("ready");

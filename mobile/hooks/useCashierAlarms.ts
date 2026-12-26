@@ -6,16 +6,22 @@
 // minutes while anything there is still unanswered. With the queue already
 // open a new one rings once: the tablet may have been left on that screen.
 //
+// A table that has not ordered in a while (TableCheck) knocks when it comes up,
+// then every 10 minutes until someone answers it. Nobody is waiting there, so
+// it is the calm one.
+//
 // While the app is not in front, push notifications ring instead (lib/push.ts).
 import { useCallback, useEffect, useRef } from "react";
 import { AppState } from "react-native";
 import { Order } from "../types/order";
-import { TableCall, TableRequest } from "../types/tables";
+import { TableCall, TableCheck, TableRequest } from "../types/tables";
 import { Alarm, AlarmKind, loadAlarm, playAlarm, unloadAlarm } from "../lib/alarmSounds";
 import { pushRings } from "../lib/push";
 import { ALARM_TICK_MS, useSlowLineAlarm } from "./useSlowLineAlarm";
 
 const REMINDER_MS = 2 * 60_000;
+// Also in push_table_checks(), for a locked tablet.
+const CHECK_REPEAT_MS = 10 * 60_000;
 
 /** Rings `kind` while any of `ids` is waiting, as described above. */
 function useWaitingChime(kind: AlarmKind, ids: number[], queueOpen: boolean) {
@@ -81,14 +87,55 @@ function useWaitingChime(kind: AlarmKind, ids: number[], queueOpen: boolean) {
   }, [newest, queueOpen, check]);
 }
 
+/** Knocks for the tables to check, as described above. */
+function useTableCheckChime(checks: TableCheck[]) {
+  const alarm = useRef<Alarm | null>(null);
+  const rung = useRef<Set<string>>(new Set());
+  const lastRing = useRef(0);
+  // With the due time: the same table after "Masih ada" is a new alarm.
+  const ids = checks.map((c) => `${c.key}@${c.dueAt.getTime()}`);
+  const latest = useRef(ids);
+  latest.current = ids;
+
+  useEffect(() => {
+    alarm.current = loadAlarm("check");
+    return () => {
+      unloadAlarm(alarm.current);
+      alarm.current = null;
+    };
+  }, []);
+
+  const check = useCallback(() => {
+    // As in useWaitingChime: the push rings instead.
+    if (AppState.currentState !== "active" && pushRings()) return;
+    const waiting = latest.current;
+    const now = Date.now();
+    const isNew = waiting.some((id) => !rung.current.has(id));
+    rung.current = new Set(waiting);
+    if (waiting.length > 0 && (isNew || now - lastRing.current >= CHECK_REPEAT_MS)) {
+      playAlarm(alarm.current);
+      lastRing.current = now;
+    }
+  }, []);
+
+  const key = ids.join();
+  useEffect(() => {
+    check();
+    const interval = setInterval(check, ALARM_TICK_MS);
+    return () => clearInterval(interval);
+  }, [key, check]);
+}
+
 export function useCashierAlarms({
   requests,
   calls,
+  checks,
   orders,
   queueOpen,
 }: {
   requests: TableRequest[];
   calls: TableCall[];
+  checks: TableCheck[];
   orders: Order[];
   queueOpen: boolean;
 }) {
@@ -96,5 +143,6 @@ export function useCashierAlarms({
   useWaitingChime("order", requests.map((r) => r.id), queueOpen);
   // An accepted call is being dealt with: it stays listed but stops ringing.
   useWaitingChime("call", calls.filter((c) => c.status === "pending").map((c) => c.id), queueOpen);
+  useTableCheckChime(checks);
   return slow;
 }
