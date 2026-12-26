@@ -55,6 +55,24 @@ WebP and JPEG up to 500 KB, and is created by the migration. Written only by
 `set_menu_description` and `set_menu_photo`. Uploaded pictures are in Storage,
 **not in a `pg_dump`**. Tests: `supabase/tests/menu_details_test.sql`.
 
+<a id="menu-options"></a>
+### `menu_options`
+
+The sauces, syrups and toppings a customer picks on the QR page that can run
+out by themselves (`20261226100000`). Twelve rows, made by the migration.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text PK | also the `id` in `CHOICES` (`public/pesan/app.js`), e.g. `saus-mushroom` |
+| `group_name`, `name`, `sort` | | how the Ketersediaan tab shows them |
+| `available` | boolean | default `true`; written only by `set_menu_option_available` |
+| `updated_at`, `updated_by` | | |
+
+Which dish offers which option is in the page, not here. In the realtime
+publication, so every tablet follows. See
+[Choices that run out](architecture.md#choices-that-run-out). Tests:
+`supabase/tests/menu_options_test.sql`.
+
 ### `stock`
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -977,8 +995,8 @@ Failed attempts are recorded deliberately — the lockout counts them.
 | `daily_sales_report(date)` | jsonb | `owner_sales_report` for one Jakarta day without `costing`, `cogs`, `daily` or `weekday`; any staff account. Feeds the cashier's Penjualan Harian screen |
 | `sales_report_data(date, date)` | jsonb | the body both sales reports share. No role check, so execute is revoked from every API role; only the two wrappers call it |
 | `reject_owner_writes()` | trigger | refuses any write by an `owner` account, and by a `kitchen` account outside `mark_items_served`; see [security.md](security.md#role-model) |
-| `qr_menu(text)` | jsonb | **anon.** The table's label, open/paused state and hours, and the active, available menu, with `description` and `photo` where [`menu_details`](#menu-details) has them |
-| `submit_table_order(text, jsonb, text)` | jsonb | **anon.** Queues a request; prices from `menus`; enforces the limits in [security.md](security.md#table-qr-ordering). `{ ok, request_id }` or `{ ok: false, reason }` |
+| `qr_menu(text)` | jsonb | **anon.** The table's label, open/paused state and hours, and the active, available menu, with `description` and `photo` where [`menu_details`](#menu-details) has them, and `options_out`: the ids of the [`menu_options`](#menu-options) marked Habis |
+| `submit_table_order(text, jsonb, text)` | jsonb | **anon.** Queues a request; prices from `menus`; enforces the limits in [security.md](security.md#table-qr-ordering), and refuses a line whose `options` include one marked Habis (`option_unavailable`). `{ ok, request_id }` or `{ ok: false, reason }` |
 | `table_request_status(text, uuid)` | jsonb | **anon.** One request's status, items and rejection reason; once accepted, each item's kitchen state (`waiting`, `cooking`, `served`, `changed`; `received` while the kitchen system is off, `20261219100000`) and whether the order is paid. Needs token and `public_id`; returns only that request's own items. `moved` / `moved_to_label` when the cashier has moved the order to another table (the label only, never its token; `20261212100900`) |
 | `accept_table_request(bigint, bigint, boolean)` | jsonb | staff. Merges a request into an order (or a new one) and deducts stock in one transaction; `{ ok, order_id, print_batch, created }` |
 | `reject_table_request(bigint, text)` | jsonb | staff |
@@ -989,6 +1007,7 @@ Failed attempts are recorded deliberately — the lockout counts them.
 | `reply_table_request(bigint, text)`, `reply_table_call(bigint, text)` | jsonb | staff. A message to a waiting order, or to an open customer request. `empty`, `not_found`, `not_pending` or `already_handled` otherwise |
 | `reply_table_order(bigint, text)` | jsonb | staff. A message to every phone whose QR order went into this unpaid order in the last 3 hours; returns `phones`. `no_phone` when it was typed at the till |
 | `set_menu_description(bigint, text)`, `set_menu_photo(bigint, text)` | jsonb | admin and superadmin. `null` goes back to the page's own, `''` is none. A photo is refused until both sizes are in the bucket |
+| `set_menu_option_available(text, boolean)` | jsonb | cashier, admin and superadmin. Marks a [`menu_options`](#menu-options) row available or Habis; sets, never flips |
 | `set_table_call_status(bigint, text)` | jsonb | staff. `accepted`, `done` or `rejected`; `already_handled` when another tablet was first |
 | `set_table_calls_enabled(boolean)` | void | staff. Whether the customer page offers requests |
 | `mark_missed_request_checked(bigint)` | jsonb | staff. Ticks off an expired table order (Terlewat). `not_expired` or `not_found` otherwise |
@@ -1164,7 +1183,7 @@ merged; carry both into whichever migration sorts last.
 | `stamp_kitchen_times` | `order_items` (before insert or update) | `stamp_kitchen_times` |
 | `push_new_table_request` | `table_requests` (after insert) | `push_new_table_request`. Never fails the insert |
 | `push_new_table_call` | `table_calls` (after insert) | `push_new_table_call`. Never fails the insert |
-| `reject_owner_writes` | `orders`, `order_items`, `order_payments`, `menus`, `menu_ingredients`, `stock`, `expenses`, `order_override_log`, `admin_correction_log`, `non_stock_items`, `menu_non_stock_items`, `tables`, `qr_settings`, `table_requests`, `table_request_items`, `member_settings`, `members`, `member_periods`, `member_stamps`, `member_redemptions`, `member_promos`, `menu_details` | `reject_owner_writes` (statement-level). Refuses `owner` and `kitchen` accounts |
+| `reject_owner_writes` | `orders`, `order_items`, `order_payments`, `menus`, `menu_ingredients`, `stock`, `expenses`, `order_override_log`, `admin_correction_log`, `non_stock_items`, `menu_non_stock_items`, `tables`, `qr_settings`, `table_requests`, `table_request_items`, `member_settings`, `members`, `member_periods`, `member_stamps`, `member_redemptions`, `member_promos`, `menu_details`, `menu_options` | `reject_owner_writes` (statement-level). Refuses `owner` and `kitchen` accounts |
 
 ## Migrations
 

@@ -25,8 +25,9 @@
 
   var state = {
     menu: [],
-    cart: {}, // line key -> { id: menu id, qty, choice, note }; see lineKey
-    choosing: null, // the open choice sheet: { item, picked: [{ option index: count }] }
+    cart: {}, // line key -> { id: menu id, qty, choice, note, options: [option id] }; see lineKey
+    optionsOut: [], // ids of the choices that have run out
+    choosing: null, // the open choice sheet: { item, picked: [{ option index: count }], replaces: line key }
     canOrder: false,
     tableLabel: "",
     pollTimer: null,
@@ -155,9 +156,9 @@
     renderCurrent();
   }
 
-  function addLine(key, id, choice, note) {
-    if (!state.cart[key]) state.cart[key] = { id: id, qty: 0, choice: choice, note: note || "" };
-    setQty(key, state.cart[key].qty + 1);
+  function addLine(key, id, choice, note, options, qty) {
+    if (!state.cart[key]) state.cart[key] = { id: id, qty: 0, choice: choice, note: note || "", options: options || [] };
+    setQty(key, state.cart[key].qty + (qty || 1));
   }
 
   // One more of a dish from the menu, asking first where the kitchen needs it.
@@ -174,6 +175,7 @@
 
   function menuStepper(item) {
     if (AT_CASHIER[item.id]) return el("div", { className: "at-cashier", text: "Pesan lewat kasir" });
+    if (allOut(item.id)) return el("div", { className: "at-cashier", text: "Habis" });
     var asks = CHOICES[item.id];
     if (!asks && state.cart[item.id]) return lineStepper(String(item.id));
     var qty = asks ? menuQty(item.id) : 0;
@@ -197,7 +199,7 @@
         else setQty(key, line.qty + 1);
       },
     });
-    if (line.qty >= 20) plus.disabled = true;
+    if (line.qty >= 20 || lineOut(line).length) plus.disabled = true;
     return el("div", { className: "stepper" }, [
       el("button", { text: "−", "aria-label": "Kurangi satu", onclick: function () { setQty(key, line.qty - 1); } }),
       el("span", { className: "qty", text: String(line.qty) }),
@@ -259,8 +261,10 @@
     $("detail-text").textContent = more.text;
     $("detail-price").textContent = rupiah(item.price);
     $("detail-add").disabled = !state.canOrder;
-    $("detail-add").hidden = !!AT_CASHIER[item.id];
-    $("detail-cashier").hidden = !AT_CASHIER[item.id];
+    var closed = AT_CASHIER[item.id] ? "Pesan lewat kasir" : allOut(item.id) ? "Habis" : "";
+    $("detail-add").hidden = !!closed;
+    $("detail-cashier").hidden = !closed;
+    $("detail-cashier").textContent = closed;
     $("detail-sheet").hidden = false;
     $("detail-sheet").firstElementChild.scrollTop = 0;
     // So the phone's back button closes the sheet, not the page and its cart.
@@ -294,11 +298,18 @@
   // gets a new id and must be changed here. `count` asks for that many in all
   // (one per person); without it, exactly one. `short` is what goes in the
   // note: the server cuts a note at NOTE_MAX characters.
+  //
+  // `id` is for a choice that can run out: its row in menu_options, which the
+  // cashier switches in Ketersediaan. The server refuses a line whose choice
+  // is out, even on a page opened before it was.
 
   var NOTE_MAX = 120;
 
   function sauce() {
-    return { groups: [{ title: "Pilih saus", options: [{ name: "Mushroom" }, { name: "Black Pepper" }, { name: "Barbeque" }] }] };
+    return { groups: [{ title: "Pilih saus", options: [
+      { name: "Mushroom", id: "saus-mushroom" }, { name: "Black Pepper", id: "saus-black-pepper" },
+      { name: "Barbeque", id: "saus-barbeque" },
+    ] }] };
   }
 
   function wagyu() {
@@ -309,13 +320,21 @@
 
   function syrup() {
     return { groups: [{ title: "Pilih rasa", options: [
-      { name: "Vanilla" }, { name: "Caramel" }, { name: "Hazelnut" }, { name: "Banana" },
-      { name: "Cotton Candy" }, { name: "Butterscotch" }, { name: "Rum" },
+      { name: "Vanilla", id: "sirup-vanilla" }, { name: "Caramel", id: "sirup-caramel" },
+      { name: "Hazelnut", id: "sirup-hazelnut" }, { name: "Banana", id: "sirup-banana" },
+      { name: "Cotton Candy", id: "sirup-cotton-candy" }, { name: "Butterscotch", id: "sirup-butterscotch" },
+      { name: "Rum", id: "sirup-rum" },
     ] }] };
   }
 
   function chocoOrCheese() {
-    return { groups: [{ title: "Pilih coklat atau keju", options: [{ name: "Coklat" }, { name: "Keju" }] }] };
+    return { groups: [{ title: "Pilih coklat atau keju", options: [
+      { name: "Coklat", id: "topping-coklat" }, { name: "Keju", id: "topping-keju" },
+    ] }] };
+  }
+
+  function sugar() {
+    return { groups: [{ title: "Pilih pakai gula atau tidak", options: [{ name: "Pakai gula" }, { name: "Tanpa gula" }] }] };
   }
 
   var LIWET_CHICKEN = [
@@ -348,10 +367,42 @@
     103: { groups: [{ title: "Pilih dingin atau biasa", options: [{ name: "Dingin (es)", short: "Dingin" }, { name: "Biasa" }] }] }, // Mineral Bottle
     50: syrup(), // Flavoured Latte (Hot)
     51: syrup(), // Flavoured Latte (Iced)
+    64: sugar(), // Coffee Latte (Iced)
+    66: sugar(), // Cappuccino (Iced)
     122: chocoOrCheese(), // Almond Croissant (Choco/Cheese)
     123: chocoOrCheese(), // Mini Croffle (Choco/Cheese)
     128: chocoOrCheese(), // Cinnamon Roll (Choco/Cheese)
   };
+
+  function isOut(id) {
+    return state.optionsOut.indexOf(id) >= 0;
+  }
+
+  // Nothing left to pick for one of its questions, so it cannot be ordered.
+  function allOut(id) {
+    return !!CHOICES[id] && CHOICES[id].groups.some(function (group) {
+      return group.options.every(function (option) { return option.id && isOut(option.id); });
+    });
+  }
+
+  // The names of this line's choices that have run out since they were picked.
+  function lineOut(line) {
+    var names = [];
+    if (CHOICES[line.id]) CHOICES[line.id].groups.forEach(function (group) {
+      group.options.forEach(function (option) {
+        if (option.id && line.options.indexOf(option.id) >= 0 && isOut(option.id)) names.push(option.name);
+      });
+    });
+    return names;
+  }
+
+  function pickedOptions(groups, picked) {
+    var ids = [];
+    groups.forEach(function (group, g) {
+      group.options.forEach(function (option, i) { if (picked[g][i] && option.id) ids.push(option.id); });
+    });
+    return ids;
+  }
 
   function pickedCount(picked) {
     return Object.keys(picked).reduce(function (n, i) { return n + picked[i]; }, 0);
@@ -386,11 +437,12 @@
     return [line.choice, line.note.trim()].filter(Boolean).join(". ").slice(0, NOTE_MAX);
   }
 
-  function openChoices(item) {
-    state.choosing = { item: item, picked: CHOICES[item.id].groups.map(function () { return {}; }) };
+  // `replaces` is the cart line to choose again for, when its choice ran out.
+  function openChoices(item, replaces) {
+    state.choosing = { item: item, picked: CHOICES[item.id].groups.map(function () { return {}; }), replaces: replaces };
     $("choice-title").textContent = item.name;
     $("choice-price").textContent = rupiah(item.price);
-    $("choice-note").value = "";
+    $("choice-note").value = replaces ? state.cart[replaces].note : "";
     renderChoices();
     $("choice-sheet").hidden = false;
     $("choice-sheet").firstElementChild.scrollTop = 0;
@@ -421,6 +473,12 @@
       group.options.forEach(function (option, i) {
         var n = picked[g][i] || 0;
         if (!group.count) {
+          if (option.id && isOut(option.id)) {
+            box.appendChild(el("button", { className: "choice out", disabled: "disabled" }, [
+              el("span", { text: option.name }), el("span", { text: "Habis" }),
+            ]));
+            return;
+          }
           box.appendChild(el("button", {
             className: "choice" + (n ? " chosen" : ""), "aria-pressed": n ? "true" : "false",
             text: (n ? "✓ " : "") + option.name,
@@ -455,9 +513,12 @@
     var item = state.choosing.item;
     var choice = choiceText(CHOICES[item.id].groups, state.choosing.picked);
     var note = $("choice-note-field").hidden ? "" : $("choice-note").value.trim();
+    var options = pickedOptions(CHOICES[item.id].groups, state.choosing.picked);
+    var old = state.cart[state.choosing.replaces];
+    if (old) delete state.cart[state.choosing.replaces];
     hideChoices();
     history.back();
-    addLine(lineKey(item, choice, note), item.id, choice, note);
+    addLine(lineKey(item, choice, note), item.id, choice, note, options, old && old.qty);
   }
 
   $("choice-add").addEventListener("click", addChosen);
@@ -616,6 +677,7 @@
       var note = el("input", { maxlength: String(room), placeholder: line.choice ? "Catatan lain (opsional)" : "Catatan (mis. tidak pedas)" });
       note.value = line.note;
       note.addEventListener("input", function () { line.note = note.value; });
+      var out = lineOut(line);
       box.appendChild(el("div", { className: "line" }, [
         el("div", { className: "row" }, [
           el("div", {}, [
@@ -625,11 +687,17 @@
           ]),
           lineStepper(key),
         ]),
+        out.length ? el("div", { className: "line-out" }, [
+          el("span", { text: out.join(", ") + " habis." + (allOut(item.id) ? " Hapus menu ini dengan tombol −." : "") }),
+          allOut(item.id) ? null : el("button", { text: "Pilih lagi", onclick: function () { openChoices(item, key); } }),
+        ]) : null,
         // A package with everything different leaves no room to type.
         room >= 10 ? note : null,
       ]));
     });
     $("cart-total").textContent = rupiah(cartTotal());
+    // Picked again or removed: the message no longer applies.
+    if ($("submit-error").textContent === OPTION_OUT && !cartOut()) $("submit-error").hidden = true;
     if (cartCount() === 0) { showMenu(); }
   }
 
@@ -648,6 +716,8 @@
     renderCart();
   }
 
+  var OPTION_OUT = "Ada pilihan yang baru saja habis. Pilih lagi atau hapus dulu, lalu kirim.";
+
   var REASONS = {
     invalid_table: "QR meja ini sudah tidak berlaku. Silakan pesan ke kasir.",
     paused: "Pesan lewat QR sedang dijeda. Silakan pesan ke kasir.",
@@ -657,9 +727,14 @@
     busy: "Kasir sedang sangat sibuk. Silakan coba lagi sebentar lagi.",
     invalid_items: "Pesanan tidak valid. Periksa jumlahnya (maksimal 20 per menu).",
     too_many_items: "Maksimal 50 item per pesanan.",
+    option_unavailable: OPTION_OUT,
     unavailable: "Ada menu yang baru saja habis. Menu sudah diperbarui, periksa lagi pesanan Anda.",
     table_closed: "Meja belum dibuka. Silakan panggil pelayan untuk membuka meja ini, lalu kirim lagi.",
   };
+
+  function cartOut() {
+    return Object.keys(state.cart).some(function (key) { return lineOut(state.cart[key]).length > 0; });
+  }
 
   // First tap on "Kirim": show which table this goes to and ask. The order
   // only leaves on "Ya, kirim".
@@ -671,6 +746,11 @@
       $("submit-error").textContent = "Isi nama Anda dulu, supaya kasir mudah memanggil.";
       $("submit-error").hidden = false;
       $("customer-name").focus();
+      return;
+    }
+    if (cartOut()) {
+      $("submit-error").textContent = OPTION_OUT;
+      $("submit-error").hidden = false;
       return;
     }
     $("confirm-table-label").textContent = state.tableLabel;
@@ -692,7 +772,9 @@
 
     var items = Object.keys(state.cart).map(function (key) {
       var line = state.cart[key];
-      return { menu_id: Number(line.id), quantity: line.qty, note: lineNote(line) || null };
+      var sent = { menu_id: Number(line.id), quantity: line.qty, note: lineNote(line) || null };
+      if (line.options.length) sent.options = line.options;
+      return sent;
     });
 
     rpc("submit_table_order", {
@@ -710,7 +792,19 @@
         $("submit-error").hidden = false;
         if (res && res.reason === "unavailable") {
           if (res.menu_id != null) dropMenu(res.menu_id);
-          loadMenu(true);
+          loadMenu(true).then(function () {
+            if (cartCount()) { renderCurrent(); return; }
+            // Nothing left to send: back to the menu, saying why.
+            showMenu();
+            $("notice").textContent = text;
+            $("notice").hidden = false;
+          }).catch(function () { /* the message is already showing */ });
+        }
+        if (res && res.reason === "option_unavailable") {
+          // The line stays, marked, until the customer picks again.
+          if (!isOut(res.option)) state.optionsOut.push(res.option);
+          renderCurrent();
+          loadMenu(true).then(renderCurrent).catch(function () { /* already marked above */ });
         }
         return;
       }
@@ -1286,6 +1380,7 @@
       head.appendChild(document.createTextNode(res.table_label));
       document.title = "Pesan · " + state.tableLabel;
       state.menu = res.menu || [];
+      state.optionsOut = res.options_out || []; // absent before 20261226100000
       state.canOrder = !!(res.enabled && res.open);
 
       // Drop anything in the cart that is no longer on the menu.

@@ -393,7 +393,7 @@ becomes **Ke atas** once it is on screen.
 
 Some dishes ask before they go in the cart: spice level (Nasi Goreng Oriental),
 sauce (Wagyu Meltique, Crispy Chicken Steak), how well done (Wagyu Meltique),
-the syrup in a Flavoured Latte, chocolate or cheese on the pastries that offer
+the syrup in a Flavoured Latte, sugar or none (iced latte and cappuccino), chocolate or cheese on the pastries that offer
 it, the chicken in a Paket Nasi Liwet,
 one chicken and one drink per person (Nasi Liwet 2 PX and Kastrol 4 PX), and
 cold or room temperature for the bottled water (Mineral Bottle). The
@@ -404,6 +404,19 @@ The same sheet has an optional note, sent after the answer; the cart has one
 for every dish. Only the page asks; the database does not refuse an order
 without an answer.
 Keep the longest answer within the 120 characters the server keeps of a note.
+
+<a id="choices-that-run-out"></a>
+**A sauce, syrup or topping can run out on its own.** The cashier's
+**Ketersediaan** tab has a **Saus, sirup, topping** section
+(`lib/menuOptions.ts`) with one switch per row of
+[`menu_options`](database.md#menu-options); Mushroom is one switch for both
+steaks. The page matches it by the `id` in `CHOICES`, shows it grey with
+**Habis**, and shows the dish itself as **Habis** when none of its answers is
+left. The page sends the ids it picked with each line, so a phone opened before
+the switch moved is refused with `option_unavailable`: the line stays in the
+cart, marked, with **Pilih lagi**. A new choice that can run out needs a row in
+the table and the same `id` in `CHOICES`. Orders typed at the till are not
+checked; the cashier writes those in the note.
 
 <a id="menu-photos"></a>
 Dishes can have a photo and a description, shown small in the list and in full

@@ -597,6 +597,16 @@ See [troubleshooting.md](troubleshooting.md#a-locked-tablet-does-not-ring).
 `truncate push_devices;`. Tablets register again when opened, so also
 `revoke execute on function register_push_device(text, text) from authenticated;`
 
+### Rolling out the sauce, syrup and topping switches (20261226100000)
+
+Older apps and pages keep working with the new database, so in this order:
+
+1. Back up, then apply `20261226100000_menu_options.sql`. Everything starts
+   available.
+2. Publish the website: the customer page learns to show **Habis**.
+3. Install a new APK on the cashier tablets: **Ketersediaan** → **Saus, sirup,
+   topping**. Before step 1 that section only says "Gagal memuat".
+
 ### Rolling out cashier replies and menu photos (20261224140000, 20261224150000)
 
 The older app and customer page keep working with the new database, so in this
