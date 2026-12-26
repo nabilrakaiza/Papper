@@ -10,6 +10,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { ChevronLeft, ChevronRight, ArrowUpRight, ArrowDownRight } from "lucide-react-native";
 import { supabase } from "@/lib/supabase";
+import { fetchAll, fetchForOrders, PRICED_LINE_COLUMNS, type PricedLine } from "@/lib/fetchAll";
 import { useAuth } from "../../../context/AuthContext";
 import { orderTotal, rowsSubtotal } from "../../../lib/constants";
 
@@ -104,15 +105,17 @@ export default function ComparisonScreen() {
     const { from, to } = monthBounds(month);
 
     // Purchases: expenses.total_cost is a generated column (quantity * price).
-    const { data: expenses, error: expenseError } = await supabase
-      .from("expenses")
-      .select("total_cost")
-      .gte("expense_date", from.toISOString())
-      .lt("expense_date", to.toISOString());
+    const expenses = await fetchAll<{ total_cost: number }>((first, last) =>
+      supabase
+        .from("expenses")
+        .select("total_cost", { count: "exact" })
+        .gte("expense_date", from.toISOString())
+        .lt("expense_date", to.toISOString())
+        .order("id")
+        .range(first, last)
+    );
 
-    if (expenseError) throw expenseError;
-
-    const purchases = (expenses ?? []).reduce(
+    const purchases = expenses.reduce(
       (sum, e) => sum + Number(e.total_cost),
       0
     );
@@ -120,26 +123,27 @@ export default function ComparisonScreen() {
     // Revenue: paid orders only, in the month they were paid, with the same
     // discount/tax formula the sales screen and the receipt use, so the numbers
     // reconcile across screens.
-    const { data: orders, error: orderError } = await supabase
-      .from("orders")
-      .select("id, discount, tax")
-      .eq("status", "paid")
-      .gte("paid_at", from.toISOString())
-      .lt("paid_at", to.toISOString());
-
-    if (orderError) throw orderError;
+    const orders = await fetchAll<{ id: number; discount: number; tax: number }>((first, last) =>
+      supabase
+        .from("orders")
+        .select("id, discount, tax", { count: "exact" })
+        .eq("status", "paid")
+        .gte("paid_at", from.toISOString())
+        .lt("paid_at", to.toISOString())
+        .order("id")
+        .range(first, last)
+    );
 
     let revenue = 0;
-    if (orders && orders.length > 0) {
-      const { data: items, error: itemError } = await supabase
-        .from("order_items")
-        .select("order_id, price, quantity, discount_amount")
-        .in("order_id", orders.map((o) => o.id));
-
-      if (itemError) throw itemError;
+    if (orders.length > 0) {
+      const items = await fetchForOrders<PricedLine>(
+        "order_items",
+        PRICED_LINE_COLUMNS,
+        orders.map((o) => o.id)
+      );
 
       revenue = orders.reduce((sum, order) => {
-        const subtotal = rowsSubtotal((items ?? []).filter((i) => i.order_id === order.id));
+        const subtotal = rowsSubtotal(items.filter((i) => i.order_id === order.id));
         return sum + orderTotal(subtotal, order.discount, order.tax);
       }, 0);
     }

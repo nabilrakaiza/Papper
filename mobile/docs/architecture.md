@@ -105,6 +105,14 @@ app/
     member.tsx             member counts, new members, stamps, what benefits cost; no names or numbers
 ```
 
+**Adding up a period.** The API returns at most 1,000 rows per request and does
+not say when it leaves some out. The café passes 1,000 order lines a month, so
+the admin pages that add up lines on the device (Penjualan's fixed periods,
+Produk terlaris, Rincian Pesanan, Perbandingan) read them through
+`lib/fetchAll.ts`: page after page until the count the server gives is reached,
+or an error, never part of the rows. Use it for any new list that is summed or
+counted, or let a report function in the database do the sum.
+
 The owner pages read from the `owner_*` report functions (see
 [database.md](database.md#owner-reports)) rather than aggregating rows on the
 client, and bucket by Asia/Jakarta date whatever clock the browser is on. One
