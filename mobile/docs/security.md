@@ -329,6 +329,7 @@ where the account has it.
 | `profiles` | read own row only; no INSERT/UPDATE/DELETE policy, so clients cannot write |
 | `menus` | staff read; only `superadmin` writes (insert or update); **no DELETE policy** — removal is `is_active = false` |
 | `menu_details` | staff read; no write grant. Writes only through `set_menu_photo` / `set_menu_description`, which check for `admin` or `superadmin` |
+| `menu_options` | staff read; no write grant. Writes only through `set_menu_option_available`, which checks for `cashier`, `admin` or `superadmin` |
 | `storage.objects`, bucket `menu-photos` | `admin` and `superadmin` list, add and remove; **no UPDATE policy**, a picture is never overwritten. Anyone can open a picture by its address, nobody else can list them |
 | `menu_ingredients` | staff read; `admin` and `superadmin` manage |
 | `menu_non_stock_items` | `admin` and `superadmin` read and manage; cashiers see nothing |
@@ -373,7 +374,7 @@ migration grants it EXECUTE on:
 
 | Function | Does |
 | --- | --- |
-| `qr_menu(token)` | the table's label, whether ordering is open, and the active, available menu: id, name, price, category, and the photo and description an admin set. No recipe, no cost, no stock |
+| `qr_menu(token)` | the table's label, whether ordering is open, and the active, available menu: id, name, price, category, the photo and description an admin set, and which sauces, syrups and toppings are out. No recipe, no cost, no stock |
 | `submit_table_order(token, items, name)` | adds a `pending` row to `table_requests` with its lines |
 | `table_request_status(token, request_id)` | reads back one request — needs both the token and the request's random `public_id`. Once accepted, it adds each of **that request's own items'** kitchen state and whether the order is paid; never the rest of the order, another table's lines, or anything after a merge beyond those same items |
 | `table_bill(token)` | the bill for the table the token belongs to, **only while that table is open** (Buka meja or an unpaid order; paying the last bill closes it): this visit's orders, their item names, quantities, notes, amounts, kitchen state, discount, tax and total, and the name on each order. No payment method, member, staff or anything from an earlier group. A photo of the sticker shows nothing once the table is closed |

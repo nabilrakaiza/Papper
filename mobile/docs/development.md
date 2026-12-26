@@ -191,11 +191,13 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/security_test.sql
 psql -v ON_ERROR_STOP=1 -f supabase/tests/push_test.sql
 psql -v ON_ERROR_STOP=1 -f supabase/tests/replies_test.sql
 psql -v ON_ERROR_STOP=1 -f supabase/tests/menu_details_test.sql
+psql -v ON_ERROR_STOP=1 -f supabase/tests/menu_options_test.sql
 ```
 
-The last five must end with the notices `all member tests passed`, `all
+The last six must end with the notices `all member tests passed`, `all
 security tests passed` (pending accounts, two-step, Buka meja), `all push
-tests passed`, `all reply tests passed` and `all menu detail tests passed`; every
+tests passed`, `all reply tests passed`, `all menu detail tests passed` and `all menu option
+tests passed`; every
 check raises on failure. The stubs also stand in for `pg_net` and `pg_cron`
 (pushes are recorded in `net.http_request_queue`, never sent) and for the parts
 of the `storage` schema the photo policies need. The warnings in the push test are its "push broken" case. The test leaves its menus and members behind, so run it
