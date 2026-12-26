@@ -17,7 +17,7 @@ import {
   TouchableOpacity,
   ScrollView,
 } from "react-native";
-import { Search, X, ChevronDown, ChevronRight } from "lucide-react-native";
+import { BellOff, Search, X, ChevronDown, ChevronRight } from "lucide-react-native";
 import { StaffTable } from "../types/tables";
 import {
   compareTables,
@@ -90,6 +90,12 @@ function TableTile({
       <Text numberOfLines={1} className={`text-[10px] font-bold ${subColor}`}>
         {sub}
       </Text>
+      {/* The table check alarm is off here (Alarm cek meja). */}
+      {table.checkAlarm === false && (
+        <View className="absolute top-1 right-1">
+          <BellOff size={10} color={selected ? "#d1d5db" : "#9ca3af"} />
+        </View>
+      )}
     </TouchableOpacity>
   );
 }

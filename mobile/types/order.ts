@@ -185,6 +185,11 @@ export type Order = {
    * awards the stamp. Frozen once the order is paid.
    */
   memberId?: number | null;
+  /**
+   * When a cashier answered "Sudah pergi" on the table check alarm: the guests
+   * left with this bill unpaid. Undefined on an order not read back yet.
+   */
+  guestsLeftAt?: Date | null;
 };
 
 export type MenuCategory = "Ayam" | "Nasi" | "Sapi" | "Udang"|

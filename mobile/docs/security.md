@@ -485,7 +485,7 @@ bound the damage to a noisy queue, and regenerating the sticker ends it.
 - **A push token is a credential.** Whoever holds one can send that tablet
   notifications (not read anything), so no API role can read `push_devices`. A
   cashier writes only their own row, through `register_push_device`,
-  `unregister_push_device` and `request_test_push`.
+  `unregister_push_device`, `request_test_push` and `enable_check_push`.
 - **A device rings only while it is signed in.** The row carries the auth
   session's id, and `push_send` skips it once that session is gone, the account
   is no longer a cashier, or Expo reports the app uninstalled. Sign-out also
@@ -494,7 +494,8 @@ bound the damage to a noisy queue, and regenerating the sticker ends it.
   of the account, which on a shared cashier account silently stopped the other
   tablets. To sign a lost tablet out, change the password and remove the user's
   sessions in Supabase.
-- **What leaves the database:** the table's name and the kind of request, to
+- **What leaves the database:** the table's name and the kind of request (or, for
+  a table check, the minutes since its last order), to
   Expo and Google. No customer name, item or note; it also shows on a locked
   screen.
 - **Keys.** The Firebase service account key can send to every tablet: it is

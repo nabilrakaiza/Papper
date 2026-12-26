@@ -71,7 +71,8 @@
           "color": "#f97316",
           "sounds": [
             "./assets/sounds/push_order.wav",
-            "./assets/sounds/push_call.wav"
+            "./assets/sounds/push_call.wav",
+            "./assets/sounds/push_check.wav"
           ]
         }
       ]

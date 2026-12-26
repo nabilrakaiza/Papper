@@ -9,6 +9,7 @@ const SOUNDS: { kind: AlarmKind; label: string }[] = [
   { kind: "order", label: "Pesanan meja baru" },
   { kind: "call", label: "Permintaan pelanggan" },
   { kind: "late", label: "Pesanan terlambat" },
+  { kind: "check", label: "Cek meja" },
 ];
 
 export default function AlarmSoundTest() {

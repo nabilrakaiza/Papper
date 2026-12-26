@@ -10,8 +10,11 @@ Generated rather than downloaded so there is no licence to track. Run with
 - slow_order.wav:    three bursts of three higher beeps (about 4 s), for a line
                      past its waiting time. One burst alone was under a second
                      and easy to miss in a busy kitchen.
+- table_check.wav:   two pairs of low knocks on one note, for a table that has not
+                     ordered in a while. Calmer than the rest: nobody is waiting.
 - push_order.wav,
-  push_call.wav:     the order and call sounds, repeated, for the push
+  push_call.wav,
+  push_check.wav:    the order, call and check sounds, repeated, for the push
                      notification on a locked tablet (lib/push.ts). Android
                      plays a notification's sound once, and one chime is easy
                      to miss across a room. Android copies them into the app at
@@ -57,5 +60,9 @@ RISE = tone(523, 0.16, decay=5) + tone(659, 0.16, decay=5) + tone(784, 0.16, dec
 write("table_call.wav", RISE + silence(0.25) + RISE)
 BURST = sum([tone(1320, 0.18, vol=0.7, decay=6) + silence(0.08) for _ in range(3)], [])
 write("slow_order.wav", BURST + silence(0.6) + BURST + silence(0.6) + BURST)
+KNOCK = tone(440, 0.2, vol=0.7, decay=9) + silence(0.05) + tone(440, 0.35, vol=0.7, decay=8)
+KNOCKS = KNOCK + silence(0.35) + KNOCK
+write("table_check.wav", KNOCKS)
 write("push_order.wav", (CHIME + silence(0.35)) * 4)
 write("push_call.wav", (RISE + silence(0.4)) * 4)
+write("push_check.wav", (KNOCKS + silence(0.6)) * 3)

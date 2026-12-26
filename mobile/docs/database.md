@@ -664,7 +664,7 @@ request. Staff RPCs
 (cashier, admin, superadmin): `open_table(id)` sets `opened_at` and clears
 `closed_at`; `close_table(id)` clears `opened_at` and sets `closed_at`;
 `staff_tables()` lists active tables with `open_reason`, `open_until`, their
-unpaid order ids and their area; `set_order_table(order, table)` links an unpaid order to a
+unpaid order ids, their area and `check_alarm` (see [Table check alarm](#table-check)); `set_order_table(order, table)` links an unpaid order to a
 table (renaming its `seat` to the label, and clearing that table's
 `closed_at`; a closed table also gets `opened_at = now()`, a new visit) or,
 with a null table, unlinks it. Since `20261212100900` it and `merge_orders`
@@ -706,7 +706,8 @@ minutes they expire, and one accepted two hours ago counts as done, both lazily
 <a id="push-tables"></a>
 **`push_devices`** and **`push_sends`** (`20261224110000`): the cashier devices
 that receive push notifications (`token`, `profile_id`, `session_id`,
-`platform`, `last_seen_at`, `test_requested_at`), and a 7-day log of what was
+`platform`, `last_seen_at`, `test_requested_at`, and `takes_checks`, set by
+`enable_check_push(token)` from a build that has the table check alarm), and a 7-day log of what was
 sent (`kind`, `ref_ids`, `device_ids`, `sent_at`, `result`). No API role can
 read either. Needs the `pg_net` and `pg_cron` extensions, which the migration
 turns on. Tests: `supabase/tests/push_test.sql`. See
@@ -1222,6 +1223,24 @@ only `update_kitchen_settings(p_alarm_enabled, p_weekday_minutes,
 p_weekend_minutes)` writes it, and only for a superadmin (null arguments keep
 the current value). Weekend means Saturday and Sunday in Asia/Jakarta, decided
 on the device.
+
+<a id="table-check"></a>
+**Table check alarm** (`20261226110000`): `table_check_enabled` (default true)
+and `table_check_minutes` (15 to 480, default 90) on the same row, written only
+by `update_table_check_settings(p_enabled, p_minutes)`, superadmin only; not
+affected by `kitchen_enabled`. `tables.check_alarm` (default true) switches it
+per table, `orders.guests_checked_at` and `orders.guests_left_at` hold the last
+"Masih ada" and "Sudah pergi". `table_check_groups()` is the rule, internal;
+staff (cashier, admin, superadmin) call:
+
+| Function | What it does |
+| --- | --- |
+| `tables_to_check()` | the groups due now: `key`, `table_id`, `label`, `area`, `order_ids`, `last_order_at`, `due_at`, longest without an order first |
+| `answer_table_check(order_ids, present)` | true restarts the clock; false stops it and closes the table, unless a newer order that is not in `order_ids` is on it. `order_not_open` when none of them is unpaid any more |
+| `set_tables_check_alarm(table_ids, enabled)` | several tables on or off at once |
+
+Tests: `supabase/tests/table_check_test.sql`. See
+[architecture.md](architecture.md#table-check).
 
 **`kitchen_enabled`** (`20261219100000`, default true): the superadmin's switch
 for the whole kitchen system. Written only by `set_kitchen_enabled(p_enabled)`,

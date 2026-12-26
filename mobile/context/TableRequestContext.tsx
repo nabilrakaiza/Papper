@@ -24,6 +24,7 @@ import {
   QrSettings,
   StaffTable,
   TableCall,
+  TableCheck,
   TableRequest,
   REPLY_WINDOW_MINUTES,
   TABLE_REQUEST_TTL_MINUTES,
@@ -68,6 +69,12 @@ type TableRequestContextType = {
   closeTable: (tableId: number) => Promise<{ error: string | null }>;
   /** Link an unpaid order to a table, or move it to another one. */
   moveOrderToTable: (orderId: number, tableId: number) => Promise<{ error: string | null }>;
+  /** Tables with an unpaid bill and no new order for a while, longest first. */
+  checks: TableCheck[];
+  /** "Masih ada" (present) restarts the clock; "Sudah pergi" also closes the table. */
+  answerCheck: (check: TableCheck, present: boolean) => Promise<{ error: string | null }>;
+  /** Turn the table check alarm on or off for these tables. */
+  setCheckAlarm: (tableIds: number[], enabled: boolean) => Promise<{ error: string | null }>;
   /** Whether the queue is on screen — what counts as "someone looked at it". */
   queueOpen: boolean;
   setQueueOpen: (open: boolean) => void;
@@ -170,6 +177,19 @@ export function toStaffTable(t: any): StaffTable {
     openReason: t.open_reason ?? null,
     openUntil: t.open_until ? new Date(t.open_until) : null,
     unpaidOrderIds: t.unpaid_order_ids ?? [],
+    checkAlarm: t.check_alarm ?? null,
+  };
+}
+
+/** One entry of tables_to_check(). */
+function toTableCheck(c: any): TableCheck {
+  return {
+    key: c.key,
+    label: c.label ?? "Tanpa meja",
+    area: c.area ?? null,
+    orderIds: c.order_ids ?? [],
+    lastOrderAt: new Date(c.last_order_at),
+    dueAt: new Date(c.due_at),
   };
 }
 
@@ -184,11 +204,18 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
   const [tables, setTables] = useState<StaffTable[]>([]);
+  const [checks, setChecks] = useState<TableCheck[]>([]);
 
   // Here rather than on the order list so the alarms keep ringing while the
   // cashier is on another tab or in the middle of a new order.
   const { orders } = useOrders();
-  const { muted: mutedLines, muteLines, kitchenEnabled } = useCashierAlarms({ requests, calls, orders, queueOpen });
+  const { muted: mutedLines, muteLines, kitchenEnabled } = useCashierAlarms({
+    requests,
+    calls,
+    checks,
+    orders,
+    queueOpen,
+  });
 
   const fetchRequests = useCallback(async () => {
     try {
@@ -319,6 +346,21 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // The database decides which tables these are, on its own clock. A failed
+  // fetch keeps the list, as with the calls.
+  const fetchChecks = useCallback(async () => {
+    try {
+      const { data, error } = await supabase.rpc("tables_to_check");
+      if (error) {
+        console.warn("Failed to fetch tables to check:", error.message);
+        return;
+      }
+      setChecks(((data as any[]) ?? []).map(toTableCheck));
+    } catch (e) {
+      console.warn("Failed to fetch tables to check:", e);
+    }
+  }, []);
+
   const fetchAll = useCallback(() => {
     fetchRequests();
     fetchMissed();
@@ -326,7 +368,8 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
     fetchOrderReplies();
     fetchSettings();
     fetchTables();
-  }, [fetchRequests, fetchMissed, fetchCalls, fetchOrderReplies, fetchSettings, fetchTables]);
+    fetchChecks();
+  }, [fetchRequests, fetchMissed, fetchCalls, fetchOrderReplies, fetchSettings, fetchTables, fetchChecks]);
 
   usePushRegistration(fetchAll);
 
@@ -370,10 +413,12 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
   }, [fetchAll, fetchRequests, fetchMissed, fetchCalls, fetchOrderReplies]);
 
   // The open state follows the orders too: an accepted request or a payment
-  // opens or closes a table.
+  // opens or closes a table. So do the tables to check: a new round, a payment
+  // or an answer on another tablet takes one off the list.
   useEffect(() => {
     fetchTables();
-  }, [orders, fetchTables]);
+    fetchChecks();
+  }, [orders, fetchTables, fetchChecks]);
 
   const accept = async (requestId: number, orderId: number | null, force = false): Promise<AcceptResult> => {
     try {
@@ -563,6 +608,44 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const answerCheck = async (check: TableCheck, present: boolean) => {
+    try {
+      const { data, error } = await supabase.rpc("answer_table_check", {
+        p_order_ids: check.orderIds,
+        p_present: present,
+      });
+      if (error) {
+        if (isConnectionError(error)) return { error: `${NO_CONNECTION} Jawaban belum tersimpan.` };
+        return { error: "Gagal menyimpan hasil cek meja." };
+      }
+      await fetchChecks();
+      fetchTables();
+      if (!data?.ok) return { error: "Pesanan meja ini sudah dibayar atau dibatalkan." };
+      return { error: null };
+    } catch (e) {
+      console.error("Failed to answer a table check:", e);
+      return { error: "Terjadi kesalahan. Periksa koneksi Anda." };
+    }
+  };
+
+  const setCheckAlarm = async (tableIds: number[], enabled: boolean) => {
+    try {
+      const { error } = await supabase.rpc("set_tables_check_alarm", {
+        p_table_ids: tableIds,
+        p_enabled: enabled,
+      });
+      if (error) {
+        if (isConnectionError(error)) return { error: `${NO_CONNECTION} Alarm belum diubah.` };
+        return { error: "Gagal mengubah alarm cek meja." };
+      }
+      await Promise.all([fetchTables(), fetchChecks()]);
+      return { error: null };
+    } catch (e) {
+      console.error("Failed to change the table check alarm:", e);
+      return { error: "Terjadi kesalahan. Periksa koneksi Anda." };
+    }
+  };
+
   return (
     <TableRequestContext.Provider
       value={{
@@ -587,6 +670,9 @@ export function TableRequestProvider({ children }: { children: ReactNode }) {
         openTable,
         closeTable,
         moveOrderToTable,
+        checks,
+        answerCheck,
+        setCheckAlarm,
         queueOpen,
         setQueueOpen,
         mutedLines,

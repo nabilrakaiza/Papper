@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { Printer, Check, RefreshCw, ChefHat, Receipt, Utensils, Pencil, UtensilsCrossed, ShoppingBag, Undo2, QrCode, Bell, BellOff, Combine, MapPin, HandPlatter, Clock, MessageCircle } from "lucide-react-native";
+import { Printer, Check, RefreshCw, ChefHat, Receipt, Utensils, Pencil, UtensilsCrossed, ShoppingBag, Undo2, QrCode, Bell, BellOff, Combine, MapPin, HandPlatter, Clock, MessageCircle, Footprints } from "lucide-react-native";
 import { useOrders } from "../../../context/OrderContext";
 import { usePrinter, PrinterRole } from "../../../context/PrinterContext";
 import { Order } from "../../../types/order";
@@ -37,6 +37,7 @@ import { OrderReplySheet } from "../../../components/ReplyBox";
 import ServeSheet from "../../../components/ServeSheet";
 import MergeOrderDialog from "../../../components/MergeOrderDialog";
 import TableStatusSheet from "../../../components/TableStatusSheet";
+import TableCheckSheet, { sinceLastOrder } from "../../../components/TableCheckSheet";
 import { alarmApplies, lineThresholds, orderKitchenSummary, roundStateLabel } from "../../../lib/kitchenStatus";
 
 function formatRupiah(amount: number): string {
@@ -198,6 +199,10 @@ function OrderCard({
   const correcting = isCorrected(order) && !isPaid;
   const alreadyTaken = amountCollected(order);
 
+  // Answered "Sudah pergi" on the table check alarm, and nothing ordered since.
+  const leftAt = order.guestsLeftAt?.getTime();
+  const guestsLeft = leftAt != null && !order.items.some((i) => i.sentAt && i.sentAt.getTime() > leftAt);
+
   // The daily number restarts every morning, so "#12" alone is ambiguous once
   // an order from an earlier day is on the list — a correction of one, or a
   // tab nobody closed.
@@ -293,6 +298,12 @@ function OrderCard({
         {correcting && (
           <View className="bg-orange-100 rounded-lg px-2 py-0.5">
             <Text className="text-[10px] font-extrabold text-orange-700">Koreksi</Text>
+          </View>
+        )}
+
+        {!isPaid && !correcting && guestsLeft && (
+          <View className="bg-red-100 rounded-lg px-2 py-0.5">
+            <Text className="text-[10px] font-extrabold text-red-700">Tamu sudah pergi</Text>
           </View>
         )}
 
@@ -449,7 +460,7 @@ function OrderCard({
 
 export default function CashierHomeScreen() {
   const { orders, loading, error, refetch, markItemsSent, markItemsServed, setServedUnits, mergeOrders } = useOrders();
-  const { requests, missed, calls, queueOpen, setQueueOpen, mutedLines, muteLines, settings, tables, kitchenEnabled, orderReplies, replyToOrder } =
+  const { requests, missed, calls, queueOpen, setQueueOpen, mutedLines, muteLines, settings, tables, kitchenEnabled, orderReplies, replyToOrder, checks } =
     useTableRequests();
   const push = usePushStatus();
 
@@ -457,6 +468,7 @@ export default function CashierHomeScreen() {
   // move that order to another table.
   const [tablesOpen, setTablesOpen] = useState(false);
   const [moveOrder, setMoveOrder] = useState<Order | null>(null);
+  const [checksOpen, setChecksOpen] = useState(false);
   const pendingCalls = calls.filter((c) => c.status === "pending");
   const acceptedCalls = calls.filter((c) => c.status === "accepted");
   const openTableCount = tables.filter((t) => t.openReason != null).length;
@@ -829,6 +841,28 @@ export default function CashierHomeScreen() {
         </TouchableOpacity>
       )}
 
+      {/* Tables with an unpaid bill and no new order for a while. Stays until
+          someone answers for each one. */}
+      {checks.length > 0 && (
+        <TouchableOpacity
+          onPress={() => setChecksOpen(true)}
+          className="mx-4 mb-2 bg-teal-600 rounded-2xl px-4 py-3 flex-row items-center justify-between gap-3"
+        >
+          <View className="flex-row items-center gap-2 flex-1">
+            <Footprints size={18} color="#ffffff" />
+            <Text numberOfLines={2} className="text-sm font-extrabold text-white flex-1">
+              {checks.length === 1
+                ? `${checks[0].label}: ${sinceLastOrder(checks[0])} tanpa pesanan baru. Cek mejanya.`
+                : `Cek ${checks.length} meja: ${checks
+                    .slice(0, 3)
+                    .map((c) => `${c.label} (${sinceLastOrder(c)})`)
+                    .join(", ")}${checks.length > 3 ? `, +${checks.length - 3} lagi` : ""}`}
+            </Text>
+          </View>
+          <Text className="text-sm font-extrabold text-white">Lihat</Text>
+        </TouchableOpacity>
+      )}
+
       {/* Only when someone said no to Android's question: the tablet then looks
           fine and stays silent the moment its screen locks. */}
       {push === "denied" && (
@@ -985,6 +1019,8 @@ export default function CashierHomeScreen() {
           setMoveOrder(null);
         }}
       />
+
+      <TableCheckSheet visible={checksOpen} onClose={() => setChecksOpen(false)} />
 
       <TableRequestQueue
         visible={queueOpen}
