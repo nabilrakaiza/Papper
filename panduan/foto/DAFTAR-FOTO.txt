@@ -50,7 +50,7 @@ K: akun kasir, aplikasi di HP (K-17 dan seterusnya, serta K-02, K-04, K-07, K-09
   [x] K-19  Antrean Pesanan Meja: pesanan D-04 dan pesanan dari meja yang belum dibuka
   [x] K-20  Pilihan alasan saat menolak pesanan meja
   [x] K-21  Jendela Diantar untuk L1-07: satu dari tiga burger sudah diantar
-  [x] K-22  Jendela Meja: C2 dipilih, terbuka sampai 12.14, dengan tombol Tutup meja
+  [x] K-22  Jendela Meja: D-04 dipilih, terbuka sampai 15.50, dengan tombol Tutup meja
   [x] K-23  Pindah meja untuk pesanan #7 Sari: D-02 dipilih
   [x] K-24  Gabung meja: memilih pesanan tujuan untuk #4 Keluarga Andi
   [x] K-27  Panel member di layar pembayaran, dengan pilihan voucher per item
@@ -61,6 +61,9 @@ K: akun kasir, aplikasi di HP (K-17 dan seterusnya, serta K-02, K-04, K-07, K-09
   [x] K-32  Pertanyaan promo sebelum pembayaran
   [x] K-33  Membalas pelanggan yang memesan menu habis
   [x] K-34  Saus, sirup, topping: Mushroom sedang dimatikan
+  [x] K-35  Bar hijau tua di halaman Pesanan: dua meja perlu dicek
+  [x] K-36  Jendela Cek meja: pertanyaan setelah menekan Sudah pergi
+  [x] K-37  Alarm cek meja: tiga meja dipilih, B-04 dan B-05 sudah mati
 
 O: akun owner, versi web di komputer (tangkapan layar lebar)
   [x] O-01  Tampilan dasbor owner dengan menu di sisi kiri
@@ -110,3 +113,4 @@ S: akun superadmin, aplikasi di HP (S-01 diambil di HP kasir)
   [x] S-20  Ringkasan di tablet
   [x] S-21  Ringkasan di HP
   [x] S-22  Sistem dapur dimatikan di halaman Alarm dapur
+  [x] S-23  Rincian Pesanan di akun superadmin: pesanan Rani terlambat diantar

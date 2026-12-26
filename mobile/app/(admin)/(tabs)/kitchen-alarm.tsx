@@ -191,13 +191,13 @@ export default function KitchenAlarmScreen() {
             <Text className="text-[11px] font-bold text-gray-500 mt-1 leading-4">
               {kitchenOn
                 ? "Layar dapur & bar menandai menu yang sudah diantar, kasir melihat status tiap ronde, dan pelanggan melihat \"Sedang dibuat\" di halaman QR."
-                : "Layar dapur menampilkan \"Sistem dapur dimatikan\", tidak ada alarm, dan kasir bekerja seperti dulu: cetak tiket dapur seperti biasa. Pelanggan melihat \"Diterima\" untuk tiap menu."}
+                : "Layar dapur menampilkan \"Sistem dapur dimatikan\", tidak ada alarm pesanan lama, dan kasir bekerja seperti dulu: cetak tiket dapur seperti biasa. Pelanggan melihat \"Diterima\" untuk tiap menu."}
             </Text>
           </View>
 
           {!kitchenOn && (
             <Text className="text-xs font-extrabold text-red-600 mb-2 px-1">
-              Sistem dapur mati, jadi alarm di bawah tidak berbunyi apa pun pengaturannya.
+              Sistem dapur mati, jadi alarm pesanan lama tidak berbunyi apa pun pengaturannya.
             </Text>
           )}
           <View className={`bg-yellow-100 rounded-2xl px-4 py-4 ${kitchenOn ? "" : "opacity-50"}`}>
@@ -289,7 +289,7 @@ export default function KitchenAlarmScreen() {
         visible={confirmOff}
         destructive
         title="Matikan sistem dapur?"
-        message="Layar dapur & bar berhenti menampilkan pesanan dan tidak ada alarm di tablet mana pun. Kasir tetap mencetak tiket dapur seperti biasa. Bisa dinyalakan lagi kapan saja dari sini."
+        message="Layar dapur & bar berhenti menampilkan pesanan dan tidak ada alarm pesanan lama di tablet mana pun. Kasir tetap mencetak tiket dapur seperti biasa. Bisa dinyalakan lagi kapan saja dari sini."
         confirmLabel="Matikan"
         onCancel={() => setConfirmOff(false)}
         onConfirm={() => {

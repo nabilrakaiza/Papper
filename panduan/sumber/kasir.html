@@ -44,6 +44,8 @@ setiap ada perubahan dari HP lain, termasuk dari layar dapur.</p>
     Tekan <span class="t">Lihat</span> (bab 6).</li>
   <li>Bar ungu <span class="t">D-04: Minta bill</span>: pelanggan di meja itu meminta sesuatu. Tekan
     <span class="t">Lihat</span> (bab 6).</li>
+  <li>Bar hijau tua <span class="t">Cek 2 meja: …</span>: meja itu belum bayar dan sudah lama tidak memesan.
+    Datangi mejanya, lalu tekan <span class="t">Lihat</span> (bab 4).</li>
   <li>Bar abu-abu <span class="t">Pesan lewat QR sedang dijeda</span>: pemesanan lewat QR sedang dimatikan.
     Tekan <span class="t">Atur</span> untuk menyalakannya lagi.</li>
 </ul>
@@ -76,6 +78,8 @@ setiap ada perubahan dari HP lain, termasuk dari layar dapur.</p>
   <li><b>Status dapur</b>: <b>Belum dicetak</b>, <b>Diproses 2/4</b> (2 dari 4 menu sudah diantar),
     <b>Tersaji · menunggu bayar</b>, atau <b>Lunas</b>. Di bawahnya ada satu baris per ronde (bab 8).</li>
   <li><b>2/3 bayar</b>: pada split bill, sudah berapa orang yang membayar.</li>
+  <li><b>Tamu sudah pergi</b>: kasir sudah mengecek mejanya dan tamunya tidak ada, tapi tagihannya belum dibayar
+    (bab 4).</li>
   <li><b>Koreksi</b> (oranye): pesanan lunas yang sedang dibuka kembali untuk dibetulkan.</li>
 </ul>
 <p>Tekan <span class="t">Tambah order baru</span> di bawah layar untuk membuat pesanan.</p>
@@ -121,7 +125,7 @@ mengikuti urutan ini.</p>
   <li>Ketuk meja tamu. Di bawah terlihat statusnya, misalnya <b>Tertutup</b>.</li>
   <li>Tekan <span class="t">Buka meja</span>.</li>
 </ol>
-<foto id="K-22">Jendela Meja: C2 dipilih, terbuka sampai 12.14, dengan tombol Tutup meja</foto>
+<foto id="K-22">Jendela Meja: D-04 dipilih, terbuka sampai 15.50, dengan tombol Tutup meja</foto>
 <ul>
   <li>Meja yang dibuka tanpa pesanan tetap terbuka selama <b>30 menit</b>, lalu tertutup sendiri.</li>
   <li>Selama masih ada pesanan belum bayar, meja tetap terbuka.</li>
@@ -134,6 +138,42 @@ mengikuti urutan ini.</p>
   Pelanggan di meja yang belum dibuka tetap bisa mengirim pesanan dari QR. Pesanan itu masuk dengan tanda
   <b>Meja belum dibuka · cek dulu</b> (bab 6).
 </div>
+
+<h3>Alarm cek meja</h3>
+<p>Kalau sebuah meja belum bayar dan tidak memesan apa pun selama <b>90 menit</b> sejak pesanan terakhirnya, semua
+tablet kasir berbunyi seperti ketukan dan muncul bar hijau tua. Tujuannya supaya Anda mengecek: tamunya masih duduk, atau
+sudah pergi?</p>
+<foto id="K-35">Bar hijau tua di halaman Pesanan: dua meja perlu dicek</foto>
+<ol class="langkah">
+  <li>Datangi mejanya.</li>
+  <li>Tekan <span class="t">Lihat</span> di bar hijau tua.</li>
+  <li>Tamunya masih ada? Tekan <span class="t">Masih ada</span>. Hitungannya mulai lagi dari nol.</li>
+  <li>Tamunya sudah tidak ada? Tekan <span class="t">Sudah pergi</span>, lalu
+    <span class="t">Ya, sudah pergi</span>. Alarmnya berhenti dan mejanya ditutup.</li>
+</ol>
+<foto id="K-36">Jendela Cek meja: pertanyaan setelah menekan Sudah pergi</foto>
+<ul>
+  <li>Selama belum dijawab, bunyinya diulang setiap 10 menit. Cukup dijawab di satu tablet.</li>
+  <li>Pesanan baru dari meja itu juga menghentikan alarmnya, setelah struk dapurnya dicetak.</li>
+  <li>Pesanan bawa pulang tidak ikut dihitung.</li>
+</ul>
+<div class="awas">
+  <b>Sudah pergi tidak menghapus tagihan.</b>
+  Pesanannya tetap belum bayar dan kartunya bertanda <b>Tamu sudah pergi</b>. Beri tahu manager, lalu selesaikan lewat
+  pembayaran (bab 12) atau pembatalan (bab 11).
+</div>
+
+<h3>Mematikan alarm untuk meja tertentu</h3>
+<p>Untuk meja yang tamunya memang biasa duduk lama. Beberapa meja bisa diatur sekaligus.</p>
+<ol class="langkah">
+  <li>Di halaman Pesanan, tekan <span class="t">Meja · … buka</span>, lalu <span class="t">Alarm cek meja</span>.</li>
+  <li>Ketuk meja-mejanya, atau tekan <span class="t">Pilih semua</span> untuk satu area.</li>
+  <li>Tekan <span class="t">Matikan</span>. Untuk menyalakannya lagi, pilih mejanya lalu tekan
+    <span class="t">Nyalakan</span>.</li>
+</ol>
+<foto id="K-37">Alarm cek meja: tiga meja dipilih, B-04 dan B-05 sudah mati</foto>
+<p>Meja yang dimatikan <b>tetap mati</b> untuk tamu berikutnya, sampai dinyalakan lagi. Di daftar meja, meja itu bertanda
+lonceng dicoret.</p>
 
 <h2>Membuat pesanan baru</h2>
 <ol class="langkah">
@@ -333,6 +373,7 @@ Papper.</p>
   <li>Periksa di <b>Profil</b>, bagian <b>Notifikasi saat layar terkunci</b>. Tekan <span class="t">Coba notifikasi</span>,
     kunci layarnya, lalu tunggu 1 sampai 2 menit.</li>
   <li>Bunyi ini memakai <b>volume alarm</b> tablet, bukan volume media.</li>
+  <li>Alarm cek meja (bab 4) juga berbunyi saat layar terkunci: setiap 10 menit, paling lama 1 jam.</li>
   <li>Alarm menu yang terlambat diantar hanya berbunyi saat Papper terbuka di layar.</li>
   <li>Setelah <span class="t">Keluar</span>, tablet itu tidak berbunyi lagi. Tablet lain dengan akun yang sama tetap
     masuk dan tetap berbunyi.</li>
@@ -349,8 +390,9 @@ Papper.</p>
   <tr><td>Dua nada, tinggi lalu rendah</td><td>Pesanan baru dari QR meja.</td></tr>
   <tr><td>Empat nada cepat yang naik, dua kali</td><td>Permintaan pelanggan (bill, alat makan, pelayan).</td></tr>
   <tr><td>Bip cepat, tiga kali tiga</td><td>Ada menu yang terlambat diantar.</td></tr>
+  <tr><td>Ketukan rendah, dua kali dua</td><td>Ada meja yang sudah lama tidak memesan dan perlu dicek (bab 4).</td></tr>
 </table>
-<p>Dengarkan ketiganya di <b>Profil</b>, bagian <b>Coba suara alarm</b>. Kalau tidak terdengar, naikkan volume media
+<p>Dengarkan semuanya di <b>Profil</b>, bagian <b>Coba suara alarm</b>. Kalau tidak terdengar, naikkan volume media
 tablet.</p>
 
 <h3>Menandai menu sudah diantar dari kasir</h3>
@@ -369,7 +411,7 @@ tablet.</p>
 <ul>
   <li>Cetak struk dapur seperti biasa dan serahkan ke dapur atau bar.</li>
   <li>Kartu pesanan hanya menunjukkan <b>Belum dicetak</b> atau <b>Sudah dicetak</b>. Tombol
-    <span class="t">Diantar…</span> dan alarm pesanan lama tidak ada.</li>
+    <span class="t">Diantar…</span> dan alarm pesanan lama tidak ada. Alarm cek meja (bab 4) tetap berbunyi.</li>
   <li>Saat membayar, kasir hanya ditanya jika ada menu yang belum dicetak.</li>
 </ul>
 <foto id="K-30">Kartu pesanan saat sistem dapur dimatikan</foto>
@@ -707,6 +749,8 @@ berarti uang keluar dari kasir.</p>
     <span class="t">Diantar…</span>, atau tekan ikon lonceng di baris rondenya (bab 8).</td></tr>
   <tr><td>Tablet berbunyi tiap beberapa detik</td><td>Ada pesanan meja atau permintaan pelanggan yang menunggu. Tekan <span class="t">Lihat</span>
     di bar oranye (pesanan meja) atau bar ungu (permintaan pelanggan). Lihat bab 6.</td></tr>
+  <tr><td>Tablet mengetuk setiap 10 menit</td><td>Ada meja yang perlu dicek. Tekan <span class="t">Lihat</span> di bar hijau
+    tua, lalu jawab untuk setiap meja (bab 4).</td></tr>
   <tr><td>Pelanggan bilang QR tidak bisa memesan</td><td>Cek apakah pemesanan QR sedang dijeda, atau di luar jam buka
     pemesanan QR. Pesanannya juga bisa diterima di kasir seperti biasa.</td></tr>
   <tr><td>Alarm tidak terdengar</td><td>Naikkan volume media tablet. Alarm memakai volume media.</td></tr>

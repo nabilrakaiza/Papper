@@ -135,5 +135,11 @@ photos and choices expect, and invented orders. The cashier screens came from a
 scratch copy of the app with the cashier folder also placed under `app/(admin)`.
 The `ambil.py` scenes for these photos still use the older mock screens.
 
+Later the same day, for the table check alarm and the superadmin's order minutes:
+K-22, S-11 and S-22 (retaken) and the new K-35 to K-37 and S-23, from the web
+build in development mode against the local test stack, at 412 px, with invented
+orders. The K photos went through a temporary route under `app/(admin)`, deleted
+afterwards.
+
 O-01 to O-07 (retaken for the Member menu) come from their `ambil.py` scenes, with an
 `auth.mfa` stub added to a scratch copy of the mock.

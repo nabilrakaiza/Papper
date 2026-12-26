@@ -534,7 +534,7 @@ export default function SuperadminHomeScreen() {
                       />
                       <Line>
                         {!kitchen.kitchenEnabled
-                          ? "Layar dapur mati, tidak ada alarm"
+                          ? "Layar dapur mati, tidak ada alarm pesanan lama"
                           : kitchen.alarmEnabled
                           ? `Alarm menyala: merah dan bunyi di menit ${minutesToday} hari ini`
                           : "Alarm dimatikan"}
