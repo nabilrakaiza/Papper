@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import { router } from "expo-router";
 import { ChevronLeft, ChevronDown, ChevronUp, Search, X } from "lucide-react-native";
 import { supabase } from "@/lib/supabase";
 import { orderDayFilter } from "@/lib/orderDay";
+import { fetchAll, fetchForOrders } from "@/lib/fetchAll";
 import { orderTotal, rowsSubtotal } from "../../../lib/constants";
 import { BENEFIT_LABEL } from "../../../lib/memberBenefits";
 import OpenOrderStatus from "../../../components/OpenOrderStatus";
@@ -57,6 +58,29 @@ type OrderRow = {
   items: OrderLine[];
   /** Per-payer rows on a split bill; empty on an ordinary order. */
   payments: PaymentLine[];
+};
+
+// The rows as they come back from the database, before they are put together.
+type RawOrder = {
+  id: number;
+  daily_number: number | null;
+  customer_name: string;
+  seat: string;
+  created_at: string;
+  status: string;
+  discount: number;
+  tax: number;
+  is_dine_in: boolean | null;
+};
+type RawItem = OrderLine & { order_id: number };
+type RawPayment = {
+  order_id: number;
+  customer_num: number;
+  customer_label: string | null;
+  amount: number;
+  amount_tendered: number | null;
+  method_of_payment: string;
+  reopen_seq: number | null;
 };
 
 type PaymentLine = {
@@ -156,7 +180,12 @@ export default function AdminOrdersScreen() {
   // `silent` reloads behind the list instead of replacing it with the spinner.
   // The realtime reload below fires on every order any tablet touches, and
   // blanking the list each time closed whatever was being read.
+  //
+  // `latest`: a month takes several requests, so a slow answer for the period
+  // just left must not land on the one now chosen.
+  const latest = useRef(0);
   const fetchOrders = useCallback(async (silent = false) => {
+    const request = ++latest.current;
     if (!silent) setLoading(true);
     setError("");
 
@@ -170,53 +199,53 @@ export default function AdminOrdersScreen() {
       // makes the row shape harder to keep in step with OrderContext.
       // By the day each order is counted under — paid orders by when they were
       // paid — so the total here is the one Penjualan shows for the period.
-      let query = supabase
-        .from("orders")
-        .select("id, daily_number, customer_name, seat, created_at, status, discount, tax, is_dine_in")
-        .or(orderDayFilter(from.toISOString(), to.toISOString()))
-        .order("created_at", { ascending: false });
+      //
+      // All of them, however many: a month is more lines than one response
+      // carries, and the total below is added up from these rows.
+      const orderData = await fetchAll<RawOrder>((first, last) => {
+        const query = supabase
+          .from("orders")
+          .select("id, daily_number, customer_name, seat, created_at, status, discount, tax, is_dine_in", {
+            count: "exact",
+          })
+          .or(orderDayFilter(from.toISOString(), to.toISOString()));
+        return (status === "Semua" ? query : query.eq("status", STATUS_VALUE[status]))
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(first, last);
+      });
+      if (request !== latest.current) return;
 
-      if (status !== "Semua") {
-        query = query.eq("status", STATUS_VALUE[status]);
-      }
-
-      const { data: orderData, error: orderError } = await query;
-
-      if (orderError) {
-        setError("Gagal memuat pesanan.");
+      if (orderData.length === 0) {
         setOrders([]);
         return;
       }
 
-      if (!orderData || orderData.length === 0) {
-        setOrders([]);
-        return;
-      }
-
-      const { data: itemData, error: itemError } = await supabase
-        .from("order_items")
-        .select("order_id, name, price, quantity, notes, is_cancelled, menu_id, discount_amount, discount_kind")
-        .in("order_id", orderData.map((o) => o.id));
-
-      if (itemError) {
-        setError("Gagal memuat item pesanan.");
-        setOrders([]);
-        return;
-      }
+      const orderIds = orderData.map((o) => o.id);
+      const itemData = await fetchForOrders<RawItem>(
+        "order_items",
+        "order_id, name, price, quantity, notes, is_cancelled, menu_id, discount_amount, discount_kind",
+        orderIds
+      );
 
       // Split bills only. A failure here is not worth blanking the screen for —
       // the orders themselves are already loaded and correct, and the payer
       // breakdown is detail on top of them.
-      const { data: paymentData } = await supabase
-        .from("order_payments")
-        .select("order_id, customer_num, customer_label, amount, amount_tendered, method_of_payment, reopen_seq")
-        .in("order_id", orderData.map((o) => o.id));
+      const paymentData = await fetchForOrders<RawPayment>(
+        "order_payments",
+        "order_id, customer_num, customer_label, amount, amount_tendered, method_of_payment, reopen_seq",
+        orderIds
+      ).catch((e): RawPayment[] => {
+        console.warn("Failed to fetch the payments:", e);
+        return [];
+      });
+      if (request !== latest.current) return;
 
       setOrders(
         orderData.map((o) => {
-          const items = (itemData ?? []).filter((i) => i.order_id === o.id);
+          const items = itemData.filter((i) => i.order_id === o.id);
           const subtotal = rowsSubtotal(items);
-          const payments: PaymentLine[] = (paymentData ?? [])
+          const payments: PaymentLine[] = paymentData
             .filter((p) => p.order_id === o.id)
             .map((p) => ({
               customerNum: p.customer_num,
@@ -276,10 +305,11 @@ export default function AdminOrdersScreen() {
       );
     } catch (e) {
       console.error("Failed to fetch orders:", e);
+      if (request !== latest.current) return;
       setError("Gagal memuat pesanan.");
       setOrders([]);
     } finally {
-      setLoading(false);
+      if (request === latest.current) setLoading(false);
     }
   }, [period, status]);
 

@@ -12,6 +12,7 @@ import { router } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import { VictoryBar, VictoryChart, VictoryAxis, VictoryTheme } from "victory-native";
 import { supabase } from "../../../lib/supabase";
+import { fetchAll, fetchForOrders, PRICED_LINE_COLUMNS, type PricedLine } from "@/lib/fetchAll";
 import { SalesPeriod } from "../../../types/sales";
 import { SalesReport } from "../../../types/owner";
 import { orderTotal, rowsSubtotal } from "../../../lib/constants";
@@ -355,16 +356,31 @@ export default function AdminSalesScreen() {
 
     const { from, to } = getDateRange(selection.period);
 
-    const { data: orders } = await supabase
-      .from("orders")
-      .select("id, paid_at, discount, tax")
-      .eq("status", "paid")
-      .gte("paid_at", from)
-      .lte("paid_at", to);
-
-    if (seq !== salesFetchSeq.current) return;
-
-    if (!orders || orders.length === 0) {
+    // Every order, line and payment of the period, or an error: five months are
+    // several times what one response carries.
+    let orders: { id: number; paid_at: string; discount: number; tax: number }[];
+    let items: PricedLine[];
+    let payments: { order_id: number; amount: number; method_of_payment: string }[];
+    try {
+      orders = await fetchAll((first, last) =>
+        supabase
+          .from("orders")
+          .select("id, paid_at, discount, tax", { count: "exact" })
+          .eq("status", "paid")
+          .gte("paid_at", from)
+          .lte("paid_at", to)
+          .order("id")
+          .range(first, last)
+      );
+      const orderIds = orders.map((o) => o.id);
+      [items, payments] = await Promise.all([
+        fetchForOrders<PricedLine>("order_items", PRICED_LINE_COLUMNS, orderIds),
+        fetchForOrders<(typeof payments)[number]>("order_payments", "order_id, amount, method_of_payment", orderIds),
+      ]);
+    } catch (e) {
+      console.error("Failed to fetch sales:", e);
+      if (seq !== salesFetchSeq.current) return;
+      setSalesError(true);
       setChartData([]);
       setTotalSales(0);
       setByMethod([]);
@@ -372,14 +388,18 @@ export default function AdminSalesScreen() {
       return;
     }
 
-    const orderIds = orders.map((o) => o.id);
-    const { data: items } = await supabase
-      .from("order_items")
-      .select("order_id, price, quantity, discount_amount")
-      .in("order_id", orderIds);
+    if (seq !== salesFetchSeq.current) return;
+
+    if (orders.length === 0) {
+      setChartData([]);
+      setTotalSales(0);
+      setByMethod([]);
+      setLoadingSales(false);
+      return;
+    }
 
     const ordersWithTotal = orders.map((order) => {
-      const orderItems = (items ?? []).filter((i) => i.order_id === order.id);
+      const orderItems = items.filter((i) => i.order_id === order.id);
       const subtotal = rowsSubtotal(orderItems);
       return {
         id: order.id,
@@ -392,15 +412,8 @@ export default function AdminSalesScreen() {
 
     // How every order was paid — the only record of it, for every order. One row
     // for an ordinary payment, one per payer for a split bill.
-    const { data: payments } = await supabase
-      .from("order_payments")
-      .select("order_id, amount, method_of_payment")
-      .in("order_id", orderIds);
-
-    if (seq !== salesFetchSeq.current) return;
-
     const paymentsByOrder = new Map<number, { amount: number; method: string }[]>();
-    for (const p of payments ?? []) {
+    for (const p of payments) {
       const list = paymentsByOrder.get(p.order_id) ?? [];
       list.push({ amount: p.amount, method: p.method_of_payment });
       paymentsByOrder.set(p.order_id, list);
@@ -532,31 +545,32 @@ export default function AdminSalesScreen() {
 
     const { from, to } = getDateRange(selection.period);
 
-    const { data: orders } = await supabase
-      .from("orders")
-      .select("id")
-      .eq("status", "paid")
-      .gte("paid_at", from)
-      .lte("paid_at", to);
-
-    if (seq !== topSellingFetchSeq.current) return;
-
-    if (!orders || orders.length === 0) {
+    let items: { name: string; quantity: number }[];
+    try {
+      const orders = await fetchAll<{ id: number }>((first, last) =>
+        supabase
+          .from("orders")
+          .select("id", { count: "exact" })
+          .eq("status", "paid")
+          .gte("paid_at", from)
+          .lte("paid_at", to)
+          .order("id")
+          .range(first, last)
+      );
+      items = await fetchForOrders("order_items", "name, quantity", orders.map((o) => o.id));
+    } catch (e) {
+      console.error("Failed to fetch top-selling menu:", e);
+      if (seq !== topSellingFetchSeq.current) return;
+      setTopSellingError(true);
       setTopMenu([]);
       setLoadingTopSelling(false);
       return;
     }
 
-    const orderIds = orders.map((o) => o.id);
-    const { data: items } = await supabase
-      .from("order_items")
-      .select("name, quantity")
-      .in("order_id", orderIds);
-
     if (seq !== topSellingFetchSeq.current) return;
 
     const itemCount: Record<string, { name: string; qty: number }> = {};
-    (items ?? []).forEach((item) => {
+    items.forEach((item) => {
       if (!itemCount[item.name]) {
         itemCount[item.name] = { name: item.name, qty: 0 };
       }
