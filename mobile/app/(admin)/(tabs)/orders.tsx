@@ -14,6 +14,10 @@ import { supabase } from "@/lib/supabase";
 import { orderDayFilter } from "@/lib/orderDay";
 import { orderTotal, rowsSubtotal } from "../../../lib/constants";
 import { BENEFIT_LABEL } from "../../../lib/memberBenefits";
+import OpenOrderStatus from "../../../components/OpenOrderStatus";
+import { useAuth } from "../../../context/AuthContext";
+import { useKitchenSettings } from "../../../hooks/useKitchenSettings";
+import { useOpenOrders } from "../../../hooks/useOpenOrders";
 import type { MemberBenefitKind } from "../../../types/order";
 
 type OrderLine = {
@@ -137,6 +141,10 @@ function getRange(period: Period): { from: Date; to: Date } {
 }
 
 export default function AdminOrdersScreen() {
+  // The superadmin also sees each open order's minutes and kitchen status.
+  const { profile } = useAuth();
+  const openOrders = useOpenOrders(profile?.role === "superadmin");
+  const { settings: kitchen } = useKitchenSettings();
   const [period, setPeriod] = useState<Period>("Hari Ini");
   const [status, setStatus] = useState<StatusFilter>("Semua");
   const [search, setSearch] = useState("");
@@ -431,6 +439,7 @@ export default function AdminOrdersScreen() {
         {!loading &&
           visible.map((order) => {
             const isOpen = expanded === order.id;
+            const live = order.status === "unpaid" ? openOrders.get(order.id) : undefined;
             const badge = STATUS_STYLE[order.status] ?? {
               bg: "bg-gray-100",
               text: "text-gray-600",
@@ -469,6 +478,9 @@ export default function AdminOrdersScreen() {
                           ? ` · ${METHOD_LABELS[order.methodLabel] ?? order.methodLabel}`
                           : ""}
                       </Text>
+                      {live && kitchen && (
+                        <OpenOrderStatus order={live} kitchenOn={kitchen.kitchenEnabled} />
+                      )}
                     </View>
 
                     <View className="items-end">

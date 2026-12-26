@@ -81,6 +81,7 @@ app/
   (admin)/(tabs)/
     index.tsx              stock: list, restock; superadmin: create/remove item types
     sales.tsx              revenue over time, top-selling menu; superadmin: any date range, via owner_sales_report
+    orders.tsx             Rincian Pesanan (from Penjualan): every order in a period with its lines and payments; superadmin: minutes and kitchen status of open orders
     non-stock.tsx          bahan non-stok (seasoning, sauces, oil), reached from Stok; record purchases; superadmin: create/edit/remove
     non-stock-check.tsx    superadmin: monthly spend vs estimated use per bahan non-stok, apply a better estimate
     members.tsx            hidden tab reached from Penjualan: member list and history, the promo planner and log (`components/member/PromoPlanner.tsx`), consenting-member export; superadmin: member settings, promos, erase
@@ -633,6 +634,13 @@ lines are normal and not asked about; neither is a correction.
 "Sedang dibuat", "Sudah diantar" or "Diubah kasir", "x dari y sudah diantar",
 and "Lunas" once paid. It polls every 5 s, every 30 s once everything is
 served, and stops when the order is paid or after 3 hours.
+
+**On the superadmin's Rincian Pesanan** (`components/OpenOrderStatus.tsx`, web
+and app) every unpaid order shows how long ago it was ordered, the same status
+chip and unserved rounds as the cashier's card, and the same red for late food.
+Read-only, nothing rings there. `hooks/useOpenOrders.ts` reads the open orders
+apart from the page's list, on every order or line change and every 30 seconds,
+only while the page is in front. A regular admin does not see it.
 
 **The kitchen system switch** (`kitchen_settings.kitchen_enabled`,
 `20261219100000`; superadmin, Profil → Alarm dapur → **Sistem dapur**) turns
