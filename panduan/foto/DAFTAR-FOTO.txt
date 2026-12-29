@@ -25,8 +25,10 @@ A: akun admin atau superadmin, aplikasi di HP (dipakai di Panduan Admin dan Supe
 
 D: akun dapur, tablet dapur mendatar (tangkapan layar lebar)
   [x] D-01  Layar Dapur &amp; Bar: tiga pesanan terlambat (garis merah) dan dua pesanan yang belum dicetak kasir
-  [x] D-02  Setelah menekan +1 pada Beef Burger: 2 dari 3 sudah diantar, dengan tombol Batalkan
+  [x] D-02  Setelah menekan +1 pada Nasi Ayam Bakar: 1 dari 2 sudah diantar, dengan tombol Batalkan
   [x] D-03  Layar Dapur &amp; Bar saat sistem dapur dimatikan
+  [x] D-04  Jendela Alarm, dengan pengaturan awalnya
+  [x] D-05  Dua pesan: D-02 meminta bill, dan ada pesanan baru dari meja B-02
 
 K: akun kasir, aplikasi di HP (K-17 dan seterusnya, serta K-02, K-04, K-07, K-09: lebar tablet)
   [x] K-01  Layar masuk
@@ -64,6 +66,9 @@ K: akun kasir, aplikasi di HP (K-17 dan seterusnya, serta K-02, K-04, K-07, K-09
   [x] K-35  Bar hijau tua di halaman Pesanan: dua meja perlu dicek
   [x] K-36  Jendela Cek meja: pertanyaan setelah menekan Sudah pergi
   [x] K-37  Alarm cek meja: tiga meja dipilih, B-04 dan B-05 sudah mati
+  [x] K-38  Bunyi alarm di Profil: pesanan meja sedang mati
+  [x] K-39  Pertanyaan sebelum bunyi pesanan meja dimatikan
+  [x] K-40  Lonceng dicoret di halaman Pesanan
 
 O: akun owner, versi web di komputer (tangkapan layar lebar)
   [x] O-01  Tampilan dasbor owner dengan menu di sisi kiri
