@@ -15,6 +15,7 @@
 import { Linking, Platform } from "react-native";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
+import { pushSwitchArgs, subscribeSwitches, switchesReady } from "./alarmSwitches";
 import { supabase } from "./supabase";
 
 /**
@@ -131,7 +132,65 @@ async function register(ask: boolean) {
   token = expoToken;
   registeredAt = Date.now();
   setStatus("ready");
+  // A device the database did not know starts with everything on.
+  switchesSent = null;
+  syncPushSwitches();
 }
+
+/**
+ *   ok           the database knows this tablet's switches
+ *   failed       not yet; tried again every minute
+ *   unsupported  a database without them: a locked tablet rings for everything
+ */
+export type SwitchSync = "ok" | "failed" | "unsupported";
+
+let switchSync: SwitchSync = "ok";
+let switchesSent: string | null = null;
+let syncing = false;
+const SYNC_WAIT_MS = 20_000;
+
+export const pushSwitchSync = () => switchSync;
+
+function setSwitchSync(next: SwitchSync) {
+  if (next === switchSync) return;
+  switchSync = next;
+  listeners.forEach((l) => l());
+}
+
+/**
+ * Tell the database which alarms are off on this tablet, so a locked one stays
+ * silent too. Does nothing when it already knows. One at a time, and again if a
+ * switch changed meanwhile, so the last word is always the current state.
+ */
+export async function syncPushSwitches() {
+  if (syncing || !token) return;
+  syncing = true;
+  try {
+    await switchesReady();
+    while (token) {
+      const args = { p_token: token, ...pushSwitchArgs() };
+      const state = JSON.stringify(args);
+      if (state === switchesSent) break;
+      const { data, error } = await Promise.race([
+        supabase.rpc("set_push_switches", args),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("no answer in time")), SYNC_WAIT_MS)),
+      ]);
+      if (error || !data?.ok) {
+        setSwitchSync(error?.code === "PGRST202" ? "unsupported" : "failed");
+        break;
+      }
+      switchesSent = state;
+      setSwitchSync("ok");
+    }
+  } catch (e) {
+    console.warn("Notification switches not sent:", e);
+    setSwitchSync("failed");
+  } finally {
+    syncing = false;
+  }
+}
+
+if (Platform.OS === "android") subscribeSwitches(syncPushSwitches);
 
 // Long enough for someone to answer Android's permission question.
 const REGISTER_WAIT_MS = 60_000;
@@ -193,6 +252,7 @@ const SIGN_OUT_WAIT_MS = 3000;
 export async function unregisterPush() {
   const old = token;
   token = null;
+  switchesSent = null;
   registeredAt = 0;
   setStatus("off");
   if (Platform.OS !== "android") return;

@@ -485,7 +485,14 @@ bound the damage to a noisy queue, and regenerating the sticker ends it.
 - **A push token is a credential.** Whoever holds one can send that tablet
   notifications (not read anything), so no API role can read `push_devices`. A
   cashier writes only their own row, through `register_push_device`,
-  `unregister_push_device`, `request_test_push` and `enable_check_push`.
+  `unregister_push_device`, `request_test_push`, `enable_check_push` and
+  `set_push_switches`.
+- **A tablet can silence only itself**, and QR orders and customer requests only
+  for one Jakarta day: `set_push_switches` stores a day, never later than today,
+  and `push_send` ignores any other day.
+- **The kitchen gets a table and a subject.** `kitchen_notices()` answers only a
+  `kitchen` account and leaves out names, notes, items and prices. The functions
+  that answer a customer still refuse that role.
 - **A device rings only while it is signed in.** The row carries the auth
   session's id, and `push_send` skips it once that session is gone, the account
   is no longer a cashier, or Expo reports the app uninstalled. Sign-out also

@@ -11,6 +11,8 @@ type OrderContextType = {
   orders: Order[];
   menu: MenuItem[];
   loading: boolean;
+  /** `orders` has been fetched at least once: an empty list means no orders. */
+  loaded: boolean;
   error: string | null;
   addOrder: (order: Omit<Order, "id" | "dailyNumber" | "createdAt" | "payments">, force?: boolean) => Promise<{ error: string | null; stockWarning?: string }>;
   updateOrder: (id: number, order: Partial<Order>, force?: boolean) => Promise<{ error: string | null; stockWarning?: string }>;
@@ -69,6 +71,9 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [loading, setLoading] = useState(true);
+  // Not the opposite of `loading`, which also ends on a failed first fetch or
+  // one overtaken by a newer one, with the list still empty.
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Realtime events arrive in bursts (one save_order_items call can touch a
   // dozen rows), and the polling below can overlap one of them. Each fetch
@@ -132,6 +137,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       const combined = [...(unpaidData ?? []), ...(paidData ?? [])];
 
       setOrders(combined.map(toOrder));
+      setLoaded(true);
 
       setError(null);
     } catch (e) {
@@ -1188,6 +1194,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
         orders,
         menu,
         loading,
+        loaded,
         error,
         addOrder,
         updateOrder,

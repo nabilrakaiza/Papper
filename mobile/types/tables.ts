@@ -184,5 +184,21 @@ export type TableCheck = {
   dueAt: Date;
 };
 
+/** What the kitchen/bar monitor can also ring for (kitchen_notices). */
+export const NOTICE_KINDS = ["order", "call", "check"] as const;
+export type NoticeKind = (typeof NOTICE_KINDS)[number];
+
+/** Something a cashier still has to answer, as the monitor sees it. */
+export type KitchenNotice = {
+  key: string;
+  kind: NoticeKind;
+  label: string;
+  area: string | null;
+  /** What was asked for. Only for a call. */
+  callKind: TableCallKind | null;
+  /** When it was sent; for a check, the table's last order. */
+  since: Date;
+};
+
 /** Minutes a Buka meja lasts with no order. Mirrors table_open_reason. */
 export const TABLE_OPEN_MINUTES = 30;

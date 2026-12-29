@@ -30,6 +30,7 @@ import { useOrderActions } from "../../../hooks/useOrderActions";
 import { formatDayMonth, jakartaDateOf, todayJakarta } from "../../../lib/jakartaDate";
 import { useTableRequests } from "../../../context/TableRequestContext";
 import { usePushStatus } from "../../../hooks/usePush";
+import { useAlarmSwitches } from "../../../hooks/useAlarmSwitches";
 import { allowPush } from "../../../lib/push";
 import { TABLE_CALL_NAMES } from "../../../types/tables";
 import TableRequestQueue from "../../../components/TableRequestQueue";
@@ -463,6 +464,7 @@ export default function CashierHomeScreen() {
   const { requests, missed, calls, queueOpen, setQueueOpen, mutedLines, muteLines, settings, tables, kitchenEnabled, orderReplies, replyToOrder, checks } =
     useTableRequests();
   const push = usePushStatus();
+  const { anyOff: alarmsOff } = useAlarmSwitches("cashier");
 
   // The Meja sheet: open/close tables for QR ordering, or (with an order)
   // move that order to another table.
@@ -721,6 +723,18 @@ export default function CashierHomeScreen() {
             the native module mishandles. It is also what a cashier reaches for
             when a print seems stuck, which is the worst possible moment. */}
         <View className={narrow ? "flex-row flex-wrap gap-2" : "flex-row gap-2"}>
+          {/* Something is silent on this tablet: say so where the cashier looks
+              all day, not only on Profil where it was switched off. */}
+          {alarmsOff && (
+            <TouchableOpacity
+              onPress={() => router.push("/(cashier)/(tabs)/profile")}
+              accessibilityLabel="Ada bunyi alarm yang dimatikan"
+              className="items-center justify-center px-2.5 py-1.5 rounded-xl bg-amber-100"
+            >
+              <BellOff size={14} color="#b45309" />
+            </TouchableOpacity>
+          )}
+
           {/* Only once tables exist: a cafe not using QR ordering never sees it. */}
           {tables.length > 0 && (
             <TouchableOpacity

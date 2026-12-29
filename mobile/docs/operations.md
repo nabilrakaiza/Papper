@@ -505,6 +505,12 @@ at the top under **Sedang dipakai**; the **Dipakai** chip shows only those.
   now.
 - **An alarm keeps ringing:** a line has waited past the alarm time. Serve it
   (monitor or Diantar…), or tap the bell on that device to mute it there.
+- **Choosing what rings on a tablet:** cashier: **Profil** → **Bunyi alarm di
+  tablet ini**; kitchen: the bell at the top of the monitor. Each tablet has its
+  own switches, and the speaker button plays the sound. Off only silences: what
+  is late or waiting still shows. On a cashier tablet, new orders and customer
+  requests come back on by themselves the next day, and Pesanan shows a
+  crossed-out bell while anything is off. Keep at least one tablet with both on.
 - **Changing the alarm time** (superadmin): Profil → **Alarm dapur**. Minutes
   for Monday–Friday and for Saturday–Sunday, or switch it off (no minutes,
   colours or sound anywhere). Yellow comes at half the time. Other tablets
@@ -605,6 +611,27 @@ See [troubleshooting.md](troubleshooting.md#a-locked-tablet-does-not-ring).
 `select cron.unschedule('papper-push-tick');` and
 `truncate push_devices;`. Tablets register again when opened, so also
 `revoke execute on function register_push_device(text, text) from authenticated;`
+
+### Rolling out the notification switches (20261229100000)
+
+1. Back up, then apply `20261229100000_notification_switches.sql`. Safe for the
+   old app: every tablet starts with everything on, and older builds never call
+   the new functions. Check:
+
+   ```sql
+   select count(*) from push_devices where check_off or order_off_on is not null or call_off_on is not null;  -- 0
+   ```
+2. Build a new APK and install it on every cashier and kitchen tablet. The
+   website has nothing new for its own roles; publish it with the next change.
+3. Kitchen tablet: media volume up, print a ticket, hear the bell once. Tap the
+   bell at the top to switch on more.
+4. Cashier tablet: Profil → switch **Pesanan meja baru** off, lock the screen,
+   send a test order from a table QR: this tablet stays silent, another one
+   rings. Unlock and switch it on again: it rings within a few seconds if the
+   order is still waiting.
+
+If step 2 comes first, the app works, but a locked tablet rings for everything
+and the kitchen's three extra alarms say "Belum tersedia".
 
 ### Rolling out the table check alarm (20261226110000)
 

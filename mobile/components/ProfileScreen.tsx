@@ -3,13 +3,14 @@ import {
   Text,
   TouchableOpacity,
   ActivityIndicator,
+  ScrollView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../context/AuthContext";
 import { router } from "expo-router";
 import { User, Mail, Shield, LogOut, QrCode, BellRing, ShieldCheck } from "lucide-react-native";
 import { TWO_STEP_ROLES } from "../types/profile";
-import AlarmSoundTest from "./AlarmSoundTest";
+import AlarmSettings from "./AlarmSettings";
 import PushSettings from "./PushSettings";
 
 export default function ProfileScreen() {
@@ -57,7 +58,7 @@ export default function ProfileScreen() {
           <ActivityIndicator size="large" color="#3a7bd5" />
         </View>
       ) : (
-        <View className="px-5 mt-4">
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32 }}>
           {/* Avatar */}
           <View className="items-center mb-6">
             <View className="w-20 h-20 rounded-full bg-gray-900 items-center justify-center mb-3">
@@ -141,7 +142,7 @@ export default function ProfileScreen() {
           )}
 
           {profile?.role === "cashier" && <PushSettings />}
-          {profile?.role === "cashier" && <AlarmSoundTest />}
+          {profile?.role === "cashier" && <AlarmSettings role="cashier" />}
 
           {/* Sign out */}
           <TouchableOpacity
@@ -151,7 +152,7 @@ export default function ProfileScreen() {
             <LogOut size={18} color="#ef4444" />
             <Text className="text-sm font-extrabold text-red-500">Keluar</Text>
           </TouchableOpacity>
-        </View>
+        </ScrollView>
       )}
     </SafeAreaView>
   );

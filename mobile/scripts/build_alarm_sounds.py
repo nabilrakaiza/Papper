@@ -1,4 +1,4 @@
-"""Synthesise the cashier alarm sounds into assets/sounds/.
+"""Synthesise the alarm sounds into assets/sounds/.
 
 Generated rather than downloaded so there is no licence to track. Run with
 `python3 scripts/build_alarm_sounds.py`; the WAVs are committed.
@@ -12,6 +12,9 @@ Generated rather than downloaded so there is no licence to track. Run with
                      and easy to miss in a busy kitchen.
 - table_check.wav:   two pairs of low knocks on one note, for a table that has not
                      ordered in a while. Calmer than the rest: nobody is waiting.
+- new_ticket.wav:    a counter bell struck twice, for a new ticket on the
+                     kitchen/bar monitor. It rings out where the late beeps are
+                     short and sharp, and is one note where the chimes are tunes.
 - push_order.wav,
   push_call.wav,
   push_check.wav:    the order, call and check sounds, repeated, for the push
@@ -63,6 +66,22 @@ write("slow_order.wav", BURST + silence(0.6) + BURST + silence(0.6) + BURST)
 KNOCK = tone(440, 0.2, vol=0.7, decay=9) + silence(0.05) + tone(440, 0.35, vol=0.7, decay=8)
 KNOCKS = KNOCK + silence(0.35) + KNOCK
 write("table_check.wav", KNOCKS)
+
+
+def bell(freq, dur, vol=0.8):
+    # The overtones of a struck metal bar, which are what makes it a bell and
+    # not a beep: not whole multiples of the note, and the high ones fade first.
+    parts = [(1.0, 1.0, 3.0), (2.76, 0.45, 6.0), (5.4, 0.2, 11.0)]
+    n = int(RATE * dur)
+    out = []
+    for i in range(n):
+        t = i / RATE
+        s = sum(a * math.exp(-d * t) * math.sin(2 * math.pi * freq * m * t) for m, a, d in parts)
+        out.append(vol * min(1.0, i / (RATE * 0.002)) * s / 1.65)
+    return out
+
+
+write("new_ticket.wav", bell(1568, 0.4) + bell(1568, 1.3))
 write("push_order.wav", (CHIME + silence(0.35)) * 4)
 write("push_call.wav", (RISE + silence(0.4)) * 4)
 write("push_check.wav", (KNOCKS + silence(0.6)) * 3)
