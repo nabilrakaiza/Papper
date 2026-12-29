@@ -197,6 +197,9 @@ variables. See [development.md](development.md#building-an-installable-apk).
 
 Look at Profil → **Notifikasi saat layar terkunci** on that tablet first.
 
+- **One kind is silent, the others ring:** its switch under **Bunyi alarm di
+  tablet ini**, on the same screen, is off on that tablet. **Coba notifikasi**
+  rings whatever the switches say, so it does not show this.
 - **Belum diizinkan:** tap **Izinkan**, or Android Settings → Apps → Papper →
   Notifications.
 - **Belum aktif di tablet ini:** no push token, or the database refused it. The

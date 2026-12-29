@@ -143,3 +143,11 @@ afterwards.
 
 O-01 to O-07 (retaken for the Member menu) come from their `ambil.py` scenes, with an
 `auth.mfa` stub added to a scratch copy of the mock.
+
+### Photos taken 29 December 2026
+
+For the alarm switches: D-01 to D-03 (retaken, the monitor now has a bell button) and
+the new D-04, D-05 and K-38 to K-40, from the web build in development mode against
+the local test stack, with invented orders. D at tablet landscape, K at 412 px, both
+through a temporary route in a scratch copy of the app. In that copy Profil was shown
+as a cashier's with notifications on, which the web build cannot do itself.
