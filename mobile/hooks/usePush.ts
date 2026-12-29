@@ -4,15 +4,22 @@ import { AppState } from "react-native";
 import {
   onPushReceived,
   pushStatus,
+  pushSwitchSync,
   refreshPush,
   registerPush,
   setAlarmsMounted,
   subscribePush,
+  syncPushSwitches,
 } from "../lib/push";
 
 /** Where this device stands, for the screens that tell the cashier. */
 export function usePushStatus() {
   return useSyncExternalStore(subscribePush, pushStatus, pushStatus);
+}
+
+/** Whether the database knows which alarms are off here, for a locked tablet. */
+export function usePushSwitchSync() {
+  return useSyncExternalStore(subscribePush, pushSwitchSync, pushSwitchSync);
 }
 
 /**
@@ -27,7 +34,10 @@ export function usePushRegistration(refetch: () => void) {
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") refreshPush();
     });
+    // Switches that could not be sent: no connection when they were changed.
+    const retry = setInterval(syncPushSwitches, 60_000);
     return () => {
+      clearInterval(retry);
       setAlarmsMounted(false);
       sub.remove();
     };

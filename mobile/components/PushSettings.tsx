@@ -8,7 +8,7 @@ import { usePushStatus } from "../hooks/usePush";
 import { allowPush, registerPush, requestTestPush } from "../lib/push";
 
 const TEXT = {
-  ready: "Aktif. Tablet ini berbunyi untuk pesanan dan permintaan meja walau layarnya terkunci.",
+  ready: "Aktif. Pesanan meja, permintaan, dan cek meja berbunyi walau layar terkunci, kecuali yang dimatikan di bawah.",
   denied: "Belum diizinkan. Tablet ini diam kalau layarnya terkunci atau Papper ditutup.",
   unavailable: "Belum aktif di tablet ini. Biarkan Papper terbuka di layar supaya alarm berbunyi.",
 };

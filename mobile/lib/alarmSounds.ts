@@ -5,19 +5,21 @@
 //   call   a customer request         four quick rising notes, played twice
 //   late   food past its alarm time   three bursts of three sharp beeps
 //   check  a table with no new order  two pairs of low knocks
+//   ticket a new ticket in the kitchen  a counter bell struck twice
 //
 // Synthesised by scripts/build_alarm_sounds.py. Two alarms due at the same
 // moment play one after the other: on top of each other neither is
 // recognisable.
 import { createAudioPlayer, setAudioModeAsync, AudioPlayer } from "expo-audio";
 
-export type AlarmKind = "order" | "call" | "late" | "check";
+export type AlarmKind = "order" | "call" | "late" | "check" | "ticket";
 
 const SOUNDS: Record<AlarmKind, { source: number; ms: number }> = {
   order: { source: require("../assets/sounds/table_request.wav"), ms: 1200 },
   call: { source: require("../assets/sounds/table_call.wav"), ms: 2500 },
   late: { source: require("../assets/sounds/slow_order.wav"), ms: 3600 },
   check: { source: require("../assets/sounds/table_check.wav"), ms: 1600 },
+  ticket: { source: require("../assets/sounds/new_ticket.wav"), ms: 1700 },
 };
 
 /** A breath between two alarms that were due together. */

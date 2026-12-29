@@ -707,11 +707,20 @@ minutes they expire, and one accepted two hours ago counts as done, both lazily
 **`push_devices`** and **`push_sends`** (`20261224110000`): the cashier devices
 that receive push notifications (`token`, `profile_id`, `session_id`,
 `platform`, `last_seen_at`, `test_requested_at`, and `takes_checks`, set by
-`enable_check_push(token)` from a build that has the table check alarm), and a 7-day log of what was
+`enable_check_push(token)` from a build that has the table check alarm; and what
+is switched off on that tablet, set by `set_push_switches(token, check_off,
+order_off_on, call_off_on)` since `20261229100000`: `check_off` until changed, the
+other two for the Asia/Jakarta day they hold), and a 7-day log of what was
 sent (`kind`, `ref_ids`, `device_ids`, `sent_at`, `result`). No API role can
 read either. Needs the `pg_net` and `pg_cron` extensions, which the migration
-turns on. Tests: `supabase/tests/push_test.sql`. See
+turns on. Tests: `supabase/tests/push_test.sql` and
+`supabase/tests/notification_switches_test.sql`. See
 [architecture.md](architecture.md#push-notifications).
+
+**`kitchen_notices()`** (`20261229100000`, `kitchen` only): what a cashier still
+has to answer, for the monitor to ring for. An array of `key`, `kind` (`order`,
+`call`, `check`), `label`, `area`, `call_kind` and `since`, with the same time
+limits as the cashier's queue, and `table_check_groups` for the checks.
 
 **Expiry is lazy, and also runs every minute.** Every queue function first flips
 pendings older than 10 minutes to `expired`, and the cashier app stops offering

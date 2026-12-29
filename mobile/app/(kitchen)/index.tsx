@@ -5,14 +5,17 @@
 //
 // A printed line unserved for 20 minutes turns red and rings here and on the
 // cashier tablet, every 3 minutes until it is served or muted on that device.
+// A bell rings when a ticket is printed, and the monitor can also ring for what
+// the cashier has to answer. Which of these sound here is set behind the bell
+// in the header (hooks/useKitchenAlarms.ts).
 //
 // When the superadmin turns the kitchen system off (kitchen_settings.
 // kitchen_enabled), this screen shows only "Sistem dapur dimatikan": no
 // orders, no alarm. It comes back by itself within a minute of being turned on.
 import { useEffect, useState } from "react";
-import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, useWindowDimensions } from "react-native";
+import { View, Text, Modal, ScrollView, TouchableOpacity, ActivityIndicator, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ChefHat, LogOut, PowerOff, RefreshCw, ShoppingBag, UtensilsCrossed } from "lucide-react-native";
+import { Bell, BellOff, ChefHat, Footprints, HandPlatter, LogOut, PowerOff, QrCode, RefreshCw, ShoppingBag, UtensilsCrossed, X } from "lucide-react-native";
 import { useOrders } from "../../context/OrderContext";
 import { useAuth } from "../../context/AuthContext";
 import { Order } from "../../types/order";
@@ -23,7 +26,11 @@ import {
   orderKitchenSummary,
   roundStateLabel,
 } from "../../lib/kitchenStatus";
-import { useSlowLineAlarm } from "../../hooks/useSlowLineAlarm";
+import { useAlarmSwitches } from "../../hooks/useAlarmSwitches";
+import { useKitchenAlarms } from "../../hooks/useKitchenAlarms";
+import { tableDisplayName } from "../../lib/tableAreas";
+import { KitchenNotice, NOTICE_KINDS, TABLE_CALL_NAMES } from "../../types/tables";
+import AlarmSettings from "../../components/AlarmSettings";
 import KitchenLineRow from "../../components/KitchenLineRow";
 
 const UNDO_MS = 8000;
@@ -39,10 +46,42 @@ function onMonitor(o: Order) {
   return alarmApplies(o) && kitchenOwes(o);
 }
 
+// In the colours the cashier's bars have for the same thing.
+const NOTICE_LOOK = {
+  order: { bar: "bg-orange-500", Icon: QrCode },
+  call: { bar: "bg-violet-600", Icon: HandPlatter },
+  check: { bar: "bg-teal-600", Icon: Footprints },
+};
+/** More than this would push the tickets off a phone's screen. */
+const MAX_NOTICES = 3;
+
+function noticeText(n: KitchenNotice, now: number) {
+  const about =
+    n.kind === "order"
+      ? "pesanan meja baru"
+      : n.kind === "call"
+      ? TABLE_CALL_NAMES[n.callKind ?? "other"] ?? TABLE_CALL_NAMES.other
+      : `cek meja, ${Math.max(0, Math.floor((now - n.since.getTime()) / 60_000))} mnt tanpa pesanan baru`;
+  return `${tableDisplayName(n.label, n.area)}: ${about}`;
+}
+
 export default function KitchenMonitorScreen() {
-  const { orders, loading, error, refetch, markItemsServed, setServedUnits } = useOrders();
+  const { orders, loading, loaded, error, refetch, markItemsServed, setServedUnits } = useOrders();
   const { profile, signOut } = useAuth();
-  const { muted, muteLines, kitchenEnabled, refetchKitchen } = useSlowLineAlarm(orders);
+  const {
+    muted,
+    muteLines,
+    kitchenEnabled,
+    refetchKitchen,
+    notices,
+    dismissNotice,
+    noticesAvailable,
+    refetchNotices,
+  } = useKitchenAlarms(orders, loaded, onMonitor);
+  const { ready: switchesReady, on: alarmsOn } = useAlarmSwitches("kitchen");
+  // Only the two that start switched on: the rest are off unless wanted.
+  const kitchenSilent = switchesReady && !(alarmsOn.ticket && alarmsOn.late);
+  const [alarmsOpen, setAlarmsOpen] = useState(false);
   const { width } = useWindowDimensions();
 
   // Re-render every 30 s so the waits move.
@@ -174,12 +213,13 @@ export default function KitchenMonitorScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-gray-100">
-      {/* On a phone the title and the three buttons do not fit on one line,
+      {/* On a phone the title and the buttons do not fit on one line,
           and without room to shrink the row ran past the right edge, taking
           the log-out button off screen. The title block now gives way. */}
       <View className={`flex-row items-center justify-between pt-4 pb-3 gap-2 ${narrow ? "px-3" : "px-5"}`}>
         <View className="flex-row items-center gap-2 flex-1 min-w-0">
-          <ChefHat size={narrow ? 22 : 26} color="#f97316" />
+          {/* Four buttons beside it leave a phone room for the words only. */}
+          {!narrow && <ChefHat size={26} color="#f97316" />}
           <View className="flex-1 min-w-0">
             <Text numberOfLines={1} className={`${narrow ? "text-lg" : "text-2xl"} font-black text-gray-900`}>
               Dapur & Bar
@@ -194,7 +234,7 @@ export default function KitchenMonitorScreen() {
             </Text>
           </View>
         </View>
-        <View className="flex-row items-center gap-2">
+        <View className={`flex-row items-center ${narrow ? "gap-1" : "gap-2"}`}>
           {kitchenEnabled && (
             <TouchableOpacity
               onPress={() => setShowServed((v) => !v)}
@@ -209,10 +249,18 @@ export default function KitchenMonitorScreen() {
             onPress={() => {
               refetch();
               refetchKitchen();
+              refetchNotices();
             }}
             className="w-10 h-10 bg-white rounded-xl items-center justify-center"
           >
             <RefreshCw size={16} color="#374151" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setAlarmsOpen(true)}
+            accessibilityLabel="Atur bunyi alarm"
+            className={`w-10 h-10 rounded-xl items-center justify-center ${kitchenSilent ? "bg-amber-100" : "bg-white"}`}
+          >
+            {kitchenSilent ? <BellOff size={16} color="#b45309" /> : <Bell size={16} color="#374151" />}
           </TouchableOpacity>
           <TouchableOpacity onPress={signOut} className="w-10 h-10 bg-white rounded-xl items-center justify-center">
             <LogOut size={16} color="#ef4444" />
@@ -237,6 +285,43 @@ export default function KitchenMonitorScreen() {
           </TouchableOpacity>
         </View>
       )}
+
+      {/* For the cashier to answer: each goes when they have, or with the cross. */}
+      {notices.slice(0, MAX_NOTICES).map((n) => {
+        const { bar, Icon } = NOTICE_LOOK[n.kind];
+        return (
+          <View key={n.key} className={`mx-4 mb-2 rounded-2xl px-4 py-3 flex-row items-center gap-3 ${bar}`}>
+            <Icon size={18} color="#ffffff" />
+            <Text numberOfLines={2} className="text-sm font-extrabold text-white flex-1">
+              {noticeText(n, now)}
+            </Text>
+            <TouchableOpacity onPress={() => dismissNotice(n.key)} hitSlop={12} accessibilityLabel="Tutup pesan">
+              <X size={18} color="#ffffff" />
+            </TouchableOpacity>
+          </View>
+        );
+      })}
+      {notices.length > MAX_NOTICES && (
+        <Text className="mx-6 mb-2 text-xs font-extrabold text-gray-500">
+          +{notices.length - MAX_NOTICES} lagi menunggu kasir
+        </Text>
+      )}
+
+      <Modal visible={alarmsOpen} transparent animationType="fade" onRequestClose={() => setAlarmsOpen(false)}>
+        <View className="flex-1 bg-black/40 items-center justify-center px-3">
+          <View className="w-full max-w-xl bg-gray-100 rounded-3xl px-4 pt-5 pb-2 max-h-[92%]">
+            <View className="flex-row items-center justify-between mb-3">
+              <Text className="text-lg font-black text-gray-900">Alarm</Text>
+              <TouchableOpacity onPress={() => setAlarmsOpen(false)} hitSlop={10} accessibilityLabel="Tutup">
+                <X size={20} color="#6b7280" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ flexGrow: 0 }} showsVerticalScrollIndicator={false}>
+              <AlarmSettings role="kitchen" unavailable={noticesAvailable ? [] : NOTICE_KINDS} />
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       {!kitchenEnabled ? (
         <View className="flex-1 items-center justify-center px-8">

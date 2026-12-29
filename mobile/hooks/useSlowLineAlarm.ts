@@ -2,8 +2,9 @@
 // monitor: any line printed longer ago than today's alarm time (the
 // superadmin's, weekday or weekend, 20 minutes by default) and not marked
 // served rings when it crosses the line, then every 3 minutes until it is
-// served or muted on this device. The superadmin can also turn it off. Also
-// keeps the screen on.
+// served or muted on this device. The superadmin can also turn it off for
+// everyone, and each tablet for itself (lib/alarmSwitches.ts), which only
+// silences it. Also keeps the screen on.
 //
 // Only rings while the app is in the foreground: a backgrounded or locked
 // tablet does not run this timer, and late food has no push notification yet
@@ -14,13 +15,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useKeepAwake } from "expo-keep-awake";
 import { Order } from "../types/order";
 import { Alarm, loadAlarm, playAlarm, unloadAlarm } from "../lib/alarmSounds";
+import { AlarmRole, alarmOn } from "../lib/alarmSwitches";
 import { alarmApplies, waitingLines } from "../lib/kitchenStatus";
 import { useKitchenSettings } from "./useKitchenSettings";
 
 export const ALARM_TICK_MS = 10_000;
 const SLOW_REPEAT_MS = 3 * 60_000;
 
-export function useSlowLineAlarm(orders: Order[]) {
+export function useSlowLineAlarm(orders: Order[], role: AlarmRole) {
   useKeepAwake();
   // Keeps lib/kitchenStatus on the superadmin's current setting; a line only
   // counts as overdue (below) while the timer and the kitchen system are on.
@@ -44,6 +46,8 @@ export function useSlowLineAlarm(orders: Order[]) {
   }, []);
 
   const check = useCallback(() => {
+    // Nothing is marked as rung, so switching it back on rings for what is late.
+    if (!alarmOn(role, "late")) return;
     const { orders, muted } = latest.current;
     const now = Date.now();
     let newlyOverdue = false;
@@ -65,7 +69,7 @@ export function useSlowLineAlarm(orders: Order[]) {
       playAlarm(alarm.current);
       lastRing.current = now;
     }
-  }, []);
+  }, [role]);
 
   useEffect(() => {
     const interval = setInterval(check, ALARM_TICK_MS);

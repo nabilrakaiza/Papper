@@ -1,9 +1,11 @@
 // Push notifications are for the cashier's Android tablet only (lib/push.ts).
 // The web build has no cashier, so there it does nothing, and expo-notifications
 // stays out of the bundle.
-import type { PushStatus } from "./push";
+import type { PushStatus, SwitchSync } from "./push";
 
-export type { PushStatus };
+export type { PushStatus, SwitchSync };
+export const pushSwitchSync = (): SwitchSync => "ok";
+export const syncPushSwitches = async () => {};
 export const subscribePush = (_listener: () => void) => () => {};
 export const pushStatus = (): PushStatus => "off";
 export const pushRings = () => false;
